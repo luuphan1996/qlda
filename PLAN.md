@@ -40,8 +40,8 @@ Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định ·
 |---|---|---|
 | D1 | CLAUDE.md, MAP.md, contexte/, livrables/ | ✅ 24/10 |
 | D2 | Rules, hook bảo vệ, skill `stack-thu` và `dong-goi-trien-khai`, agent `ra-soat-trien-khai`, SPEC, PLAN | ✅ 24/10 |
-| D3 | Git + gh đã cài cho fsi, Git cục bộ đã khởi tạo; tiếp tục đăng nhập GitHub → tạo repo **Private** và push sau xác nhận → bật branch protection | 🔄 |
-| D5 | Đã chuẩn bị (chưa chạy được vì chưa có git): hook git và worktree, `.githooks`, CI, mẫu PR, `phien.sh`, `deploy-git.sh` | ✅ 24/10 |
+| D3 | Git + gh, GitHub Private luuphan0806-bot/qlda, push main hoàn tất; branch protection chưa bật được (GitHub HTTP 403 yêu cầu Pro) | ✅ / ⏸ |
+| D5 | Hooks và worktree đã kiểm chứng; tạo phiên docs/git-setup bằng phien.sh thành công; CI được kích hoạt. deploy-git.sh chưa chạy production | ✅ 24/10 |
 | D6 | Khi luồng PR chạy ổn: bỏ dần quy trình gói `livrables/trien-khai/` | ⬜ |
 | D7 | Cho Codex làm việc trong worktree riêng, không sửa thẳng prod | ⏸ |
 | D4 | Chuyển 6 tài liệu trong `docs/` sang `livrables/` | ⏸ |
@@ -51,5 +51,5 @@ Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định ·
 | Việc | Trạng thái | Bằng chứng / giới hạn |
 |---|---|---|
 | Ghi nhận đối tượng, đầu ra, cách làm và yêu cầu duyệt trước sửa mã | ✅ 24/10 | CLAUDE.md, rule phe-duyet-va-phoi-hop.md, contexte/quyet-dinh.md |
-| Rà hiện trạng Git/GitHub | 🔄 | Đã cài Git 2.53.0 và gh 2.46.0 cho fsi; khởi tạo main, bật hooks, cấu hình danh tính và quét stage sạch. Đang chờ xác thực GitHub; chưa tạo repo Private hoặc push. |
+| Rà hiện trạng Git/GitHub | ✅ | Git 2.53.0, gh 2.46.0; main theo dõi origin/main; repo Private luuphan0806-bot/qlda; stage/lịch sử quét sạch theo bộ quét hiện có. GitHub protection bị giới hạn gói tài khoản. |
 | Triển khai production | — | Không thuộc thay đổi tài liệu Harness lần này |
