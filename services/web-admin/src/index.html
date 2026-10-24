@@ -1,0 +1,2086 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <script src="security-bootstrap.js?v=20260811-close-btn-v1"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1e293b">
+  <title>Quản lý dự án TKDA</title>
+  <link rel="icon" href="assets/favicon.png?v=2" type="image/png">
+  <link rel="shortcut icon" href="assets/favicon.png?v=2" type="image/png">
+  <link rel="apple-touch-icon" href="assets/favicon.png?v=2">
+  <link rel="stylesheet" href="vendor/inter.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=20261016-leader-manual-staff-v1">
+  <link rel="stylesheet" href="plan-builder.css?v=20261014-pb1">
+  <link rel="stylesheet" href="desktop-layout.css?v=20261023-plan-actions-v7">
+</head>
+<body>
+  <main class="login-screen" id="loginScreen">
+    <div class="cyber-grid" aria-hidden="true"></div>
+    <div class="scan-layer" aria-hidden="true"></div>
+    <div class="data-rain" aria-hidden="true">
+      <span style="--x: 8%; --d: 0s;"></span>
+      <span style="--x: 18%; --d: 1.2s;"></span>
+      <span style="--x: 31%; --d: .5s;"></span>
+      <span style="--x: 47%; --d: 2s;"></span>
+      <span style="--x: 63%; --d: .9s;"></span>
+      <span style="--x: 79%; --d: 1.6s;"></span>
+      <span style="--x: 91%; --d: .2s;"></span>
+    </div>
+
+    <section class="login-layout" aria-labelledby="loginTitle">
+      <div class="login-command">
+        <div class="login-brand-row">
+          <div class="brand-logo login-mark"><img src="assets/logo.png" alt="FSI"></div>
+          <div>
+          <p class="login-kicker">TRUNG TÂM ĐIỀU HÀNH DỰ ÁN</p>
+            <h1 id="loginTitle">QLDA Triển Khai Dự Án</h1>
+            <span>Phòng Triển Khai dự án</span>
+          </div>
+        </div>
+
+        <div class="command-copy">
+          <span class="system-pill">TRẠNG THÁI VẬN HÀNH</span>
+          <h2>Đăng nhập theo cấp bậc để điều hành dự án nhanh, rõ và kiểm soát được.</h2>
+          <p>Màn điều hành phân quyền cho Ban lãnh đạo, Quản trị dự án, PM, Leader và Hỗ trợ dự án.</p>
+        </div>
+
+        <div class="signal-board" aria-label="Tình trạng hệ thống">
+          <div>
+            <span>Phân quyền</span>
+            <strong>5 nhóm vai trò</strong>
+          </div>
+          <div>
+            <span>Kết nối hệ thống</span>
+            <strong>Đang hoạt động</strong>
+          </div>
+          <div>
+            <span>Dữ liệu dự án</span>
+            <strong>Sẵn sàng đồng bộ</strong>
+          </div>
+        </div>
+
+        <div class="holo-panel" aria-hidden="true">
+          <div class="holo-toolbar"><span></span><span></span><span></span></div>
+          <div class="holo-map">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="holo-lines">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+      </div>
+
+      <section class="login-panel" aria-label="Đăng nhập">
+        <div class="login-panel-head">
+          <p class="eyebrow">Đăng nhập an toàn</p>
+          <h3>Đăng nhập hệ thống</h3>
+          <span>Nhập tài khoản và mật khẩu được cấp để vào hệ thống.</span>
+        </div>
+
+        <form class="login-form" id="loginForm" method="post" action="/api/identity/login" autocomplete="on">
+          <label>
+            <span>Tài khoản</span>
+            <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập tài khoản được cấp" required>
+          </label>
+
+          <label>
+            <span>Mật khẩu</span>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
+          </label>
+
+          <p class="form-error" id="loginError" role="alert"></p>
+
+          <!-- Nút bị disabled từ HTML và chỉ được app.js mở khi đã gắn handler.
+               Nhờ vậy bấm/gõ Enter lúc app.js chưa nạp xong sẽ không submit form
+               kiểu native (gửi urlencoded tới /api/identity/login). -->
+          <button class="login-submit primary-button" id="loginSubmitBtn" type="submit" disabled>
+            <span>Đăng nhập hệ thống</span>
+            <i aria-hidden="true"></i>
+          </button>
+        </form>
+        <p><a href="/recovery.html">Quên mật khẩu?</a></p>
+      </section>
+    </section>
+  </main>
+
+  <main id="accountSetupScreen" class="account-setup-screen is-hidden" aria-label="Hoàn tất thiết lập tài khoản">
+    <section class="app-modal-card"><header class="app-modal-head"><h4 id="accountSetupTitle"></h4><button type="button" class="ghost-button" id="accountSetupLogout">Đăng xuất</button></header>
+      <form id="accountSetupForm"><div class="app-modal-body">
+        <p id="accountSetupDescription"></p>
+        <label class="modal-field" id="accountSetupNameField"><span>Họ và tên</span><input id="accountSetupName" maxlength="120" autocomplete="name"></label>
+        <label class="modal-field"><span>Email nhận thư khôi phục</span><input id="accountSetupEmail" type="email" required autocomplete="email"></label>
+        <label class="modal-field" id="accountSetupPasswordField"><span>Mật khẩu đăng nhập QLDA hiện tại</span><input id="accountSetupPassword" type="password" autocomplete="current-password"></label>
+        <label class="modal-field" id="accountSetupPhoneField"><span>Số điện thoại</span><input id="accountSetupPhone" type="tel" maxlength="30" autocomplete="tel"></label>
+        <p class="modal-error" id="accountSetupError" role="status" aria-live="polite"></p>
+      </div><footer class="app-modal-foot"><button id="accountSetupRefresh" type="button" class="ghost-button">Tôi đã xác minh email · Kiểm tra lại</button><button id="accountSetupSubmit" type="submit" class="primary-button"></button></footer></form>
+    </section>
+  </main>
+  <main class="app-shell is-hidden" id="appShell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo"><img src="assets/logo.png" alt="FSI"></div>
+        <div>
+          <h1>QL Dự án</h1>
+          <p>Phòng TKDA</p>
+        </div>
+        <button class="sidebar-toggle" id="sidebarToggleBtn" type="button" title="Thu gọn sidebar (Ctrl+,)" aria-label="Thu gọn sidebar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+      </div>
+
+      <nav class="nav-list" aria-label="Điều hướng chính">
+        <a class="nav-item active" href="#/summary" data-view="summary" data-tooltip="Tổng quan">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+          <span class="nav-label">Hôm nay</span>
+        </a>
+        <a class="nav-item" href="#/qlda" data-view="management" data-tooltip="Quản lý dự án">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+          <span class="nav-label">Quản lý dự án</span>
+        </a>
+        <a class="nav-item" href="#/handbook" data-view="handbook" data-tooltip="Tài liệu phòng TKDA">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/><path d="M8 7h8"/><path d="M8 11h6"/></svg></span>
+          <span class="nav-label">Tài liệu phòng TKDA</span>
+        </a>
+        <a class="nav-item" href="#/users" data-view="users" data-tooltip="Quản trị tài khoản">
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <span class="nav-label">Quản trị tài khoản</span>
+        </a>
+      </nav>
+    </aside>
+
+    <section class="workspace">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <button class="icon-button hamburger-btn is-hidden" id="mobileSidebarBtn" type="button" aria-label="Mở menu">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <div>
+            <p class="eyebrow" id="pageEyebrow">Điều hành</p>
+            <h2 id="pageTitle">Quản lý dự án thiết kế</h2>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="ghost-button is-hidden" id="backToProjectsBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span class="btn-label"> Danh sách</span></button>
+          <button class="ghost-button icon-only-btn" id="themeToggleBtn" type="button" title="Sáng/Tối (T)" aria-label="Chuyển giao diện sáng/tối">☽</button>
+          <button class="ghost-button information-focus-btn" id="informationFocusBtn" type="button" aria-pressed="true" title="Chỉ hiện thông tin phục vụ điều hành">
+            <span aria-hidden="true">◎</span><span class="btn-label"> Tập trung điều hành</span>
+          </button>
+
+          <div class="topbar-pop-wrap">
+            <button class="icon-round-btn" id="notifBellBtn" type="button" title="Thông báo" aria-label="Thông báo">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span class="notif-badge is-hidden" id="notifBadge">0</span>
+            </button>
+            <div class="notif-panel is-hidden" id="notifPanel" role="dialog" aria-label="Danh sách thông báo">
+              <div class="notif-panel-head">
+                <strong>Việc cần xử lý</strong>
+                <button class="link-button" id="notifMarkAllBtn" type="button">Đã xem tất cả</button>
+              </div>
+              <div class="notif-list" id="notifList"></div>
+            </div>
+          </div>
+
+          <div class="topbar-pop-wrap">
+            <button class="user-chip" id="userMenuBtn" type="button" aria-label="Tài khoản" aria-haspopup="true">
+              <span class="user-avatar" id="topAvatar" aria-hidden="true"></span>
+              <span class="user-chip-text">
+                <strong id="sessionName"></strong>
+                <span id="sessionRole"></span>
+                <span class="user-chip-level is-hidden" id="sessionLevelBadge"></span>
+              </span>
+              <svg class="user-chip-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="user-menu is-hidden" id="userMenu" role="menu">
+              <div class="user-menu-head">
+                <span class="user-avatar user-avatar-lg" id="menuAvatar" aria-hidden="true"></span>
+                <div class="user-menu-id">
+                  <strong id="menuName"></strong>
+                  <span id="menuRole"></span>
+                  <span class="user-chip-level is-hidden" id="menuLevelBadge"></span>
+                </div>
+              </div>
+              <button class="user-menu-item" id="openProfileBtn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Hồ sơ cá nhân</button>
+              <button class="user-menu-item is-hidden" id="openComposeBtn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Gửi thông báo</button>
+              <button class="user-menu-item danger" id="logoutBtn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Đăng xuất</button>
+            </div>
+          </div>
+          <button class="ghost-button" id="exportBtn" type="button" title="Xuất danh sách CSV"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="btn-label"> Xuất CSV</span></button>
+          <button class="primary-button" id="newProjectBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span class="btn-label"> Dự án mới</span></button>
+        </div>
+      </header>
+      <section id="accountStartupGuide" class="startup-guide is-hidden" aria-label="Thiết lập tài khoản lần đầu" aria-live="polite"></section>
+
+      <section class="stats-grid" id="statsGrid" aria-label="Thống kê dự án">
+        <article class="stat-card">
+          <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+          <div class="stat-info">
+            <span>Tổng dự án</span>
+            <strong id="totalProjects">0</strong>
+          </div>
+        </article>
+        <article class="stat-card stat-active">
+          <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+          <div class="stat-info">
+            <span>Đang thực hiện</span>
+            <strong id="activeProjects">0</strong>
+          </div>
+        </article>
+        <article class="stat-card stat-warn" title="Đã quá ngày kết thúc nhưng chưa gia hạn, tạm dừng hoặc đóng">
+          <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+          <div class="stat-info">
+            <span>Quá hạn chưa chốt</span>
+            <strong id="overdueProjects">0</strong>
+          </div>
+        </article>
+        <article class="stat-card stat-warn">
+          <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+          <div class="stat-info">
+            <span>Sắp đến hạn</span>
+            <strong id="dueSoonProjects">0</strong>
+          </div>
+        </article>
+        <article class="stat-card stat-done">
+          <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+          <div class="stat-info">
+            <span>Hoàn thành</span>
+            <strong id="completedProjects">0</strong>
+          </div>
+        </article>
+        <article class="stat-card stat-progress">
+          <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg></div>
+          <div class="stat-info">
+            <span>Tiến độ trung bình</span>
+            <strong><span id="avgProgress">0</span>%</strong>
+          </div>
+        </article>
+      </section>
+
+      <section class="home-management" id="homeManagement" aria-label="Trang chủ quản lý phòng Triển Khai dự án">
+        <div class="home-hero-panel">
+          <p class="eyebrow">Phòng Triển Khai dự án</p>
+          <h3>Trung tâm quản lý dự án theo cấp bậc vận hành</h3>
+          <p>Theo dõi danh mục, phân quyền tài khoản, điều phối PM - Leader - Hỗ trợ và kiểm soát tiến độ triển khai trên một màn hình.</p>
+          <div class="home-flow">
+            <span>Ban Lãnh Đạo Phòng</span>
+            <span>Admin dự án</span>
+            <span>PM dự án</span>
+            <span>Leader Dự án</span>
+            <span>Hỗ trợ dự án</span>
+          </div>
+        </div>
+        <div class="role-home-grid" id="roleHomeGrid"></div>
+      </section>
+
+      <section class="survey-leaderboard is-hidden" id="surveyLeaderboard" aria-label="Bảng xếp hạng khảo sát"></section>
+
+      <section class="view-panel" id="summaryView">
+        <section class="dashboard-grid" aria-label="Tổng quan điều hành">
+          <article class="dashboard-panel panel-status">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Trạng thái</p>
+                <h3>Phân bổ danh mục</h3>
+              </div>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="statusChartCanvas" aria-label="Biểu đồ trạng thái dự án"></canvas>
+            </div>
+            <div class="status-breakdown" id="statusBreakdown"></div>
+          </article>
+
+          <article class="dashboard-panel panel-deadline">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Lịch đến hạn</p>
+                <h3>Dự án đến hạn theo tháng</h3>
+              </div>
+              <span class="summary-chip" id="deadlineChip">6 tháng tới</span>
+            </div>
+            <div class="chart-canvas-wrap chart-canvas-tall">
+              <canvas id="deadlineChartCanvas" aria-label="Biểu đồ dự án đến hạn theo tháng"></canvas>
+            </div>
+          </article>
+
+          <article class="dashboard-panel panel-pm">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Phụ trách</p>
+                <h3>Khối lượng theo PM</h3>
+              </div>
+            </div>
+            <div class="chart-canvas-wrap chart-canvas-tall">
+              <canvas id="pmChartCanvas" aria-label="Biểu đồ số dự án theo PM"></canvas>
+            </div>
+          </article>
+
+          <article class="dashboard-panel priority-panel panel-priority">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Cần lãnh đạo chú ý</p>
+                <h3>Dự án ưu tiên xử lý</h3>
+              </div>
+              <span class="summary-chip" id="attentionCount">0 việc</span>
+            </div>
+            <div class="priority-list" id="priorityList"></div>
+          </article>
+
+          <article class="dashboard-panel panel-reco">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Khuyến nghị</p>
+                <h3>Hành động tiếp theo</h3>
+              </div>
+            </div>
+            <div class="recommendation-list" id="recommendationList"></div>
+          </article>
+
+          <article class="dashboard-panel panel-health">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Danh mục</p>
+                <h3>Toàn bộ dự án</h3>
+              </div>
+              <span class="summary-chip" id="healthCount">0 dự án</span>
+            </div>
+            <div class="project-health-head" aria-hidden="true">
+              <span>Dự án</span>
+              <span>Phụ trách</span>
+              <span>Thời gian</span>
+              <span>Tiến độ</span>
+              <span>Trạng thái</span>
+            </div>
+            <div class="project-health-list" id="projectHealthList"></div>
+          </article>
+        </section>
+      </section>
+
+      <section class="view-panel is-hidden" id="managementView">
+        <section class="management-grid">
+          <aside class="management-projects">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Danh mục</p>
+                <h3>Danh sách dự án</h3>
+              </div>
+            </div>
+            <label class="search-box compact-search">
+              <span>Tìm dự án</span>
+              <input id="managementSearchInput" type="search" placeholder="Tên dự án, PM, chủ đầu tư">
+            </label>
+            <div class="management-project-list" id="managementProjectList"></div>
+          </aside>
+
+          <section class="management-detail">
+            <div class="management-head">
+              <div class="managed-project-title-row">
+                <div class="managed-project-title-copy">
+                  <p class="eyebrow">Kế hoạch công việc</p>
+                  <h3 id="managedProjectTitle">Chọn dự án</h3>
+                  <p id="managedProjectMeta"></p>
+                </div>
+                <div class="management-head-actions">
+                  <button class="project-control-button project-nav-button" id="prevProjectBtn" type="button" title="Dự án trước" aria-label="Dự án trước">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/><path d="M9 12h10"/></svg>
+                  </button>
+                  <button class="project-control-button project-nav-button" id="nextProjectBtn" type="button" title="Dự án tiếp theo" aria-label="Dự án tiếp theo">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/><path d="M5 12h10"/></svg>
+                  </button>
+                  <button class="project-progress-control is-hidden" id="currentProgressBtn" type="button">
+                    <span class="tech-pulse" aria-hidden="true"></span>
+                    Tiến độ hiện tại
+                  </button>
+                  <button class="project-control-button project-close-button" id="closeProjectDetailBtn" type="button" title="Đóng chi tiết" aria-label="Đóng chi tiết">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="task-summary" aria-label="Tổng hợp công việc">
+                <strong id="taskProgressTotal">0%</strong>
+              </div>
+            </div>
+
+            <section id="projectStartupGuide" class="startup-guide is-hidden" aria-label="Các bước bắt đầu dự án"></section>
+
+            <nav class="project-detail-tabs" aria-label="Mục quản lý dự án">
+              <button class="detail-tab active" type="button" data-detail-tab="overview" title="Tổng quan dự án"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="tab-label">Tổng quan</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="equipment" title="Quản lý thiết bị"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span class="tab-label">Thiết bị</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="staff" title="Quản lý nhân sự"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="tab-label">Nhân sự</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="cost" title="Chi phí dự án"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span class="tab-label">Chi phí</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="config" title="Thông tin dự án"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg><span class="tab-label">Thông tin dự án</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="tasks" title="Quản lý công việc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="tab-label">Công việc</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="attendance" title="Chấm công"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span class="tab-label">Chấm công</span></button>
+              <button class="detail-tab" type="button" data-detail-tab="audit" title="Nhật ký thao tác"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5l3 2"/><path d="M3.05 11a9 9 0 1 1 2.64 7.36"/><path d="M3 18v-6h6"/></svg><span class="tab-label">Nhật ký</span></button>
+            </nav>
+
+            <section class="detail-tab-panel" id="detailOverviewPanel">
+
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailSetupPanel">
+              <nav class="setup-tabs is-hidden" aria-label="Setup dự án">
+                <button class="setup-tab active" type="button" data-setup-tab="tasks">Công việc dự án</button>
+                <button class="setup-tab" type="button" data-setup-tab="info">Thông tin dự án</button>
+              </nav>
+
+              <section class="setup-section is-hidden" id="setupInfoSection">
+                <article class="setup-info-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <p class="eyebrow">Thông tin dự án</p>
+                      <h3 id="setupProjectName">Chọn dự án</h3>
+                    </div>
+                    <button class="ghost-button" id="editSetupProjectBtn" type="button">Sửa thông tin dự án</button>
+                    <button class="icon-button" id="toggleLeaderLockBtn" type="button" title="Khóa/Mở khóa Leader" aria-label="Khóa/Mở khóa Leader"></button>
+                  </div>
+                  <div class="info-grid" id="setupInfoGrid"></div>
+                </article>
+
+                <article class="ops-panel project-health-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <p class="eyebrow">Rà soát dữ liệu</p>
+                      <h3>Checklist sức khỏe &amp; khuyến nghị chi tiết</h3>
+                    </div>
+                    <button class="primary-button" id="reviewProjectBtn" type="button">Rà soát dự án</button>
+                  </div>
+                  <div class="project-health-strip" id="projectHealthStrip"></div>
+                  <div class="recommendation-list" id="projectHealthRecommendations"></div>
+                </article>
+
+                <article class="ops-panel project-checklist-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <p class="eyebrow">Checklist khởi tạo</p>
+                      <h3>Thiếu dữ liệu gì?</h3>
+                    </div>
+                    <span class="summary-chip" id="projectChecklistCount">0 thiếu</span>
+                  </div>
+                  <div class="project-checklist-list" id="projectChecklistList"></div>
+                </article>
+              </section>
+
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailTasksPanel">
+            <section class="task-workspace setup-section" id="setupTasksSection">
+              <!-- Khối "WBS/Milestone · Timeline triển khai" đã gỡ: mốc vòng đời
+                   giờ nằm ở cột Mốc của Kế hoạch, đầu việc ăn theo dòng kế hoạch
+                   gắn nó. Giữ ở đây chỉ tạo ra hai chỗ khai báo mốc chỏi nhau. -->
+
+              <!-- novalidate: form này đổi được loại (trong dự án / ngoài) giữa chừng, mà
+                   required native bám theo loại. Khi đổi loại, trình duyệt chặn submit bằng
+                   bong bóng lỗi trên ô rỗng của loại mới — người dùng chỉ thấy "bấm Cập nhật
+                   không có gì xảy ra". Toàn bộ kiểm tra chuyển sang handleTaskSubmit để lỗi
+                   luôn hiện ra ở #taskFormError kèm nút xử lý nhanh. -->
+              <form class="task-form is-hidden" id="taskForm" autocomplete="off" novalidate>
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Công việc</p>
+                    <h3 id="taskFormTitle">Thêm công việc</h3>
+                  </div>
+                  <div class="form-head-actions">
+                    <button class="icon-button" id="resetTaskFormBtn" type="button" title="Làm mới form">↻</button>
+                    <button class="icon-button form-close-btn" id="closeTaskFormBtn" type="button" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                  </div>
+                </div>
+
+                <input type="hidden" id="taskId">
+
+                <!-- Loại công việc hiện rõ trên form. Trước đây fieldset này bị ẩn và
+                     loại được suy ngầm từ luồng đang xem, nên form có lúc hiện các ô của
+                     việc dự án mà lại bắt lỗi của việc ngoài — người dùng không có cách
+                     nào nhìn ra mình đang ở loại nào để sửa. -->
+                <fieldset class="task-kind-picker" id="taskKindPicker">
+                  <legend>Loại công việc</legend>
+                  <label class="task-kind-option">
+                    <input type="radio" name="taskKind" value="normal" checked>
+                    <span>
+                      <strong>Công việc trong dự án</strong>
+                      <small>Có khối lượng, năng suất định mức; ngày ăn theo kế hoạch.</small>
+                    </span>
+                  </label>
+                  <label class="task-kind-option">
+                    <input type="radio" name="taskKind" value="external">
+                    <span>
+                      <strong>Công việc ngoài</strong>
+                      <small>Setup, giao nhận, họp... phải tự nhập ngày bắt đầu và ngày kết thúc.</small>
+                    </span>
+                  </label>
+                </fieldset>
+
+                <label class="task-field-external is-hidden" id="taskExternalNameField">
+                  Tên công việc
+                  <input id="taskExternalName" type="text" placeholder="VD: Setup thiết bị, Gửi kế hoạch cho CĐT">
+                </label>
+
+                <div class="form-row task-field-normal" id="taskNormalHeadRow">
+                  <label hidden style="display:none">
+                    Người được phân công
+                    <select id="taskAssignee"></select>
+                  </label>
+
+                  <label>
+                    Tên công việc
+                    <input id="taskWorkType" type="text" list="workTypeSuggestions" placeholder="VD: Scan hồ sơ đợt 1, Nhập liệu hồ sơ A" required>
+                    <datalist id="workTypeSuggestions">
+                      <option value="Scan"></option>
+                      <option value="Check scan"></option>
+                      <option value="Nhập liệu"></option>
+                      <option value="Kiểm tra hồ sơ"></option>
+                      <option value="Thiết kế"></option>
+                      <option value="Review bản vẽ"></option>
+                    </datalist>
+                  </label>
+                </div>
+
+                <input type="hidden" id="taskWorkContent">
+
+                <div class="form-row task-field-normal">
+                  <label>
+                    Năng suất định mức
+                    <input id="taskProductivityHours" type="number" min="0" step="0.01" value="0" placeholder="Khối lượng một người làm được trong một ngày">
+                  </label>
+
+                  <label>
+                    Nhân sự tối thiểu
+                    <output id="taskRequiredHeadcount" class="task-derived-output">—</output>
+                    <small>Tự tính: khối lượng ÷ (năng suất định mức × số ngày kế hoạch).</small>
+                  </label>
+                </div>
+
+                <div class="form-row">
+                  <label>
+                    Tỉ trọng trong dự án (%)
+                    <input id="taskWeight" type="number" min="0" max="100" step="0.01" value="0" required>
+                    <small>Tổng tỉ trọng mọi công việc — gồm cả công việc ngoài — phải bằng 100%.</small>
+                  </label>
+                </div>
+
+                <div class="form-row task-field-normal">
+                  <label>
+                    Khối lượng công việc
+                    <input id="taskWorkVolume" type="number" min="0" step="0.01" value="0">
+                  </label>
+
+                  <label>
+                    Đơn vị khối lượng
+                    <input id="taskVolumeUnit" type="text" placeholder="VD: trang, hồ sơ, file">
+                  </label>
+                </div>
+
+                <!-- Hệ số quy đổi đầu ra giao hàng chuyển sang màn Cấu hình đầu
+                     ra giao hàng (nhóm Quản trị) — nó là cách quy đổi lúc giao
+                     hàng, không phải định nghĩa đầu việc. -->
+
+                <div class="form-row">
+                  <label>
+                    Bắt đầu
+                    <input id="taskStartDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" required>
+                  </label>
+
+                  <label>
+                    Kết thúc
+                    <input id="taskEndDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" required>
+                  </label>
+                </div>
+                <p class="task-date-hint" id="taskDateHint"></p>
+
+                <label>
+                  Ghi chú
+                  <textarea id="taskNote" rows="2" placeholder="Vướng mắc, yêu cầu phối hợp, tiêu chuẩn bàn giao..."></textarea>
+                </label>
+
+                <p class="form-error" id="taskFormError" role="alert"></p>
+                <!-- Nút xử lý nhanh cho các lỗi có cách sửa rõ ràng (khoảng tham gia Leader,
+                     Leader bị khóa, tỉ trọng vượt 100%): bấm một cái là sửa rồi lưu luôn. -->
+                <div class="form-fix-actions is-hidden" id="taskFormFix"></div>
+
+                <div class="form-actions">
+                  <button class="primary-button" id="taskSubmitBtn" type="submit">Lưu công việc</button>
+                  <button class="ghost-button" id="cancelTaskEditBtn" type="button">Hủy sửa</button>
+                </div>
+              </form>
+
+              <section class="task-list-panel">
+                <div class="task-list-header">
+                  <div class="task-list-title">
+                    <p class="eyebrow">Vận hành công việc</p>
+                    <h3>Trọng tâm công việc</h3>
+                    <div class="task-kind-switch" id="taskKindSwitch" role="tablist" aria-label="Luồng công việc">
+                      <button class="task-kind-tab active" type="button" role="tab" aria-selected="true" data-task-kind-filter="normal">Công việc dự án</button>
+                      <button class="task-kind-tab" type="button" role="tab" aria-selected="false" data-task-kind-filter="external">Công việc ngoài</button>
+                    </div>
+                    <p id="taskListMeta"></p>
+                  </div>
+                  <div class="task-primary-actions">
+                    <details class="task-more-actions">
+                      <summary class="ghost-button">Excel & dữ liệu</summary>
+                      <div>
+                        <button class="ghost-button" id="downloadTaskTemplateBtn" type="button">Tải mẫu Excel</button>
+                        <button class="ghost-button" id="importTaskBtn" type="button">Nhập từ Excel</button>
+                        <button class="ghost-button" id="exportTaskBtn" type="button">Xuất Excel</button>
+                      </div>
+                    </details>
+                    <button class="ghost-button" id="syncPlanDatesBtn" type="button" title="Lấy lại ngày và mốc của công việc dự án từ kế hoạch đang áp dụng">Đồng bộ ngày theo kế hoạch</button>
+                    <button class="ghost-button" id="deliveryOutputConfigBtn" type="button" title="Hệ số quy đổi sang đầu ra giao hàng của từng đầu việc">Cấu hình đầu ra giao hàng</button>
+                    <button class="primary-button" id="newTaskBtn" type="button">+ Công việc</button>
+                    <input class="is-hidden" id="taskImportInput" type="file" accept=".xlsx">
+                  </div>
+                </div>
+
+                <div class="project-task-list" id="taskTableBody"></div>
+
+                <div class="empty-state" id="taskEmptyState">
+                  <strong>Chưa có công việc phù hợp</strong>
+                  <p>Thử thay đổi bộ lọc hoặc thêm một công việc mới cho dự án.</p>
+                </div>
+              </section>
+            </section>
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailStaffPanel">
+              <section class="ops-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Nhân sự dự án</p>
+                    <h3>Danh sách nhân sự tham gia</h3>
+                  </div>
+                  <div class="panel-actions">
+                    <button class="ghost-button" id="syncCheckinStaffBtn" type="button">Cập nhật danh sách</button>
+                    <button class="ghost-button" id="exportProjectStaffBtn" type="button">Xuất Excel</button>
+                    <button class="primary-button" id="newProjectStaffBtn" type="button">+ Nhân sự</button>
+                  </div>
+                </div>
+                <p class="staff-sync-explanation">Cập nhật danh sách tự động từ API chấm công của dự án; nếu API thiếu người, Leader dự án có thể dùng “+ Nhân sự” để bổ sung thủ công. Dữ liệu thủ công không tự tạo hồ sơ HCNS hoặc mức lương.</p>
+                <label class="staff-excluded-toggle"><input type="checkbox" id="showExcludedProjectStaff"> Hiện cả nhân sự đã xác nhận không thuộc dự án</label>
+                <div class="staff-summary" id="projectStaffApiSummary">
+                  <article><span>Tổng nhân sự</span><strong data-staff-total-count>0</strong></article>
+                  <article><span>Đang tham gia</span><strong data-staff-active-count>0</strong></article>
+                  <article><span>Đã có hồ sơ</span><strong data-staff-hr-count>0</strong></article>
+                  <article><span>Cần bổ sung</span><strong data-staff-missing-count>0</strong></article>
+                </div>
+
+                <div class="table-wrap">
+                  <table class="staff-rich-table">
+                    <thead>
+                      <tr>
+                        <th>Mã nhân sự</th>
+                        <th>Họ và tên</th>
+                        <th>Liên hệ</th>
+                        <th>Vai trò / Loại</th>
+                        <th>Thời gian</th>
+                        <th>Hồ sơ</th>
+                        <th>Trạng thái</th>
+                        <th class="action-col">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody id="projectStaffTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="empty-state" id="projectStaffEmptyState">
+                  <strong>Chưa có nhân sự</strong>
+                  <p>Thêm nhân sự dự án trước khi chấm công và tính lương.</p>
+                </div>
+              </section>
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailAttendancePanel">
+              <section class="ops-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Chấm Công Ngày</p>
+                    <h3>Tổng hợp khối lượng theo ngày</h3>
+                  </div>
+                  <div class="panel-actions">
+                    <button class="ghost-button" id="openTracklistBtn" type="button">Bảng theo dõi công tháng</button>
+                    <button class="primary-button" id="newAttendanceBtn" type="button">+ Chấm công ngày</button>
+                  </div>
+                </div>
+                <div class="list-toolbar task-toolbar">
+                  <label class="filter-box">
+                    <span>Tháng chấm công</span>
+                    <select id="attendanceMonth"></select>
+                  </label>
+                  <div class="toolbar-actions">
+                    <button class="ghost-button" id="exportAttendanceMonthBtn" type="button">Xuất Excel</button>
+                    <button class="primary-button" id="applyAttendanceFilterBtn" type="button">Xem công</button>
+                  </div>
+                </div>
+                <div class="filter-summary" id="attendanceFilterSummary">Đang xem tất cả ngày công.</div>
+                <div id="fullTracklistInline"></div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Ngày</th>
+                        <th>Khối lượng thực hiện trong ngày</th>
+                        <th>Tổng giờ</th>
+                        <th>Nhân sự</th>
+                        <th>Số dòng</th>
+                        <th>PM/Admin duyệt / HCNS</th>
+                      </tr>
+                    </thead>
+                    <tbody id="attendanceTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="empty-state" id="attendanceEmptyState">
+                  <strong>Chưa có dòng chấm công</strong>
+                  <p>Nhập dữ liệu theo ngày cho nhân sự và công việc dự án.</p>
+                </div>
+              </section>
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailAuditPanel">
+              <section class="ops-panel audit-log-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Nhật ký thao tác</p>
+                    <h3>Ai làm gì, ảnh hưởng thế nào</h3>
+                  </div>
+                  <button class="ghost-button" id="refreshAuditLogsBtn" type="button">Làm mới</button>
+                </div>
+                <div class="audit-log-filters" id="auditLogFilters"></div>
+                <div class="audit-log-list" id="auditLogList"></div>
+                <div class="empty-state" id="auditLogEmptyState">
+                  <strong>Chưa có nhật ký</strong>
+                  <p>Các thao tác import, sửa, xóa, nạp tiến độ sẽ được ghi tại đây.</p>
+                </div>
+              </section>
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailPayrollPanel">
+              <section class="ops-panel cost-module">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Chi phí dự án</p>
+                    <h3>Trung tâm chi phí dự án</h3>
+                    <p class="panel-subcopy">Theo dõi lương, thuê thiết bị, công tác phí và thanh toán theo từng tháng, gắn với dự toán dự án.</p>
+                  </div>
+                  <label class="cost-month-picker">
+                    <span>Tháng chi phí</span>
+                    <select id="costMonth"></select>
+                  </label>
+                </div>
+
+                <div class="cost-tabs" role="tablist" aria-label="Nhóm chi phí dự án">
+                  <button class="cost-tab active" data-cost-tab="salary" type="button">Lương</button>
+                  <button class="cost-tab" data-cost-tab="equipment" type="button">Chi phí thuê thiết bị</button>
+                  <button class="cost-tab" data-cost-tab="leader" type="button">Công tác phí</button>
+                  <button class="cost-tab" data-cost-tab="payments" type="button">Thanh toán</button>
+                  <button class="cost-tab" data-cost-tab="estimate" type="button">Dự toán</button>
+                </div>
+
+                <div class="project-cost-summary" id="projectCostSummary">
+                  <article><span>Lương</span><strong id="projectPersonnelCost">0 đ</strong></article>
+                  <article><span>Thuê Thiết Bị</span><strong id="projectEquipmentCost">0 đ</strong></article>
+                  <article><span>Công tác phí</span><strong id="projectLeaderCost">0 đ</strong></article>
+                  <article><span>Thanh Toán</span><strong id="projectPaymentCost">0 đ</strong></article>
+                  <article class="cost-total-card"><span>Tổng Chi Phí Dự án đã dùng</span><strong id="projectTotalCost">0 đ</strong></article>
+                  <article><span>Số tiền còn lại (dự kiến)</span><strong id="projectEstimateTotalCost">0 đ</strong></article>
+                </div>
+
+                <div class="cost-panel" data-cost-panel="salary">
+                  <div class="cost-panel-head">
+                    <div>
+                      <h4>Lương dự án</h4>
+                      <p>Tính lương theo profile lương dự án theo từng giai đoạn; profile áp dụng cho CTV/nhân sự không phải Leader.</p>
+                    </div>
+                    <div class="row-actions">
+                      <button class="ghost-button" id="viewProjectSalaryBtn" type="button">Xem lương</button>
+                      <button class="ghost-button" id="exportProjectSalaryBtn" type="button">Xuất bảng lương</button>
+                    </div>
+                  </div>
+                  <div class="salary-profile-box" id="salaryProfileBox">
+                    <div class="salary-profile-head">
+                      <strong>Profile lương dự án</strong>
+                      <div class="row-actions">
+                        <span id="salaryProfileSummary">Chưa tải profile</span>
+                        <button class="primary-button" id="openSalaryProfileBtn" type="button">+ Thêm profile mới</button>
+                      </div>
+                    </div>
+                    <div class="salary-profile-list" id="salaryProfileList"></div>
+                  </div>
+                  <div class="salary-profile-box">
+                    <div class="salary-profile-head">
+                      <strong>Quy tắc chuyên cần</strong>
+                      <span id="salaryConfigStatus"></span>
+                    </div>
+                    <div class="form-row">
+                      <label>
+                        Mức chuyên cần/ngày
+                        <input id="attendanceBonusDay" name="attendanceBonusDay" type="number" min="0" step="1000" value="10000">
+                      </label>
+                      <label>
+                        Số giờ tối thiểu tính chuyên cần
+                        <input id="attendanceBonusMinHours" name="attendanceBonusMinHours" type="number" min="0" step="0.5" value="160">
+                      </label>
+                    </div>
+                    <div class="row-actions">
+                      <button class="ghost-button" id="saveSalaryConfigBtn" type="button">Lưu quy tắc chuyên cần</button>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="cost-table">
+                      <thead>
+                        <tr>
+                          <th>Kỳ lương</th>
+                          <th>Số nhân sự</th>
+                          <th>Tổng lương</th>
+                          <th>Trạng thái</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody id="payrollTableBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="empty-state" id="payrollEmptyState">
+                    <strong>Chưa có kỳ lương</strong>
+                    <p>Khi có chấm công CTV, hệ thống tự tạo bản nháp lương tại đây. Leader và EMPLOYEE/FSI chưa được tính trong giai đoạn này.</p>
+                  </div>
+                </div>
+
+                <div class="cost-panel is-hidden" data-cost-panel="equipment">
+                  <div class="cost-panel-head">
+                    <div>
+                      <h4>Chi phí thuê thiết bị</h4>
+                      <p>Lấy từ danh sách thiết bị thuê/mượn của dự án, hiển thị chuẩn ngày dd/mm/yyyy.</p>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="cost-table">
+                      <thead>
+                        <tr>
+                          <th>Lô/Thiết bị</th>
+                          <th>Số lượng</th>
+                          <th>Đơn giá/ngày</th>
+                          <th>Ngày tính tiền</th>
+                          <th>Thành tiền</th>
+                          <th>Trạng thái</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody id="projectEquipmentCostBody"></tbody>
+                    </table>
+                  </div>
+                  <div class="empty-state" id="projectEquipmentCostEmpty">
+                    <strong>Chưa phát sinh chi phí thiết bị</strong>
+                    <p>Thiết bị không có đơn giá hoặc chưa có ngày tính tiền sẽ không được tính.</p>
+                  </div>
+                </div>
+
+                <div class="cost-panel is-hidden" data-cost-panel="leader">
+                  <div class="cost-panel-head">
+                    <div>
+                      <h4>Công tác phí</h4>
+                      <p>Danh sách phiếu công tác phí theo trạng thái Nháp/Chờ PM/Chờ Admin/Đã duyệt.</p>
+                    </div>
+                    <button class="primary-button" id="openLeaderCostModalBtn" type="button">+ Tạo yêu cầu</button>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="cost-table leader-cost-table">
+                      <thead>
+                        <tr>
+                          <th>STT</th>
+                          <th>PM/Leader</th>
+                          <th>Từ ngày</th>
+                          <th>Đến ngày</th>
+                          <th>Số ngày</th>
+                          <th>Đơn giá</th>
+                          <th>Thành tiền</th>
+                          <th>Trạng thái</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody id="leaderCostList"></tbody>
+                    </table>
+                  </div>
+                  <div class="empty-state" id="leaderCostEmptyState"><strong>Chưa có công tác phí</strong><p>Leader/Support tạo đề nghị để PM/Admin duyệt trong tháng đang chọn.</p></div>
+                </div>
+
+                <div class="cost-panel is-hidden" data-cost-panel="payments">
+                  <div class="cost-panel-head">
+                    <div>
+                      <h4>Thanh toán</h4>
+                      <p>Mỗi dòng có thể gắn nhiều chứng từ ảnh/PDF và được nhóm theo tháng chi phí.</p>
+                    </div>
+                    <div class="panel-actions">
+                      <button class="ghost-button" id="exportPaymentsBtn" type="button">Xuất Excel</button>
+                      <button class="ghost-button" id="exportPaymentZipBtn" type="button">Xuất ZIP toàn kỳ (Dự toán + Chi phí)</button>
+                      <button class="primary-button" id="openPaymentCostModalBtn" type="button">+ Tạo thanh toán</button>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="cost-table">
+                      <thead>
+                        <tr>
+                          <th>STT</th>
+                          <th>Diễn giải chi tiết</th>
+                          <th>SL × Đơn giá</th>
+                          <th>Thành tiền</th>
+                          <th>Chứng từ</th>
+                          <th>Người tạo / PM duyệt</th>
+                          <th>Trạng thái</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="paymentRows"></tbody>
+                    </table>
+                  </div>
+                  <div class="empty-state" id="paymentEmptyState"><strong>Chưa có khoản thanh toán</strong><p>Nhập khoản thanh toán phát sinh trong tháng đang chọn.</p></div>
+                </div>
+
+                <div class="cost-panel is-hidden" data-cost-panel="estimate">
+                  <div class="cost-panel-head">
+                    <div>
+                      <h4>Dự toán dự án</h4>
+                      <p>Dự toán là ngân sách tổng của dự án, không phụ thuộc tháng chi phí.</p>
+                    </div>
+                    <div class="panel-actions">
+                      <label class="estimate-version-picker">
+                        <span>Phiên bản</span>
+                        <select id="estimateVersionViewSelect"></select>
+                      </label>
+                      <button class="ghost-button is-hidden" id="setActiveEstimateVersionBtn" type="button">Đặt làm phiên bản áp dụng</button>
+                      <button class="ghost-button" id="exportEstimateBtn" type="button">Xuất Excel</button>
+                      <button class="primary-button is-hidden" id="openEstimateModalBtn" type="button">Nhập dự toán</button>
+                    </div>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="cost-table estimate-table">
+                      <thead>
+                        <tr>
+                          <th>STT</th>
+                          <th>Nội dung chi phí</th>
+                          <th>ĐVT</th>
+                          <th>Số lượng</th>
+                          <th>Đơn giá</th>
+                          <th>Thời gian (ngày)</th>
+                          <th>Thành tiền</th>
+                          <th>Đã chi</th>
+                          <th>Còn lại</th>
+                          <th>Ghi chú</th>
+                        </tr>
+                      </thead>
+                      <tbody id="estimateRows"></tbody>
+                      <tfoot>
+                        <tr>
+                          <td colspan="6"><strong>Tổng dự toán</strong></td>
+                          <td><strong id="estimateTotal">0 đ</strong></td>
+                          <td><strong id="estimateSpentTotal">0 đ</strong></td>
+                          <td><strong id="estimateRemainingTotal">0 đ</strong></td>
+                          <td></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            </section>
+
+            <section class="detail-tab-panel is-hidden" id="detailPlaceholderPanel">
+              <article class="setup-info-panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">Đang thiết kế</p>
+                    <h3 id="placeholderTitle">Mục dự án</h3>
+                  </div>
+                </div>
+                <div class="placeholder-copy" id="placeholderCopy"></div>
+              </article>
+            </section>
+          </section>
+        </section>
+      </section>
+
+      <section class="view-panel is-hidden" id="usersView">
+        <section class="user-admin-grid">
+          <form class="user-form is-hidden" id="userForm" autocomplete="off">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Nhân sự</p>
+                <h3 id="userFormTitle">Tạo tài khoản</h3>
+              </div>
+              <div class="form-head-actions">
+                <button class="icon-button" id="resetUserFormBtn" type="button" title="Làm mới form">↻</button>
+                <button class="icon-button form-close-btn" id="closeUserFormBtn" type="button" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              </div>
+            </div>
+
+            <input type="hidden" id="userId">
+
+            <div class="form-row">
+              <label>
+                Họ và tên
+                <input id="userFullName" type="text" placeholder="VD: Nguyễn Văn A" required>
+              </label>
+              <label>
+                Mã nhân viên
+                <input id="employeeCode" type="text" placeholder="VD: TKDA025" required>
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label>
+                Tên đăng nhập
+                <input id="userUsername" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="VD: nva" required>
+              </label>
+              <label>
+                Mật khẩu
+                <input id="userPassword" type="password" minlength="6" autocomplete="new-password" placeholder="Để trống nếu không đổi">
+              </label>
+            </div>
+
+            <label>
+              Email nhân viên
+              <input id="userEmail" type="email" placeholder="VD: nva@tkda.local" required>
+            </label>
+
+            <div class="form-row">
+              <label>
+                Chức vụ
+                <input id="userTitle" type="text" placeholder="VD: Leader dự án" required>
+              </label>
+              <label>
+                Bộ phận
+                <input id="userDepartment" type="text" value="TKDA" required>
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label>
+                Vai trò
+                <select id="userRole" required></select>
+              </label>
+              <label>
+                Trạng thái
+                <select id="userStatus" required>
+                  <option value="active">Đang hoạt động</option>
+                  <option value="locked">Đã khóa</option>
+                </select>
+              </label>
+            </div>
+
+            <label>
+              Số điện thoại
+              <input id="userPhone" type="tel" placeholder="VD: 090xxxxxxx">
+            </label>
+
+            <section class="hr-placeholder-panel" aria-label="Thông tin nhân sự HCNS">
+              <div class="panel-heading inline-panel-heading">
+                <div>
+                  <p class="eyebrow">HCNS</p>
+                  <h3>Thông tin nhân sự phòng</h3>
+                  <p class="panel-description">Các trường này sẽ nhập sau hoặc đồng bộ từ API HCNS.</p>
+                </div>
+              </div>
+              <div class="form-row">
+                <label>
+                  Nghỉ phép đã dùng
+                  <input type="text" value="Chưa cập nhật" disabled>
+                </label>
+                <label>
+                  Nghỉ phép còn lại
+                  <input type="text" value="Chưa cập nhật" disabled>
+                </label>
+              </div>
+              <label>
+                Trạng thái hợp đồng
+                <input type="text" value="Chưa cập nhật" disabled>
+              </label>
+            </section>
+
+            <label>
+              Ghi chú
+              <textarea id="userNote" rows="3" placeholder="Ghi chú phân quyền, phạm vi quản trị, nhóm dự án..."></textarea>
+            </label>
+
+            <p class="form-error" id="userFormError" role="alert"></p>
+
+            <div class="form-actions">
+              <button class="primary-button" type="submit">Lưu tài khoản</button>
+              <button class="ghost-button" id="cancelUserEditBtn" type="button">Hủy sửa</button>
+            </div>
+          </form>
+
+          <section class="user-list-panel">
+            <div class="user-admin-head">
+              <div>
+                <p class="eyebrow">Quản trị truy cập</p>
+                <h3>Danh sách tài khoản</h3>
+              </div>
+              <button class="primary-button" id="newUserBtn" type="button">+ Tài khoản</button>
+              <div class="user-summary">
+                <span><strong id="userTotalCount">0</strong> tài khoản</span>
+                <span><strong id="userActiveCount">0</strong> thành viên phòng</span>
+                <span><strong id="userLockedCount">0</strong> đã khóa</span>
+              </div>
+              <div class="user-hr-summary">
+                <span>Phép đã dùng: <strong>--</strong></span>
+                <span>Phép còn lại: <strong>--</strong></span>
+                <span>HĐ: <strong>Chưa đồng bộ</strong></span>
+              </div>
+              <div class="user-role-summary" id="userRoleSummary"></div>
+            </div>
+
+            <nav class="user-admin-tabs" aria-label="Khu vực quản trị tài khoản">
+              <button class="active" type="button" data-user-admin-tab="directory">Danh sách tài khoản</button>
+              <button type="button" data-user-admin-tab="permissions">Quyền theo vai trò</button>
+            </nav>
+
+            <section class="user-admin-tab-panel" data-user-admin-panel="directory">
+            <div class="list-toolbar user-toolbar">
+              <label class="search-box">
+                <span>Tìm kiếm</span>
+                <input id="userSearchInput" type="search" placeholder="Tên, mã nhân viên, email, tên đăng nhập">
+              </label>
+              <label class="filter-box">
+                <span>Vai trò</span>
+                <select id="userRoleFilter">
+                  <option value="all">Tất cả</option>
+                </select>
+              </label>
+              <label class="filter-box">
+                <span>Trạng thái</span>
+                <select id="userStatusFilter">
+                  <option value="all">Tất cả</option>
+                  <option value="attention">Cần xử lý</option>
+                  <option value="active">Đang hoạt động</option>
+                  <option value="locked">Đã khóa</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="filter-summary" id="userTableMeta"></div>
+            <div class="table-wrap">
+              <table class="user-admin-table">
+                <thead>
+                  <tr>
+                    <th>Nhân viên</th>
+                    <th>Liên hệ</th>
+                    <th>Vai trò</th>
+                    <th>HCNS</th>
+                    <th>Trạng thái</th>
+                    <th class="action-col user-actions-col">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="userTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="empty-state" id="userEmptyState">
+              <strong>Chưa có tài khoản</strong>
+              <p>Tạo tài khoản đầu tiên để phân quyền sử dụng hệ thống.</p>
+            </div>
+            </section>
+            <section class="role-permission-matrix is-hidden" id="rolePermissionMatrix" data-user-admin-panel="permissions"></section>
+          </section>
+        </section>
+      </section>
+
+      <section class="view-panel is-hidden" id="handbookView">
+        <section class="handbook-shell" aria-label="Tài liệu phòng TKDA">
+          <div class="handbook-hero">
+            <div>
+              <p class="eyebrow">TKDA Knowledge Base</p>
+              <h3>Tài liệu phòng TKDA</h3>
+              <p>Sổ tay triển khai dùng chung và kho tài liệu công việc: tài liệu phòng, báo cáo khảo sát và hồ sơ theo từng dự án.</p>
+            </div>
+            <span class="handbook-badge">Phòng TKDA</span>
+          </div>
+
+          <nav class="handbook-tabs" aria-label="Nhóm tài liệu phòng TKDA">
+            <button class="handbook-tab active" type="button" data-handbook-tab="guide">Sổ tay triển khai</button>
+            <button class="handbook-tab" type="button" data-handbook-tab="work">Tài liệu công việc</button>
+          </nav>
+
+          <section class="handbook-panel" data-handbook-panel="guide">
+            <nav class="handbook-subtabs" aria-label="Danh mục sổ tay triển khai">
+              <button class="handbook-sub-tab active" type="button" data-handbook-sub-tab="forms">Biểu mẫu phòng</button>
+              <button class="handbook-sub-tab" type="button" data-handbook-sub-tab="processes">Quy trình triển khai</button>
+              <button class="handbook-sub-tab" type="button" data-handbook-sub-tab="rules">Quy định triển khai</button>
+              <button class="handbook-sub-tab" type="button" data-handbook-sub-tab="tools">Công cụ phần mềm triển khai</button>
+            </nav>
+
+            <section class="handbook-section" data-handbook-sub="forms">
+              <div class="handbook-panel-head">
+                <div>
+                  <p class="eyebrow">Biểu mẫu phòng</p>
+                  <h3>Kho biểu mẫu dùng trong dự án</h3>
+                  <p>Biểu mẫu Word/Excel/PDF hoặc liên kết nội bộ, có version và ngày hiệu lực.</p>
+                </div>
+                <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="handbook" data-handbook-category="forms">Thêm tài liệu</button>
+              </div>
+              <div class="handbook-card-grid"></div>
+            </section>
+
+            <section class="handbook-section is-hidden" data-handbook-sub="processes">
+              <div class="handbook-panel-head">
+                <div>
+                  <p class="eyebrow">Quy trình triển khai</p>
+                  <h3>Luồng triển khai chuẩn</h3>
+                  <p>Quy trình phòng thống nhất về tiếp nhận, lập kế hoạch, triển khai và nghiệm thu dự án.</p>
+                </div>
+                <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="handbook" data-handbook-category="processes">Thêm tài liệu</button>
+              </div>
+              <div class="handbook-timeline"></div>
+            </section>
+
+            <section class="handbook-section is-hidden" data-handbook-sub="rules">
+              <div class="handbook-panel-head">
+                <div>
+                  <p class="eyebrow">Quy định triển khai</p>
+                  <h3>Nguyên tắc vận hành nội bộ</h3>
+                  <p>Quy định về cập nhật tiến độ, điều chuyển thiết bị, phân quyền và trách nhiệm dự án.</p>
+                </div>
+                <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="handbook" data-handbook-category="rules">Thêm tài liệu</button>
+              </div>
+              <div class="handbook-card-grid"></div>
+            </section>
+
+            <section class="handbook-section is-hidden" data-handbook-sub="tools">
+              <div class="handbook-panel-head">
+                <div>
+                  <p class="eyebrow">Công cụ phần mềm triển khai</p>
+                  <h3>Danh mục công cụ dùng trong phòng</h3>
+                  <p>Phần mềm, hệ thống và liên kết công cụ phục vụ triển khai dự án.</p>
+                </div>
+                <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="handbook" data-handbook-category="tools">Thêm tài liệu</button>
+              </div>
+              <div class="handbook-card-grid"></div>
+            </section>
+          </section>
+
+          <section class="handbook-panel is-hidden" data-handbook-panel="work">
+            <nav class="handbook-subtabs" aria-label="Danh mục tài liệu công việc">
+              <button class="handbook-sub-tab is-hidden" type="button" data-handbook-sub-tab="department">Tài liệu Phòng</button>
+              <button class="handbook-sub-tab active" type="button" data-handbook-sub-tab="survey">Báo cáo khảo sát</button>
+              <button class="handbook-sub-tab" type="button" data-handbook-sub-tab="project">Tài liệu dự án</button>
+            </nav>
+
+            <section class="handbook-section is-hidden" data-handbook-sub="department">
+              <div class="handbook-panel-head">
+                <div>
+                  <p class="eyebrow">Khu vực hạn chế</p>
+                  <h3>Tài liệu Phòng</h3>
+                  <p>Chỉ Admin dự án và Ban lãnh đạo phòng truy cập được. Cần xác thực lại mật khẩu trước khi xem.</p>
+                </div>
+                <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="department" id="handbookDeptAddBtn">Thêm tài liệu</button>
+              </div>
+              <div class="handbook-lock-panel" id="handbookDeptLock">
+                <div>
+                  <strong>Khu vực cần xác thực</strong>
+                  <p>Nhập lại mật khẩu đăng nhập của bạn để mở khoá danh sách tài liệu phòng.</p>
+                </div>
+                <div class="handbook-lock-form">
+                  <input id="handbookDeptPassword" type="password" autocomplete="current-password" placeholder="Mật khẩu đăng nhập">
+                  <button class="primary-button" type="button" id="handbookDeptUnlockBtn">Mở khoá</button>
+                </div>
+                <p class="form-error" id="handbookDeptError" role="alert"></p>
+              </div>
+              <div class="handbook-section-body is-hidden" id="handbookDeptContent">
+                <div class="filter-summary" id="handbookDeptMeta"></div>
+                <div class="handbook-document-list" id="handbookDeptList"></div>
+              </div>
+            </section>
+
+            <section class="handbook-section" data-handbook-sub="survey">
+              <div class="handbook-panel-head">
+                <div>
+                  <p class="eyebrow">Tài liệu công việc</p>
+                  <h3>Báo cáo khảo sát</h3>
+                  <p>Biên bản, báo cáo và dữ liệu hiện trường thu thập khi khảo sát, có thể gắn kèm dự án tương ứng.</p>
+                </div>
+                <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="survey" id="handbookSurveyAddBtn">Thêm tài liệu</button>
+              </div>
+              <div class="handbook-toolbar">
+                <input id="handbookSurveySearch" type="search" placeholder="Tìm theo nhân sự, tên tài liệu, dự án...">
+                <select id="handbookSurveyCategory">
+                  <option value="">Tất cả danh mục</option>
+                </select>
+              </div>
+              <nav class="handbook-survey-breadcrumb" id="handbookSurveyBreadcrumb" aria-label="Điều hướng báo cáo khảo sát"></nav>
+              <div class="filter-summary" id="handbookSurveyMeta"></div>
+              <div class="handbook-document-list" id="handbookSurveyList"></div>
+            </section>
+
+            <section class="handbook-section is-hidden" data-handbook-sub="project">
+              <div id="handbookProjectPicker">
+                <div class="handbook-panel-head">
+                  <div>
+                    <p class="eyebrow">Tài liệu công việc</p>
+                    <h3>Tài liệu dự án</h3>
+                    <p>Chọn dự án để xem và bổ sung báo cáo, văn bản, công văn liên quan của dự án đó.</p>
+                  </div>
+                </div>
+                <div class="handbook-toolbar">
+                  <input id="handbookProjectSearch" type="search" placeholder="Tìm dự án theo tên, mã, PM...">
+                  <label class="handbook-toolbar-check"><input id="handbookProjectShowClosed" type="checkbox"> Hiện cả dự án đã hoàn thành</label>
+                </div>
+                <div class="handbook-project-grid" id="handbookProjectGrid"></div>
+              </div>
+              <div class="handbook-section-body is-hidden" id="handbookProjectDetail">
+                <div class="handbook-panel-head">
+                  <div>
+                    <button class="ghost-button compact-button" type="button" id="handbookProjectBackBtn">← Danh sách dự án</button>
+                    <h3 id="handbookProjectDetailTitle">Tài liệu dự án</h3>
+                    <p id="handbookProjectDetailMeta"></p>
+                  </div>
+                  <button class="primary-button compact-button is-hidden" type="button" data-handbook-add="project" id="handbookProjectAddBtn">Thêm tài liệu</button>
+                </div>
+                <div class="handbook-toolbar">
+                  <select id="handbookProjectDocCategory">
+                    <option value="">Tất cả danh mục</option>
+                  </select>
+                </div>
+                <div class="handbook-document-list" id="handbookProjectDocList"></div>
+              </div>
+            </section>
+          </section>
+        </section>
+      </section>
+
+      <section class="view-panel" id="projectsView">
+        <section class="content-grid">
+          <form class="project-form is-hidden" id="projectForm" autocomplete="off">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Thông tin</p>
+                <h3 id="formTitle">Tạo dự án</h3>
+              </div>
+              <div class="form-head-actions">
+                <button class="icon-button" id="resetFormBtn" type="button" title="Làm mới form">↻</button>
+                <button class="icon-button form-close-btn" id="closeProjectFormBtn" type="button" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              </div>
+            </div>
+
+            <input type="hidden" id="projectId">
+
+            <section class="hcns-project-request-box" aria-label="Chọn request dự án HCNS">
+              <div class="form-row">
+                <label>
+                  Request dự án HCNS
+                  <input id="hcnsProjectRequestSearch" type="search" placeholder="Tìm mã/tên dự án trên HCNS">
+                </label>
+                <label>
+                  Trạng thái HCNS
+                  <select id="hcnsProjectRequestStatus">
+                    <option value="approved" selected>Đã duyệt</option>
+                    <option value="active">Đang vận hành</option>
+                    <option value="pending">Chờ duyệt</option>
+                    <option value="all">Tất cả</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-actions compact-actions">
+                <button class="ghost-button" id="loadHcnsProjectRequestsBtn" type="button">Lấy danh sách dự án HCNS</button>
+              </div>
+              <label class="is-hidden" id="hcnsProjectRequestPickerLabel">
+                Chọn dự án từ HCNS
+                <select id="hcnsProjectRequestPicker"></select>
+              </label>
+              <p class="form-help" id="hcnsProjectRequestSummary">Mã dự án, tên dự án, CĐT, vị trí, ngày bắt đầu/kết thúc sẽ được điền từ request dự án HCNS.</p>
+            </section>
+
+            <label>
+              Mã dự án
+              <input id="projectCode" name="projectCode" type="text" placeholder="Lấy từ request dự án API HCNS">
+              <small>Mã dự án đồng bộ/đối chiếu theo request dự án từ API HCNS.</small>
+            </label>
+
+            <label>
+              Tên dự án
+              <input id="projectName" name="projectName" type="text" placeholder="Lấy từ request dự án API HCNS" required>
+              <small>Tên dự án tương ứng với request dự án trên HCNS.</small>
+            </label>
+
+            <label>
+              PM phụ trách dự án
+              <select id="projectManager" name="projectManager"></select>
+              <small>Admin hoặc BLĐ phòng chọn người phụ trách; có thể chọn tài khoản PM hoặc Leader. HCNS không tự gán PM.</small>
+            </label>
+            <select id="projectLeader" name="projectLeader" hidden></select>
+            <input id="leaderStartDate" name="leaderStartDate" type="hidden">
+            <input id="leaderEndDate" name="leaderEndDate" type="hidden">
+
+            <label>
+              CĐT
+              <input id="investor" name="investor" type="text" placeholder="VD: Công ty ABC" required>
+            </label>
+
+            <label>
+              Vị trí dự án
+              <input id="projectSiteLocation" name="projectSiteLocation" type="text" placeholder="VD: Số 5 Trần Phú, Q. Hải Châu, Đà Nẵng">
+            </label>
+
+            <label>
+              Trạng thái vận hành
+              <select id="projectStatus" name="projectStatus">
+                <option value="planned">Chưa chạy</option>
+                <option value="active" selected>Đang thực hiện</option>
+                <option value="paused">Tạm dừng</option>
+                <option value="completed">Hoàn thành</option>
+              </select>
+            </label>
+
+            <input id="projectDeliveryOutputUnit" name="projectDeliveryOutputUnit" type="hidden">
+
+            <div class="form-row">
+              <label>
+                Ngày bắt đầu
+                <input id="startDate" name="startDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" required>
+              </label>
+
+              <label>
+                Ngày kết thúc
+                <input id="endDate" name="endDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" required>
+              </label>
+            </div>
+
+            <label>
+              Ghi chú
+              <textarea id="note" name="note" rows="4" placeholder="Thông tin thêm nếu cần"></textarea>
+            </label>
+
+            <p class="form-error" id="formError" role="alert"></p>
+
+            <div class="form-actions">
+              <button class="primary-button" type="submit">Lưu dự án</button>
+              <button class="ghost-button" id="cancelEditBtn" type="button">Hủy sửa</button>
+            </div>
+          </form>
+
+          <form class="project-form is-hidden" id="projectStaffForm" autocomplete="off">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Nhân sự dự án</p><h3 id="projectStaffFormTitle">Thêm nhân sự</h3></div>
+              <div class="form-head-actions">
+                <button class="icon-button" id="resetProjectStaffFormBtn" type="button" title="Làm mới form">↻</button>
+                <button class="icon-button form-close-btn" id="closeProjectStaffFormBtn" type="button" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              </div>
+            </div>
+            <input type="hidden" id="projectStaffId">
+            <div class="form-row">
+              <label>Mã nhân viên<input id="staffEmployeeCode" type="text" required></label>
+              <label>Họ và tên<input id="staffFullName" type="text" required></label>
+            </div>
+            <div class="form-row">
+              <label>Loại nhân sự<input id="staffEmployeeType" type="text" placeholder="VD: FSI, thời vụ"></label>
+              <label>Vai trò<select id="staffRole"><option value="member">Nhân sự</option><option value="scanner">Scan</option><option value="inputter">Nhập liệu</option><option value="qc">QC</option></select></label>
+            </div>
+            <label id="staffBaseSalaryDayField">Lương cơ bản/ngày<input id="staffBaseSalaryDay" type="number" min="0" step="10000" value="0"></label>
+            <div class="form-row">
+              <label>Từ ngày<input id="staffStartDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" required></label>
+              <label>Đến ngày<input id="staffEndDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy"></label>
+            </div>
+            <label>Trạng thái<select id="staffStatus"><option value="active">Đang tham gia</option><option value="locked">Đã khóa</option></select></label>
+            <label>Ghi chú<textarea id="staffNote" rows="2"></textarea></label>
+            <p class="form-error" id="projectStaffFormError" role="alert"></p>
+            <div class="form-actions">
+              <button class="primary-button" type="submit">Lưu nhân sự</button>
+              <button class="ghost-button" id="cancelProjectStaffBtn" type="button">Hủy</button>
+            </div>
+          </form>
+
+          <form class="project-form is-hidden" id="attendanceForm" autocomplete="off">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Chấm Công Ngày</p><h3>Rà soát API/Excel</h3></div>
+              <div class="form-head-actions">
+                <button class="icon-button" id="resetAttendanceFormBtn" type="button" title="Làm mới form">↻</button>
+                <button class="icon-button form-close-btn" id="closeAttendanceFormBtn" type="button" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              </div>
+            </div>
+            <div class="attendance-review-steps">
+              <span>1. Tải API</span>
+              <span>2. Dán Excel</span>
+              <span>3. Rà soát</span>
+              <span>4. Xác nhận nhập</span>
+            </div>
+            <div class="form-row">
+              <label>Ngày công đọc từ Excel<input id="attendanceWorkDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy"></label>
+              <label>Trạng thái API<input id="attendanceApiStatus" type="text" value="Chưa tải API chấm công" readonly></label>
+            </div>
+            <div class="checkin-form-actions">
+              <button class="ghost-button" id="loadCheckinAttendanceFormBtn" type="button">Tải API trước khi dán Excel</button>
+              <span id="attendanceApiFormSummary">API là dữ liệu gốc để so sánh giờ vào/ra và số giờ.</span>
+            </div>
+            <div class="checkin-form-actions attendance-qr-actions">
+              <button class="ghost-button" id="printAttendanceQrBtn" type="button">Tạo QR giấy từ dữ liệu</button>
+              <button class="ghost-button" id="scanAttendanceQrBtn" type="button">Quét QR bằng điện thoại</button>
+              <button class="ghost-button" id="openAttendanceQrSessionsBtn" type="button">Phiên QR đã quét</button>
+            </div>
+                <label>Dữ liệu Excel<textarea id="attendancePasteInput" rows="14" placeholder="Dán bảng chấm công từ Excel vào đây" required></textarea></label>
+            <p class="form-error" id="attendanceFormError" role="alert"></p>
+            <div class="form-actions">
+              <button class="primary-button" type="submit">Rà soát API/Excel</button>
+              <button class="ghost-button" id="cancelAttendanceBtn" type="button">Hủy</button>
+            </div>
+          </form>
+
+          <section class="project-list">
+            <div class="panel-heading project-list-heading">
+              <div>
+                <p class="eyebrow">Quản lý dự án</p>
+                <h3>Danh sách dự án đang hoạt động</h3>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="projectsTable">
+                <thead>
+                  <tr>
+                    <th>STT</th>
+                    <th>Tên dự án</th>
+                    <th>Chủ đầu tư</th>
+                    <th>Thời gian bắt đầu</th>
+                    <th>Thời gian kết thúc</th>
+                    <th>Tiến độ</th>
+                    <th>Trạng thái</th>
+                    <th class="project-actions-header">Thao tác</th>
+                  </tr>
+                  <tr class="column-filter-row">
+                    <th></th>
+                    <th><input id="projectNameFilter" type="search" aria-label="Lọc theo tên hoặc mã dự án" placeholder="Lọc tên hoặc mã"></th>
+                    <th><input id="projectInvestorFilter" type="search" aria-label="Lọc theo chủ đầu tư" placeholder="Lọc CĐT"></th>
+                    <th><input id="projectStartFilter" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" aria-label="Lọc theo ngày bắt đầu"></th>
+                    <th><input id="projectEndFilter" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" aria-label="Lọc theo ngày kết thúc"></th>
+                    <th></th>
+                    <th>
+                      <select id="projectStatusFilter" aria-label="Lọc theo trạng thái">
+                        <option value="active" selected>Đang thực hiện</option>
+                        <option value="all">Tất cả</option>
+                        <option value="overdue">Quá hạn</option>
+                        <option value="due-soon">Sắp đến hạn</option>
+                        <option value="planned">Chưa chạy</option>
+                        <option value="paused">Tạm dừng</option>
+                        <option value="completed">Hoàn thành</option>
+                      </select>
+                    </th>
+                    <th class="project-actions-filter"></th>
+                  </tr>
+                </thead>
+                <tbody id="projectTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="empty-state" id="emptyState">
+              <strong>Chưa có dự án đang hoạt động</strong>
+              <p>Đổi bộ lọc trạng thái hoặc tạo dự án mới để bắt đầu quản lý.</p>
+            </div>
+          </section>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <form class="task-form is-hidden" id="currentProgressForm" autocomplete="off">
+    <div class="panel-heading">
+      <div>
+        <p class="eyebrow">Sản lượng hiện tại</p>
+        <h3>Nạp số lũy kế chính xác</h3>
+      </div>
+      <button class="icon-button form-close-btn" id="cancelCurrentProgressBtn" type="button" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="form-row">
+      <label>Ngày ghi nhận<input id="currentProgressDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" required></label>
+      <label>Người ghi nhận<input id="currentProgressUser" type="text" disabled></label>
+    </div>
+    <p class="current-progress-hint">Nhập số lũy kế/sản lượng chính xác của từng đầu việc, không nhập %. Hệ thống sẽ ghi đè snapshot tiến độ admin để lũy kế hiển thị đúng bằng số này.</p>
+    <div class="current-progress-list" id="currentProgressList"></div>
+    <p class="form-error" id="currentProgressError" role="alert"></p>
+    <div class="form-actions">
+      <button class="primary-button" type="submit">Nạp tiến độ</button>
+      <button class="ghost-button" id="closeCurrentProgressBtn" type="button">Hủy</button>
+    </div>
+  </form>
+
+  <!-- Modal: Hồ sơ cá nhân -->
+  <div class="app-modal-overlay is-hidden" id="actionDetailModal">
+    <div class="app-modal-card action-detail-card" role="dialog" aria-labelledby="actionDetailTitle">
+      <div class="app-modal-head">
+        <h4 id="actionDetailTitle">Việc cần xử lý</h4>
+        <button class="icon-round-btn" type="button" data-ad-close aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div id="actionDetailBody"></div>
+    </div>
+  </div>
+  <div class="app-modal-overlay is-hidden" id="profileModal">
+    <div class="app-modal-card" role="dialog" aria-label="Hồ sơ cá nhân">
+      <div class="app-modal-head">
+        <h4>Hồ sơ cá nhân</h4>
+        <button class="icon-round-btn" id="closeProfileBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="profile-avatar-row">
+        <span class="user-avatar user-avatar-xl" id="profileAvatar" aria-hidden="true"></span>
+        <div class="profile-avatar-actions">
+          <button class="ghost-button" id="uploadAvatarBtn" type="button">Tải ảnh lên</button>
+          <button class="ghost-button danger-text" id="removeAvatarBtn" type="button">Xóa ảnh</button>
+          <input type="file" id="avatarFileInput" accept="image/png,image/jpeg,image/webp" hidden>
+          <p class="hint">Ảnh vuông, tối đa 800KB. Ảnh sẽ được nén tự động.</p>
+        </div>
+      </div>
+      <div class="app-modal-body">
+        <label class="modal-field"><span>Họ và tên</span><input id="profileFullName" type="text" maxlength="120"></label>
+        <label class="modal-field"><span>Email</span><input id="profileEmail" type="email" maxlength="160"></label>
+        <p class="modal-hint">Lưu email trước khi <a href="/recovery.html#verify-request" target="_blank" rel="noopener">xác minh email khôi phục mật khẩu</a>. Đổi email sẽ yêu cầu xác minh lại.</p>
+        <label class="modal-field"><span>Số điện thoại</span><input id="profilePhone" type="text" maxlength="30"></label>
+        <label class="modal-field"><span>Chức danh</span><input id="profileTitle" type="text" disabled></label>
+        <p class="modal-hint" id="profileCompletionHint"></p>
+        <p class="modal-error" id="profileError"></p>
+      </div>
+      <div class="app-modal-foot">
+        <button class="ghost-button" id="openPasswordBtn" type="button">Đổi mật khẩu</button>
+        <span style="flex:1"></span>
+        <button class="ghost-button" id="cancelProfileBtn" type="button">Đóng</button>
+        <button class="primary-button" id="saveProfileBtn" type="button">Lưu thay đổi</button>
+      </div>
+
+      <div class="password-subpanel is-hidden" id="passwordSubpanel">
+        <h5>Đổi mật khẩu</h5>
+        <label class="modal-field"><span>Mật khẩu hiện tại</span><input id="pwCurrent" type="password"></label>
+        <label class="modal-field"><span>Mật khẩu mới</span><input id="pwNew" type="password" minlength="6" autocomplete="new-password"></label>
+        <label class="modal-field"><span>Nhập lại mật khẩu mới</span><input id="pwConfirm" type="password" minlength="6" autocomplete="new-password"></label>
+        <p class="modal-error" id="pwError"></p>
+        <div class="app-modal-foot">
+          <button class="ghost-button" id="cancelPasswordBtn" type="button">Hủy</button>
+          <button class="primary-button" id="savePasswordBtn" type="button">Cập nhật mật khẩu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal bắt buộc đổi mật khẩu lần đầu (không thể bỏ qua) -->
+  <div class="app-modal-overlay is-hidden" id="forcePasswordModal">
+    <div class="app-modal-card" role="dialog" aria-modal="true" aria-label="Bắt buộc đổi mật khẩu">
+      <div class="app-modal-head">
+        <h4>Đổi mật khẩu lần đầu</h4>
+      </div>
+      <div class="app-modal-body">
+        <p class="modal-hint">Vì lý do bảo mật, bạn cần đặt mật khẩu mới trước khi sử dụng hệ thống. Mật khẩu hiện tại là mật khẩu bạn vừa dùng để đăng nhập.</p>
+        <label class="modal-field"><span>Mật khẩu hiện tại</span><input id="forcePwCurrent" type="password" autocomplete="current-password"></label>
+        <label class="modal-field"><span>Mật khẩu mới</span><input id="forcePwNew" type="password" minlength="6" autocomplete="new-password"></label>
+        <label class="modal-field"><span>Nhập lại mật khẩu mới</span><input id="forcePwConfirm" type="password" minlength="6" autocomplete="new-password"></label>
+        <p class="modal-error" id="forcePwError"></p>
+      </div>
+      <div class="app-modal-foot">
+        <button class="ghost-button" id="forcePwLogoutBtn" type="button">Đăng xuất</button>
+        <span style="flex:1"></span>
+        <button class="primary-button" id="forcePwSaveBtn" type="button">Đổi mật khẩu &amp; tiếp tục</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Tạo yêu cầu công tác phí -->
+  <div class="app-modal-overlay is-hidden" id="leaderCostModal">
+    <div class="app-modal-card leader-cost-modal-card" role="dialog" aria-label="Tạo yêu cầu công tác phí">
+      <div class="app-modal-head">
+        <h4>Tạo yêu cầu công tác phí</h4>
+        <button class="icon-round-btn" id="closeLeaderCostModalBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <form id="leaderCostForm">
+        <div class="app-modal-body leader-cost-modal-body">
+          <label class="modal-field"><span>PM/Leader công tác</span><select id="leaderCostName" required></select></label>
+          <div class="advance-line-zone leader-cost-wide">
+            <div class="advance-line-head">
+              <span>Chi tiết công tác phí</span>
+              <button class="ghost-button" id="addLeaderCostLineBtn" type="button">+ Thêm dòng</button>
+            </div>
+            <div class="table-wrap">
+              <table class="cost-table advance-line-table">
+                <thead>
+                  <tr>
+                    <th>STT</th>
+                    <th>Từ ngày</th>
+                    <th>Đến ngày</th>
+                    <th>Số ngày</th>
+                    <th>Đơn giá</th>
+                    <th>Thành tiền</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="leaderCostLineRows"></tbody>
+              </table>
+            </div>
+            <div class="advance-line-total">
+              <span>Tổng công tác phí</span>
+              <strong id="leaderCostLineTotal">0 đ</strong>
+            </div>
+          </div>
+          <label class="modal-field"><span>Trạng thái</span>
+            <select id="leaderCostStatus">
+              <option value="draft">Nháp</option>
+              <option value="pending">Gửi PM duyệt</option>
+            </select>
+          </label>
+          <label class="modal-field leader-cost-wide"><span>Ghi chú</span><input id="leaderCostNote" type="text" placeholder="Lý do/công trình/đợt đi"></label>
+          <p class="modal-hint">Một phiếu có thể có nhiều dòng định mức. Phó bộ phận tính 200.000đ/ngày; ở lại điểm triển khai tính 150.000đ/ngày; không ở lại tính 100.000đ/ngày.</p>
+        </div>
+        <div class="app-modal-foot">
+          <button class="ghost-button" id="cancelLeaderCostModalBtn" type="button">Hủy</button>
+          <button class="primary-button" type="submit">Tạo phiếu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tạo khoản thanh toán -->
+  <div class="app-modal-overlay is-hidden" id="paymentCostModal">
+    <div class="app-modal-card cost-popup-card advance-popup-card" role="dialog" aria-label="Tạo khoản thanh toán">
+      <div class="app-modal-head">
+        <h4>Tạo khoản thanh toán</h4>
+        <button class="icon-round-btn" id="closePaymentCostModalBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+          </div>
+      <form id="paymentCostForm">
+        <div class="app-modal-body cost-popup-body">
+          <label class="modal-field cost-popup-wide"><span>Tiêu đề thanh toán <b class="required-star">*</b></span><input id="paymentTitle" type="text" required placeholder="Ví dụ: Thanh toán chi phí triển khai đợt 1"></label>
+          <div class="advance-line-zone cost-popup-wide">
+            <div class="advance-line-head">
+              <span>Chi tiết thanh toán</span>
+              <button class="ghost-button" id="addPaymentLineBtn" type="button">+ Thêm dòng</button>
+            </div>
+            <div class="table-wrap">
+              <table class="cost-table advance-line-table">
+                <thead>
+                  <tr>
+                    <th>STT</th>
+                    <th>Diễn giải chi tiết</th>
+                    <th>Số lượng</th>
+                    <th>Đơn giá</th>
+                    <th>Thành tiền</th>
+                    <th>Chứng từ</th>
+                    <th>Ghi chú</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="paymentLineRows"></tbody>
+              </table>
+            </div>
+            <div class="advance-line-total">
+              <span>Tổng thanh toán</span>
+              <strong id="paymentLineTotal">0 đ</strong>
+            </div>
+          </div>
+          <p class="modal-hint">Khoản thanh toán sẽ được ghi nhận vào tháng chi phí đang chọn.</p>
+        </div>
+        <div class="app-modal-foot">
+          <button class="ghost-button" id="cancelPaymentCostModalBtn" type="button">Hủy</button>
+          <button class="primary-button" type="submit">Tạo thanh toán</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Duyệt chi phí -->
+  <div class="app-modal-overlay is-hidden" id="paymentApprovalModal">
+    <div class="app-modal-card cost-popup-card advance-popup-card" role="dialog" aria-label="Duyệt chi phí">
+      <div class="app-modal-head">
+        <h4 id="paymentApprovalTitle">Duyệt chi phí</h4>
+        <button class="icon-round-btn" id="closePaymentApprovalModalBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="app-modal-body cost-popup-body">
+        <div class="advance-line-zone cost-popup-wide">
+          <p class="modal-hint">Chọn mục dự toán tương ứng cho từng dòng chi phí. Nếu mục dự toán bị âm sau khi duyệt, bắt buộc nhập giải trình.</p>
+          <div class="table-wrap">
+            <table class="cost-table advance-line-table">
+              <thead>
+                <tr>
+                  <th>STT</th>
+                  <th>Diễn giải chi tiết</th>
+                  <th>Đơn giá</th>
+                  <th>Thành tiền</th>
+                  <th>Ghi chú</th>
+                  <th>Mục dự toán</th>
+                  <th>Còn lại sau duyệt</th>
+                  <th>Giải trình nếu âm</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="paymentApprovalRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="app-modal-foot">
+        <button class="ghost-button" id="cancelPaymentApprovalModalBtn" type="button">Hủy</button>
+        <button class="ghost-button danger" id="rejectPaymentApprovalBtn" type="button">Từ chối</button>
+        <button class="primary-button" id="confirmPaymentApprovalBtn" type="button">Phê duyệt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Nhập thông tin dự toán -->
+  <div class="app-modal-overlay is-hidden" id="estimateModal">
+    <div class="app-modal-card cost-popup-card advance-popup-card" role="dialog" aria-label="Nhập thông tin dự toán">
+      <div class="app-modal-head">
+        <h4>Nhập thông tin dự toán</h4>
+        <button class="icon-round-btn" id="closeEstimateModalBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="app-modal-body cost-popup-body">
+        <div class="estimate-lock-panel cost-popup-wide" id="estimateLockPanel">
+          <div>
+            <strong>Dự toán đang khóa chỉnh sửa</strong>
+            <p>Nhập mật khẩu tài khoản hiện tại để mở quyền sửa số liệu dự toán.</p>
+          </div>
+          <label class="modal-field">
+            <span>Mật khẩu</span>
+            <input id="estimateEditPassword" type="password" placeholder="Nhập pass để sửa">
+          </label>
+          <button class="primary-button" id="unlockEstimateEditBtn" type="button">Nhập pass để sửa</button>
+          <p class="modal-error" id="estimateEditError"></p>
+        </div>
+        <div class="estimate-version-manager cost-popup-wide" id="estimateVersionManager">
+          <div class="estimate-version-manager-head">
+            <strong>Các phiên bản dự toán</strong>
+            <span class="asset-subline">Phiên bản đang áp dụng được dùng để tính tổng dự toán và ngân sách còn lại của dự án.</span>
+            <button class="ghost-button compact-button" id="compareEstimateVersionsBtn" type="button">So sánh phiên bản</button>
+          </div>
+          <div class="estimate-version-list" id="estimateVersionList"></div>
+        </div>
+        <div class="advance-line-zone cost-popup-wide">
+          <div class="estimate-paste-panel" id="estimatePastePanel">
+            <div class="form-grid">
+              <label class="modal-field">
+                <span>Loại dự toán</span>
+                <select id="estimateVersionTypeSelect">
+                  <option value="pilot">Pilot (dự toán thí điểm)</option>
+                  <option value="mass_rollout">V1 (dự toán chính, đã gồm chi phí Pilot)</option>
+                </select>
+              </label>
+              <label class="modal-field">
+                <span>Tên phiên bản dự toán này</span>
+                <input id="estimateVersionNameInput" type="text" readonly>
+              </label>
+              <label class="modal-field">
+                <span>Đối chiếu với phiên bản V trước</span>
+                <select id="estimateCompareVersionSelect"></select>
+              </label>
+            </div>
+            <label class="modal-field">
+              <span>Copy từ Excel rồi paste vào đây</span>
+              <textarea id="estimatePasteInput" rows="5" placeholder="STT	Nội dung chi phí	ĐVT	Số lượng	Đơn giá	Thời gian ( ngày)	Thành tiền	Ghi chú"></textarea>
+            </label>
+            <div class="estimate-paste-actions">
+              <button class="ghost-button" id="addEstimateManualBtn" type="button">+ Nhập trực tiếp</button>
+              <button class="primary-button" id="importEstimatePasteBtn" type="button">Nhập từ Excel</button>
+              <button class="ghost-button" id="clearEstimatePasteBtn" type="button">Xóa ô paste</button>
+            </div>
+            <p class="modal-hint">Các dòng STT La Mã như III, IV, V sẽ được nhận là mục lớn; các dòng 1, 2, 3 bên dưới là mục con. Bản V tự cộng thêm dòng "Chi phí pilot dự án" lấy từ tổng bản Pilot — không cần dán dòng đó vào, và không bao giờ bị cộng trùng. Bản V chỉ đối chiếu với bản V trước (V1 ↔ V2), không đối chiếu với bản Pilot.</p>
+          </div>
+          <div class="estimate-edit-toolbar">
+            <label class="estimate-version-picker">
+              <span>Xem phiên bản</span>
+              <select id="estimateEditVersionSelect"></select>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table class="cost-table estimate-table">
+              <thead>
+                <tr>
+                  <th>STT</th>
+                  <th>Nội dung chi phí</th>
+                  <th>ĐVT</th>
+                  <th>Số lượng</th>
+                  <th>Đơn giá</th>
+                  <th>Thời gian (ngày)</th>
+                  <th>Thành tiền</th>
+                  <th>Đã chi</th>
+                  <th>Còn lại</th>
+                  <th>Ghi chú</th>
+                </tr>
+              </thead>
+              <tbody id="estimateEditRows"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="6"><strong>Tổng dự toán</strong></td>
+                  <td><strong id="estimateEditTotal">0 đ</strong></td>
+                  <td><strong id="estimateEditSpentTotal">0 đ</strong></td>
+                  <td><strong id="estimateEditRemainingTotal">0 đ</strong></td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+        <p class="modal-hint">Chỉ Admin dự án và Ban lãnh đạo phòng được nhập/chỉnh thông tin dự toán.</p>
+      </div>
+      <div class="app-modal-foot">
+        <button class="ghost-button" id="cancelEstimateModalBtn" type="button">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Xem chi tiết chi phí -->
+  <div class="app-modal-overlay is-hidden" id="costDetailModal">
+    <div class="app-modal-card cost-popup-card advance-popup-card" role="dialog" aria-label="Xem chi tiết chi phí">
+      <div class="app-modal-head">
+        <h4 id="costDetailTitle">Chi tiết chi phí</h4>
+        <button class="icon-round-btn" id="closeCostDetailModalBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="app-modal-body cost-detail-body" id="costDetailBody"></div>
+      <div class="app-modal-foot">
+        <button class="primary-button" id="closeCostDetailFooterBtn" type="button">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Soạn & gửi thông báo -->
+  <div class="app-modal-overlay is-hidden" id="composeModal">
+    <div class="app-modal-card" role="dialog" aria-label="Gửi thông báo">
+      <div class="app-modal-head">
+        <h4>Gửi thông báo</h4>
+        <button class="icon-round-btn" id="closeComposeBtn" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="app-modal-body">
+        <label class="modal-field"><span>Phạm vi gửi</span>
+          <select id="composeScope">
+            <option value="department">Toàn phòng</option>
+            <option value="project">Theo dự án</option>
+            <option value="role">Theo vai trò</option>
+            <option value="personal">Cá nhân</option>
+          </select>
+        </label>
+        <label class="modal-field is-hidden" id="composeProjectField"><span>Chọn dự án</span>
+          <select id="composeProject"></select>
+        </label>
+        <label class="modal-field is-hidden" id="composeRoleField"><span>Chọn vai trò</span>
+          <select id="composeRole"></select>
+        </label>
+        <label class="modal-field is-hidden" id="composeUserField"><span>Chọn người nhận</span>
+          <select id="composeUsers" multiple size="5"></select>
+        </label>
+        <label class="modal-field"><span>Mức độ</span>
+          <select id="composePriority">
+            <option value="normal">Thường</option>
+            <option value="important">Quan trọng</option>
+            <option value="urgent">Khẩn</option>
+          </select>
+        </label>
+        <label class="modal-field"><span>Hết hạn sau</span>
+          <select id="composeExpiresIn">
+            <option value="">Không tự hết hạn</option>
+            <option value="1">1 ngày</option>
+            <option value="3">3 ngày</option>
+            <option value="7">7 ngày</option>
+            <option value="30">30 ngày</option>
+          </select>
+        </label>
+        <label class="modal-field"><span>Tiêu đề</span><input id="composeTitle" type="text" maxlength="160"></label>
+        <label class="modal-field"><span>Nội dung</span><textarea id="composeBody" rows="4" maxlength="1000"></textarea></label>
+        <p class="modal-hint" id="composePreview"></p>
+        <p class="modal-error" id="composeError"></p>
+      </div>
+      <div class="app-modal-foot">
+        <button class="ghost-button" id="cancelComposeBtn" type="button">Hủy</button>
+        <button class="primary-button" id="sendComposeBtn" type="button">Gửi thông báo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-modal-overlay is-hidden" id="handbookDocumentModal">
+    <div class="app-modal-card handbook-document-modal-card" role="dialog" aria-modal="true" aria-labelledby="handbookDocumentModalTitle">
+      <form id="handbookDocumentForm">
+        <div class="app-modal-head">
+          <div>
+            <p class="eyebrow" id="handbookDocumentModalScope">Sổ tay triển khai</p>
+            <h4 id="handbookDocumentModalTitle">Thêm tài liệu</h4>
+          </div>
+          <button class="icon-round-btn" type="button" data-close-handbook-modal aria-label="Đóng">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div class="app-modal-body">
+          <input type="hidden" id="handbookDocumentId">
+          <input type="hidden" id="handbookDocumentAttachmentId">
+          <input type="hidden" id="handbookDocumentScope" value="handbook">
+          <div class="form-grid handbook-modal-grid">
+            <label>Danh mục<select id="handbookDocumentCategory"></select></label>
+            <label id="handbookDocumentProjectField" class="is-hidden">Dự án<select id="handbookDocumentProject"></select></label>
+            <label class="handbook-form-wide">Tên tài liệu<input id="handbookDocumentTitle" type="text" required placeholder="VD: Biên bản nghiệm thu"></label>
+            <label class="handbook-form-wide">Liên kết tài liệu<input id="handbookDocumentUrl" type="text" placeholder="https://... hoặc /api/projects/files/..."></label>
+            <label class="handbook-form-wide">Tải tệp lên<input id="handbookDocumentFile" type="file"></label>
+            <label>Version<input id="handbookDocumentVersion" type="text" value="v1"></label>
+            <label><span id="handbookDocumentEffectiveDateLabel">Ngày hiệu lực</span><input id="handbookDocumentEffectiveDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy"></label>
+            <label id="handbookDocumentMilestoneField">Milestone
+              <select id="handbookDocumentMilestone">
+                <option value="">Không gắn milestone</option>
+              </select>
+            </label>
+            <label>Trạng thái
+              <select id="handbookDocumentStatus">
+                <option value="active">Đang hiệu lực</option>
+                <option value="draft">Nháp</option>
+                <option value="archived">Lưu trữ</option>
+              </select>
+            </label>
+            <label class="handbook-form-wide">Mô tả<textarea id="handbookDocumentDescription" rows="3"></textarea></label>
+          </div>
+          <p class="form-error" id="handbookDocumentError" role="alert"></p>
+        </div>
+        <div class="app-modal-foot">
+          <button class="ghost-button" type="button" data-close-handbook-modal>Hủy</button>
+          <button class="primary-button" type="submit">Lưu tài liệu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop is-hidden" id="deliveryOutputConfigModal">
+    <section class="modal-card delivery-output-modal">
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow">Giao hàng</p>
+          <h3>Cấu hình đầu ra giao hàng</h3>
+          <p class="panel-description">Hệ số quy đổi khối lượng từng đầu việc sang đơn vị đầu ra khi giao hàng. Scan A4 = 1, A3 = 2; công đoạn sau đặt 0 để không cộng lặp.</p>
+        </div>
+        <button class="icon-round-btn" type="button" title="Đóng" aria-label="Đóng popup" data-delivery-output-close><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="delivery-output-scroll">
+        <div class="table-wrap">
+          <table class="asset-table">
+            <thead><tr><th>Đầu việc</th><th>Đơn vị khối lượng</th><th>Hệ số quy đổi</th></tr></thead>
+            <tbody id="deliveryOutputConfigBody"></tbody>
+          </table>
+        </div>
+        <p class="form-error" id="deliveryOutputConfigError"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" data-delivery-output-close>Hủy</button>
+        <button class="primary-button" id="deliveryOutputSaveBtn" type="button">Lưu cấu hình</button>
+      </div>
+    </section>
+  </div>
+  <div class="modal-backdrop is-hidden" id="modalBackdrop"></div>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+  <script src="ui-catalog.js?v=20260811-close-btn-v1"></script>
+  <script src="vendor/qrcode.js?v=1.4.4"></script>
+  <script src="data-coordinator.js?v=20260811-close-btn-v1"></script>
+  <script src="plan-cpm.js?v=20260811-close-btn-v1"></script>
+  <script src="permission-matrix.js?v=20261016-leader-manual-staff-v1"></script>
+  <script src="attendance-personnel.js?v=20260919"></script>
+  <script src="project-scurve.js?v=20260919"></script>
+  <script src="operations-cockpit.js?v=20260919"></script>
+  <script src="app.js?v=20261024-project-status-v2"></script>
+  <script src="plan-wizard-model.js?v=20261023-2"></script>
+  <script src="plan-phase-wizard.js?v=20261023-display-v4"></script>
+  <script src="plan-builder-ui.js?v=20261014-pb1"></script>
+</body>
+</html>

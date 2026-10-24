@@ -1,0 +1,268 @@
+/* Biểu mẫu báo cáo (#/report-templates): dùng lại khối fd-/eq-/cr-/as-, chỉ thêm phần riêng. */
+.rt-block {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rt-block + .rt-block {
+  margin-top: 8px;
+}
+.rt-block .as-head h3 {
+  margin: 2px 0 0;
+  font-size: var(--ws-fs-lg);
+}
+.rt-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rt-badge {
+  font-style: normal;
+  font-size: var(--ws-fs-xs);
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+  white-space: nowrap;
+}
+.eq-main b .rt-badge {
+  margin-left: 8px;
+}
+.rt-badge.accent {
+  background: var(--ws-ok-soft);
+  color: var(--ws-ok-strong);
+}
+.rt-badge.muted {
+  background: var(--ws-hover);
+  color: var(--ws-muted);
+}
+.eq-list > li.rt-off {
+  opacity: 0.75;
+}
+.cr-dialog.rt-dialog {
+  width: min(920px, 100%);
+}
+.rt-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.rt-check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-ink-2);
+  white-space: nowrap;
+}
+.rt-fields-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rt-fields-head > span {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rt-fields {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: min(52vh, 560px);
+  overflow-y: auto;
+}
+.rt-field {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+}
+.rt-field.is-section {
+  background: var(--ws-raised);
+}
+.rt-field-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rt-field-row > input {
+  flex: 2 1 180px;
+  min-width: 0;
+}
+.rt-field-row > input.rt-key {
+  flex: 1 1 120px;
+}
+.rt-field-row > input.rt-unit {
+  flex: 0 1 90px;
+}
+.rt-type {
+  font-style: normal;
+  font-size: var(--ws-fs-2xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--ws-r-sm);
+  background: var(--ws-hover);
+  color: var(--ws-ink-2);
+  min-width: 52px;
+  text-align: center;
+}
+.rt-type.is-number,
+.rt-type.is-progress {
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+}
+.rt-type.is-issue-list {
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn-strong);
+}
+.rt-type.is-section {
+  background: var(--ws-violet-soft);
+  color: var(--ws-violet);
+}
+.rt-move {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.fd-page .rt-move button,
+.rt-move button,
+.rt-line button {
+  border: 1px solid var(--ws-line);
+  background: var(--ws-panel);
+  border-radius: var(--ws-r-sm);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--ws-ink-2);
+}
+.rt-move button.danger,
+.rt-line button.danger {
+  color: var(--ws-danger);
+}
+.rt-move button:disabled {
+  opacity: 0.35;
+}
+.rt-source {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding-left: 58px;
+}
+.rt-source > small {
+  width: 100%;
+  color: var(--ws-muted);
+}
+.rt-source .cr-field {
+  flex: 1 1 160px;
+}
+.rt-lines {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.rt-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rt-line select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rt-line label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--ws-muted);
+}
+.rt-line input {
+  width: 72px;
+}
+.rt-days {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.rt-days legend {
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+  margin-bottom: 4px;
+  padding: 0;
+}
+.rt-days label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  font-size: var(--ws-fs-sm);
+  cursor: pointer;
+}
+.rt-days label.is-on {
+  border-color: var(--ws-primary-ring);
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+  font-weight: 600;
+}
+.rt-days input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.rt-days label:focus-within {
+  outline: 2px solid var(--ws-primary-ring);
+}
+.rt-flags {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .rt-source {
+    padding-left: 0;
+  }
+  .rt-move {
+    margin-left: 0;
+  }
+}
+/* Ô chọn dòng công việc có tên dài không được đẩy rộng hộp thoại (nhất là trên điện thoại). */
+.rt-dialog .rt-fields > li,
+.rt-dialog .rt-field-row,
+.rt-dialog .rt-source,
+.rt-dialog .rt-source .cr-field {
+  min-width: 0;
+}
+.rt-dialog select {
+  max-width: 100%;
+  min-width: 0;
+}
+.rt-dialog .rt-source .cr-field select,
+.rt-dialog .rt-source .cr-field input {
+  width: 100%;
+}
+.rt-line select {
+  width: 0;
+}
+.fd-page .rt-dialog .rt-field input,
+.fd-page .rt-dialog .rt-field select {
+  font-size: var(--ws-fs-sm);
+  padding: 6px 8px;
+}
+.rt-lines > .cr-btn {
+  justify-self: start;
+}

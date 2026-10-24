@@ -1,0 +1,1 @@
+{"name":"workspace-worker","version":"0.1.0","private":true,"type":"commonjs","scripts":{"start":"node src/worker.js","check":"node --check src/worker.js","test":"node --test test/worker.test.js"}}

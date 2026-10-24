@@ -1,0 +1,190 @@
+/* Nhập chấm công từ Excel (rà soát + đối soát API check-in). */
+.ai-dialog {
+  width: min(1040px, 97vw);
+  max-height: 94vh;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 20px 22px;
+  border: 1px solid var(--ws-line-strong);
+  border-radius: var(--ws-r-lg);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  box-shadow: var(--ws-shadow-pop);
+}
+.ai-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ai-dialog h2 {
+  margin: 2px 0 0;
+  font-size: var(--ws-fs-xl);
+}
+.ai-dialog header small {
+  color: var(--ws-muted);
+}
+.ai-dialog input,
+.ai-dialog select,
+.ai-dialog textarea {
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line-strong);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  padding: 7px 9px;
+  font: inherit;
+  min-width: 0;
+}
+.ai-hint,
+.ai-summary {
+  margin: 0;
+  font-size: var(--ws-fs-md);
+  color: var(--ws-muted);
+}
+.ai-paste {
+  width: 100%;
+  font-family: ui-monospace, Menlo, Consolas, monospace !important;
+  font-size: var(--ws-fs-sm) !important;
+  white-space: pre;
+}
+.ai-overwrite {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--ws-r-md);
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn-strong);
+  font-size: var(--ws-fs-md);
+}
+.ai-overwrite.is-required {
+  outline: 2px solid var(--ws-warn);
+}
+.ai-groups {
+  display: grid;
+  gap: 10px;
+}
+.ai-person {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-line);
+  border-left: 4px solid var(--ws-ok);
+  border-radius: var(--ws-r-md);
+}
+.ai-person.status-minor-diff,
+.ai-person.status-api-exempt {
+  border-left-color: var(--ws-primary);
+}
+.ai-person.status-missing-api,
+.ai-person.status-api-invalid,
+.ai-person.status-missing-excel,
+.ai-person.status-hour-diff {
+  border-left-color: var(--ws-danger);
+}
+.ai-person > header {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.8fr) minmax(0, 2fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.ai-person > header > div {
+  display: grid;
+  gap: 1px;
+}
+.ai-person header small {
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-sm);
+}
+.ai-compare em {
+  font-style: normal;
+  font-weight: 700;
+  font-size: var(--ws-fs-sm);
+}
+.status-missing-api .ai-compare em,
+.status-api-invalid .ai-compare em,
+.status-missing-excel .ai-compare em,
+.status-hour-diff .ai-compare em {
+  color: var(--ws-danger);
+}
+.ai-row {
+  display: grid;
+  grid-template-columns: 90px 110px minmax(0, 1fr) 120px;
+  gap: 8px;
+  align-items: end;
+}
+.ai-row label {
+  display: grid;
+  gap: 2px;
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted);
+}
+.ai-row.has-error input,
+.ai-row.has-error select {
+  border-color: var(--ws-danger);
+}
+.ai-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ws-danger);
+  font-size: var(--ws-fs-sm);
+}
+.ai-reason {
+  width: 100%;
+  border-color: var(--ws-danger) !important;
+}
+.ai-unmatched {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+}
+.ai-unmatched input {
+  width: 140px;
+}
+.ai-status {
+  margin-right: auto;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+}
+@media (max-width: 640px) {
+  .modal-backdrop:has(> .ai-dialog) {
+    padding: 0;
+  }
+  .ai-dialog {
+    width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: 14px;
+  }
+  .ai-person > header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ai-compare {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .ai-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ai-task {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+.ai-edit-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ws-line);
+}
+.ai-warnings {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border-radius: var(--ws-r-md);
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn-strong);
+  font-size: var(--ws-fs-sm);
+}

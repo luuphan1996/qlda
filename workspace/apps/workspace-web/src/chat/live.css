@@ -1,0 +1,436 @@
+/* Hiện diện, đang gõ, đã xem, thẻ tệp và bộ xem tệp. */
+.wc-chat .wc-avatar {
+  position: relative;
+}
+.wc-avatar.xxs {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 7px;
+}
+.wc-online-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ws-ok-strong);
+  border: 2px solid var(--ws-line);
+}
+.wc-avatar.xs .wc-online-dot,
+.wc-avatar.xxs .wc-online-dot {
+  width: 7px;
+  height: 7px;
+  border-width: 1px;
+}
+.wc-online-count {
+  color: var(--ws-ok);
+}
+.wc-status {
+  font-size: var(--ws-fs-2xs) !important;
+}
+.wc-status.is-online {
+  color: var(--ws-ok) !important;
+}
+
+/* "Đã gửi / Đã xem" dưới tin cuối của mình. */
+.wc-seen {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.wc-seen > button {
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted) !important;
+  padding: 2px 4px;
+  border-radius: var(--ws-r-sm);
+}
+.wc-seen > button:hover {
+  background: var(--ws-raised);
+}
+.wc-seen > button > span {
+  margin-right: 3px;
+}
+.wc-seen small {
+  font-size: var(--ws-fs-2xs);
+}
+.wc-seen .wc-popover {
+  right: 0;
+  bottom: 26px;
+}
+.wc-readers {
+  min-width: 240px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.wc-reader {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 8px;
+  font-size: var(--ws-fs-sm);
+}
+.wc-reader span:not(.wc-avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wc-reader time {
+  font-size: var(--ws-fs-2xs);
+  color: var(--muted);
+}
+.wc-reader.is-unread {
+  opacity: 0.6;
+}
+
+/* "An đang soạn tin…" */
+.wc-typing {
+  min-height: 22px;
+  padding: 2px 20px;
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-ink-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-style: italic;
+}
+.wc-typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.wc-typing-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ws-primary-soft);
+  animation: wc-bounce 1.2s infinite ease-in-out;
+}
+.wc-typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.wc-typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes wc-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wc-typing-dots i {
+    animation: none;
+  }
+}
+
+/* Thẻ tệp trong tin: bấm để xem, nút phụ để tải. */
+.wc-chat .wc-file-card {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.wc-file-open {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px 7px 7px;
+  min-width: 0;
+}
+.wc-file-open > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.wc-file-open:hover {
+  background: var(--ws-raised);
+}
+.wc-file-open:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.wc-file-download {
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  background: transparent;
+  width: 36px;
+  align-self: stretch;
+}
+.wc-file-download:hover {
+  background: var(--ws-raised);
+}
+.wc-file-name {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ws-ink);
+}
+.wc-file-name:hover {
+  text-decoration: underline;
+}
+
+/* ---- Bộ xem tệp ---- */
+.wc-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(3, 9, 18, 0.92);
+  display: flex;
+  flex-direction: column;
+}
+.wc-viewer > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--ws-panel);
+  border-bottom: 1px solid var(--ws-line-strong);
+}
+.wc-viewer-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.wc-viewer-title b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wc-viewer-title small {
+  color: var(--ws-muted);
+}
+.wc-viewer-btn {
+  border: 1px solid var(--ws-line-strong);
+  background: var(--ws-panel);
+  color: var(--ws-ink) !important;
+  border-radius: var(--ws-r-md);
+  padding: 6px 12px;
+  font-size: var(--ws-fs-sm);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wc-viewer-btn:hover {
+  background: var(--ws-hover);
+}
+.wc-viewer-close {
+  border: 0;
+  background: transparent;
+  font-size: var(--ws-fs-3xl);
+  line-height: 1;
+  padding: 0 4px;
+}
+.wc-viewer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px;
+}
+.wc-viewer-body.kind-image,
+.wc-viewer-body.kind-loading,
+.wc-viewer-body.kind-unsupported {
+  align-items: center;
+}
+.wc-viewer-body img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--ws-r-sm);
+}
+.wc-pdf {
+  width: min(900px, 100%);
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+.wc-pdf canvas {
+  max-width: 100%;
+  background: var(--ws-raised);
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.06);
+}
+.wc-viewer-note {
+  color: var(--ws-ink);
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.wc-viewer-note p {
+  margin: 0;
+}
+
+/* Word: trang giấy trắng, chữ đen như bản in. */
+.wc-doc {
+  width: min(820px, 100%);
+  background: var(--ws-raised);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-sm);
+  padding: 56px 64px;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.06);
+  font-family: "Times New Roman", Georgia, serif;
+  font-size: var(--ws-fs-lg);
+  line-height: 1.55;
+  color-scheme: light;
+}
+.wc-doc h1,
+.wc-doc h2,
+.wc-doc h3 {
+  font-family: inherit;
+  color: var(--ws-ink);
+}
+.wc-doc table {
+  border-collapse: collapse;
+  margin: 10px 0;
+  width: 100%;
+}
+.wc-doc td,
+.wc-doc th {
+  border: 1px solid var(--ws-line-strong);
+  padding: 4px 8px;
+  vertical-align: top;
+}
+.wc-doc img {
+  max-width: 100%;
+}
+.wc-doc a {
+  color: var(--ws-primary-ink);
+}
+.wc-doc-note {
+  font-family: Inter, "Segoe UI", sans-serif;
+  font-size: var(--ws-fs-xs);
+  background: var(--ws-warn-soft);
+  border: 1px solid var(--ws-warn-strong);
+  color: var(--ws-warn);
+  border-radius: var(--ws-r-sm);
+  padding: 6px 10px;
+  margin: -32px 0 20px;
+}
+
+/* Excel: lưới kiểu bảng tính, tiêu đề cột/dòng dính khi cuộn. */
+.wc-viewer-body.kind-sheet {
+  padding: 0;
+  align-items: stretch;
+}
+.wc-sheet {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ws-raised);
+  color: var(--ws-ink);
+  color-scheme: light;
+}
+.wc-sheet-scroll {
+  flex: 1;
+  overflow: auto;
+}
+.wc-sheet table {
+  border-collapse: collapse;
+  font-family: Calibri, "Segoe UI", Arial, sans-serif;
+  font-size: var(--ws-fs-sm);
+}
+.wc-sheet th,
+.wc-sheet td {
+  border: 1px solid var(--ws-line-strong);
+  padding: 3px 8px;
+  white-space: nowrap;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wc-sheet thead th {
+  position: sticky;
+  top: 0;
+  background: var(--ws-raised);
+  color: var(--ws-muted);
+  font-weight: 600;
+  z-index: 2;
+}
+.wc-sheet tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--ws-raised);
+  color: var(--ws-muted);
+  font-weight: 500;
+  text-align: right;
+  z-index: 1;
+}
+.wc-sheet thead th:first-child {
+  left: 0;
+  z-index: 3;
+}
+.wc-sheet-note {
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn);
+  font-size: var(--ws-fs-xs);
+  border-top: 1px solid var(--ws-warn-strong);
+}
+.wc-sheet-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  background: var(--ws-raised);
+  border-top: 1px solid var(--ws-line-strong);
+  overflow-x: auto;
+}
+.wc-sheet-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--ws-muted) !important;
+  padding: 6px 14px;
+  font-size: var(--ws-fs-sm);
+  border-bottom: 3px solid transparent;
+}
+.wc-sheet-tabs button.is-on {
+  background: var(--ws-raised);
+  color: var(--ws-ok) !important;
+  border-bottom-color: var(--ws-ok-strong);
+  font-weight: 600;
+}
+.wc-text-view {
+  width: min(960px, 100%);
+  margin: 0;
+  background: var(--ws-bg);
+  border: 1px solid var(--ws-line-strong);
+  border-radius: var(--ws-r-md);
+  padding: 16px;
+  color: var(--ws-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--ws-fs-sm);
+}
+@media (max-width: 850px) {
+  .wc-viewer > header {
+    flex-wrap: wrap;
+  }
+  .wc-viewer-title {
+    flex-basis: calc(100% - 90px);
+  }
+  .wc-doc {
+    padding: 28px 20px;
+  }
+  .wc-doc-note {
+    margin-top: -12px;
+  }
+}

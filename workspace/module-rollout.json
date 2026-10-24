@@ -1,0 +1,264 @@
+{
+  "version": "2026-10-04a",
+  "note": "Trạng thái chuyển từng phân hệ từ web QLDA sang Workspace. qlda = chỉ trên QLDA; partial = Workspace làm được một phần (workspaceCan), phần còn lại (qldaOnly) vẫn làm trên QLDA; both = chạy song song đủ thao tác (QLDA gợi ý mở Workspace); workspace = đã chuyển (QLDA tự chuyển hướng). noChipRoles: vai trò không hiện gợi ý trên QLDA vì việc chính của họ ở tab đó chưa có trên Workspace. Workspace đọc lúc build, QLDA đọc lúc chạy (workspace-bridge.js).",
+  "workspaceBase": "/workspace/",
+  "modules": [
+    {
+      "key": "summary",
+      "label": "Hôm nay",
+      "qlda": "#/summary",
+      "workspace": "#/today?tab=portfolio",
+      "state": "both",
+      "workspaceCan": [
+        "việc cần xử lý hôm nay, lịch họp, chờ phê duyệt, nhắc đến bạn",
+        "danh mục dự án: thẻ thống kê, phân bổ trạng thái, đến hạn theo tháng, khối lượng theo PM",
+        "dự án ưu tiên xử lý, hành động tiếp theo, toàn bộ dự án",
+        "bảng xếp hạng khảo sát tháng"
+      ],
+      "qldaOnly": []
+    },
+    {
+      "key": "work-items",
+      "label": "Hộp việc",
+      "qlda": "#/work-items",
+      "workspace": "#/work",
+      "state": "both",
+      "qldaOnly": [
+        "sửa nội dung việc đã giao"
+      ]
+    },
+    {
+      "key": "projects",
+      "label": "Quản lý dự án",
+      "qlda": "#/qlda",
+      "workspace": "#/projects",
+      "state": "both",
+      "workspaceCan": [
+        "xem, lọc, mở hub dự án",
+        "tạo dự án (kể cả lấy từ HCNS)",
+        "xuất Excel danh sách"
+      ],
+      "qldaOnly": []
+    },
+    {
+      "key": "handbook",
+      "label": "Tài liệu phòng TKDA",
+      "qlda": "#/handbook",
+      "state": "both",
+      "icon": "📚",
+      "workspace": "#/handbook",
+      "workspaceCan": [
+        "sổ tay triển khai: biểu mẫu, quy trình, quy định, công cụ",
+        "tài liệu phòng (xác thực lại mật khẩu)",
+        "báo cáo khảo sát theo nhân sự/tháng, danh hiệu và cấp bậc khảo sát",
+        "tài liệu dự án",
+        "thêm/sửa/xóa (có lý do), tải tệp, xem tệp ngay trong Workspace"
+      ],
+      "qldaOnly": []
+    },
+    {
+      "key": "report-templates",
+      "label": "Biểu mẫu báo cáo",
+      "qlda": "#/report-templates",
+      "state": "both",
+      "icon": "🧾",
+      "workspace": "#/report-templates",
+      "workspaceCan": [
+        "biểu mẫu ngày/tuần: nhóm, số liệu (luỹ kế, nguồn chấm công/thiết bị/sản lượng), tiến độ, khó khăn/đề xuất, ghi chú",
+        "mẫu mặc định và mẫu riêng dự án (gán mẫu mặc định cho dự án thì lưu thành bản sao)",
+        "lịch tạo & giao báo cáo theo dự án: giờ tạo, hạn nộp, ngày trong tuần, bắt buộc minh chứng"
+      ],
+      "qldaOnly": []
+    },
+    {
+      "key": "assets",
+      "label": "Quản lý tài sản",
+      "qlda": "#/assets",
+      "state": "both",
+      "icon": "🗄",
+      "roles": [
+        "project-admin"
+      ],
+      "workspace": "#/assets",
+      "workspaceCan": [
+        "tổng quan, biểu đồ, cảnh báo nhanh",
+        "kho tài sản: lọc, thêm/sửa, in QR, lịch sử, báo hỏng, xác nhận bảo trì, xuất Excel",
+        "xuất ngoài (sửa chữa/bảo hành/cho mượn)",
+        "điều chuyển kho/dự án → dự án bằng QR hoặc tích chọn",
+        "phiếu chuyển: lọc, in biên bản, hủy",
+        "thuê/mượn toàn phòng, thêm lô",
+        "quét QR tra cứu"
+      ],
+      "qldaOnly": []
+    },
+    {
+      "key": "settings",
+      "label": "Cấu hình hệ thống",
+      "qlda": "#/settings",
+      "state": "both",
+      "icon": "⚙",
+      "roles": [
+        "project-admin",
+        "department-leadership"
+      ],
+      "workspace": "#/settings",
+      "workspaceCan": [
+        "trạng thái sao lưu, lịch tự động, dung lượng NAS, lịch sử snapshot",
+        "chạy backup ngay (có lý do), kiểm tra snapshot",
+        "Admin khôi phục snapshot (xác thực lại mật khẩu, gõ xác nhận)"
+      ],
+      "qldaOnly": []
+    },
+    {
+      "key": "users",
+      "label": "Quản trị tài khoản",
+      "qlda": "#/users",
+      "state": "both",
+      "icon": "👤",
+      "roles": [
+        "project-admin",
+        "department-leadership",
+        "project-manager"
+      ],
+      "workspace": "#/users",
+      "workspaceCan": [
+        "xem, tìm, lọc tài khoản theo vai/trạng thái",
+        "tạo/sửa, đặt lại mật khẩu, khóa/mở, xóa (có lý do)",
+        "PM quản trị Leader/Support, BLĐ chỉ xem",
+        "bảng quyền theo vai trò"
+      ],
+      "qldaOnly": []
+    }
+  ],
+  "projectTabs": {
+    "overview": {
+      "state": "both",
+      "workspaceCan": [
+        "xem tiến độ, dự báo, cảnh báo, mốc",
+        "việc cần xử lý (dữ liệu / tiến độ / chi phí) kèm các bước xử lý",
+        "đường S tiến độ và chi phí (lọc hạng mục, phiên bản dự toán, lưu phân kỳ ngân sách, xuất CSV)",
+        "năng suất, giá thành, quỹ ngày công, cân đối dây chuyền, dự báo công đoạn",
+        "lấy/xuất công Leader",
+        "phân tích dự án: điểm dữ liệu, kịch bản hoàn thành"
+      ],
+      "qldaOnly": []
+    },
+    "staff": {
+      "state": "both",
+      "workspaceCan": [
+        "xem, tìm, thêm/sửa/xóa nhân sự",
+        "hồ sơ HCNS",
+        "cập nhật danh sách từ check-in/HCNS",
+        "xuất Excel"
+      ],
+      "qldaOnly": []
+    },
+    "production": {
+      "state": "both",
+      "workspaceCan": [
+        "nhập lũy kế",
+        "lấy từ chấm công",
+        "xác nhận",
+        "nhập từ báo cáo chat"
+      ],
+      "qldaOnly": [
+        "nhập file"
+      ]
+    },
+    "attendance": {
+      "state": "both",
+      "workspaceCan": [
+        "nhập công từ Excel kèm đối soát check-in",
+        "sửa công từng người",
+        "xem 14 ngày và tracklist tháng",
+        "xuất Excel tháng",
+        "PM duyệt/trả lại ngày",
+        "xin/duyệt mở sửa công"
+      ],
+      "qldaOnly": []
+    },
+    "equipment": {
+      "state": "both",
+      "workspaceCan": [
+        "nhận phiếu bằng QR, in biên bản",
+        "báo hỏng, xác nhận bảo trì, lịch sử",
+        "thuê/mượn: khai báo, sửa, trả, chuyển tài sản",
+        "xuất Excel"
+      ],
+      "qldaOnly": []
+    },
+    "tasks": {
+      "state": "both",
+      "workspaceCan": [
+        "xem WBS/việc ngoài, lọc, sắp xếp",
+        "thêm/sửa/xóa, chuyển trạng thái",
+        "nhập/xuất Excel, đồng bộ ngày theo kế hoạch, hệ số bàn giao"
+      ],
+      "qldaOnly": []
+    },
+    "timeline": {
+      "state": "both",
+      "workspaceCan": [
+        "lập/sửa bản nháp, dán/nhập Excel, mẫu, PDF",
+        "gửi duyệt, duyệt/từ chối, tạo điều chỉnh, xóa phiên bản",
+        "Gantt có đường găng, đối chiếu dự báo WBS, thông số cần sửa"
+      ],
+      "qldaOnly": []
+    },
+    "risk": {
+      "state": "both",
+      "workspaceCan": [
+        "ghi nhận/sửa/đóng rủi ro, vấn đề",
+        "lập, gửi, duyệt/từ chối CR, phân tích tác động"
+      ],
+      "qldaOnly": []
+    },
+    "acceptance": {
+      "state": "both",
+      "workspaceCan": [
+        "hạng mục bàn giao",
+        "đợt nghiệm thu, tạo việc làm lại"
+      ],
+      "qldaOnly": []
+    },
+    "cost": {
+      "state": "both",
+      "workspaceCan": [
+        "lập, sửa, gửi đề nghị thanh toán và công tác phí",
+        "PM/Admin duyệt từng dòng hoặc toàn bộ, trả lại",
+        "xem chứng từ",
+        "tổng hợp tháng, tính lương, profile lương, quy tắc chuyên cần, xem bảng lương",
+        "Admin/BLĐ duyệt lương và thuê thiết bị (gán mục dự toán)",
+        "dự toán: xem theo phiên bản, dán từ Excel, đối chiếu/gộp bản V, đặt áp dụng, đổi tên, xoá, xuất Excel",
+        "xuất bảng lương (Lương + Bảng theo dõi công), xuất Excel thanh toán, ZIP đối chiếu toàn kỳ"
+      ],
+      "qldaOnly": []
+    },
+    "contracts": {
+      "state": "both",
+      "workspaceCan": [
+        "thông tin HĐ, hạng mục (kể cả quy đổi Scan A4/A3), phụ lục",
+        "thông tin phạm vi",
+        "rà soát khối lượng tuần của PM"
+      ],
+      "qldaOnly": []
+    },
+    "config": {
+      "state": "both",
+      "workspaceCan": [
+        "xem/sửa thông tin dự án",
+        "khóa/mở khóa Leader",
+        "rà soát sức khỏe, checklist khởi tạo",
+        "xóa dự án (Admin/BLĐ)"
+      ],
+      "qldaOnly": []
+    },
+    "audit": {
+      "state": "both",
+      "workspaceCan": [
+        "xem, lọc 200 nhật ký gần nhất"
+      ],
+      "qldaOnly": []
+    }
+  }
+}

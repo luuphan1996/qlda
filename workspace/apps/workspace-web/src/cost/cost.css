@@ -1,0 +1,718 @@
+/* Đề nghị thanh toán / công tác phí (tab Chi phí và màn Phê duyệt). */
+.cr-page {
+  display: grid;
+  gap: 12px;
+}
+.cr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cr-filters,
+.cr-actions {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.cr-filters label,
+.cr-field {
+  display: grid;
+  gap: 4px;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+}
+.cr-page select,
+.cr-dialog input,
+.cr-dialog select,
+.cr-dialog textarea {
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line-strong);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  padding: 8px 10px;
+  font: inherit;
+  min-width: 0;
+}
+.cr-chips {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+}
+.cr-chips button {
+  border: 0;
+  background: none;
+  color: var(--ws-muted);
+  border-radius: var(--ws-r-sm);
+  padding: 6px 10px;
+  font: inherit;
+  font-size: var(--ws-fs-sm);
+  cursor: pointer;
+}
+.cr-chips button.is-on {
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+  font-weight: 600;
+}
+.cr-btn {
+  border: 1px solid var(--ws-primary);
+  background: var(--ws-primary);
+  color: var(--ws-on-primary);
+  border-radius: var(--ws-r-md);
+  padding: 9px 14px;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cr-btn.ghost {
+  background: var(--ws-panel);
+  border-color: var(--ws-line-strong);
+  color: var(--ws-ink);
+  font-weight: 500;
+}
+.cr-btn.small {
+  padding: 5px 10px;
+  font-size: var(--ws-fs-sm);
+}
+.cr-btn.danger {
+  background: var(--ws-danger);
+  border-color: var(--ws-danger);
+}
+.cr-btn.danger-text {
+  color: var(--ws-danger);
+}
+.cr-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.cr-muted {
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-sm);
+}
+.cr-empty {
+  margin: 0;
+  padding: 28px;
+  text-align: center;
+  color: var(--ws-muted);
+  border: 1px dashed var(--ws-line-strong);
+  border-radius: var(--ws-r-lg);
+}
+.cr-error {
+  display: block;
+  color: var(--ws-danger);
+  font-size: var(--ws-fs-md);
+}
+.cr-reject {
+  color: var(--ws-danger);
+}
+.cr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.cr-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.cr-list button:hover {
+  border-color: var(--ws-primary);
+}
+.cr-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cr-main b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cr-main small {
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-sm);
+}
+.cr-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cr-kind {
+  font-size: var(--ws-fs-2xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+}
+.cr-kind.kind-leader {
+  background: var(--ws-violet-soft);
+  color: var(--ws-violet);
+}
+.cr-status {
+  font-size: var(--ws-fs-xs);
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: var(--ws-raised);
+  color: var(--ws-muted);
+}
+.cr-status.tone-ok {
+  background: var(--ws-ok-soft);
+  color: var(--ws-ok-strong);
+}
+.cr-status.tone-warn {
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn-strong);
+}
+.cr-status.tone-danger {
+  background: var(--ws-danger-soft);
+  color: var(--ws-danger);
+}
+.cr-dialog {
+  width: min(860px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 20px 22px;
+  border: 1px solid var(--ws-line-strong);
+  border-radius: var(--ws-r-lg);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  box-shadow: var(--ws-shadow-pop);
+}
+.cr-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cr-dialog h2 {
+  margin: 2px 0 0;
+  font-size: var(--ws-fs-xl);
+}
+.cr-dialog header small {
+  color: var(--ws-muted);
+}
+.cr-close {
+  border: 1px solid var(--ws-line);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  width: 34px;
+  height: 34px;
+  font-size: var(--ws-fs-xl);
+  cursor: pointer;
+}
+.cr-facts {
+  display: flex;
+  gap: 8px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: var(--ws-fs-md);
+  color: var(--ws-muted);
+}
+.cr-facts b {
+  margin-left: auto;
+  font-size: var(--ws-fs-xl);
+  color: var(--ws-ink);
+}
+.cr-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+}
+.cr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ws-fs-md);
+}
+.cr-table th,
+.cr-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ws-line);
+  text-align: left;
+  vertical-align: top;
+}
+.cr-table th {
+  background: var(--ws-raised);
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted);
+  white-space: nowrap;
+}
+.cr-table td small {
+  display: block;
+  color: var(--ws-muted);
+}
+.cr-approval span {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: var(--ws-fs-xs);
+  font-weight: 600;
+  color: var(--ws-ok-strong);
+}
+.cr-file {
+  display: block;
+  border: 0;
+  background: none;
+  padding: 0 0 3px;
+  color: var(--ws-primary-ink);
+  font: inherit;
+  font-size: var(--ws-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.cr-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cr-foot > b {
+  margin-right: auto;
+}
+.cr-reason {
+  display: grid;
+  gap: 8px;
+}
+.cr-reason > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.cr-lines {
+  display: grid;
+  gap: 10px;
+}
+.cr-line {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+}
+.cr-line legend {
+  padding: 0 4px;
+  font-size: var(--ws-fs-sm);
+  font-weight: 600;
+  color: var(--ws-muted);
+}
+.cr-line label {
+  display: grid;
+  gap: 3px;
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted);
+}
+.cr-wide {
+  grid-column: 1 / -1;
+}
+.cr-line-amount {
+  justify-self: end;
+  align-self: center;
+}
+.cr-remove {
+  grid-column: 1 / -1;
+  justify-self: start;
+  border: 0;
+  background: none;
+  color: var(--ws-danger);
+  font: inherit;
+  font-size: var(--ws-fs-sm);
+  cursor: pointer;
+  padding: 0;
+}
+.cr-evidence {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.cr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px 3px 9px;
+  border-radius: 999px;
+  background: var(--ws-raised);
+  font-size: var(--ws-fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cr-chip.is-new {
+  background: var(--ws-primary-soft);
+}
+.cr-chip button {
+  border: 0;
+  background: none;
+  color: var(--ws-muted);
+  cursor: pointer;
+  font-size: var(--ws-fs-lg);
+  line-height: 1;
+}
+.cr-upload {
+  position: relative;
+  overflow: hidden;
+}
+.cr-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .cr-list button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cr-list .cr-kind {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .cr-line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cr-line-amount {
+    grid-column: 1 / -1;
+  }
+  .cr-dialog {
+    width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: 16px;
+  }
+  .cr-foot .cr-btn {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 640px) {
+  .modal-backdrop:has(> .cr-dialog) {
+    padding: 0;
+  }
+}
+
+/* Bảng chi phí dự án: tổng hợp tháng, lương, thuê thiết bị, dự toán (CostSheet.tsx). */
+.cs-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.cs-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+.cs-card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+  min-width: 0;
+}
+.cs-card span {
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted);
+}
+.cs-card b {
+  font-size: var(--ws-fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+.cs-card small {
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted);
+}
+.cs-card.is-negative b,
+.cs-totals .is-negative b,
+.cs-estimate td.is-negative,
+.ep-remaining.is-negative {
+  color: var(--ws-danger);
+}
+.cs-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.cs-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cs-panel-head .cr-muted {
+  flex: 1 1 280px;
+  margin: 0;
+}
+.cs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cs-panel select {
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line-strong);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  padding: 8px 10px;
+  font: inherit;
+  max-width: 100%;
+}
+.cs-totals {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+}
+.cs-totals b {
+  color: var(--ws-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cs-estimate td {
+  font-variant-numeric: tabular-nums;
+}
+.cs-estimate tr.is-section td {
+  font-weight: 700;
+  background: var(--ws-raised);
+}
+.cs-estimate tr.depth-2 td:nth-child(2) {
+  padding-left: 22px;
+}
+.cs-estimate tr.depth-3 td:nth-child(2),
+.cs-estimate tr.depth-4 td:nth-child(2) {
+  padding-left: 34px;
+}
+.cs-results summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--ws-fs-sm);
+  padding: 4px 0;
+}
+/* Gán mục dự toán khi duyệt (EstimatePicker.tsx). */
+.cr-estimate td {
+  background: var(--ws-raised);
+}
+.ep-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto minmax(0, 1.4fr);
+  gap: 8px;
+  align-items: end;
+}
+.ep-row label {
+  display: grid;
+  gap: 3px;
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-muted);
+  min-width: 0;
+}
+.ep-row select,
+.ep-row textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line-strong);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  padding: 6px 8px;
+  font: inherit;
+  font-size: var(--ws-fs-sm);
+}
+.ep-row textarea.is-required {
+  border-color: var(--ws-danger);
+}
+.ep-remaining {
+  font-size: var(--ws-fs-sm);
+  white-space: nowrap;
+  padding-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .ep-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ep-remaining {
+    padding-bottom: 0;
+  }
+  .cs-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Profile lương & quy tắc chuyên cần (SalarySettings.tsx). */
+.cs-settings {
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+  padding: 8px 12px;
+  display: grid;
+  gap: 10px;
+}
+.cs-settings > summary {
+  cursor: pointer;
+  font-weight: 600;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.cs-settings > summary small {
+  font-weight: 400;
+  color: var(--ws-muted);
+}
+.cs-settings-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.cs-profiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.cs-profiles li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  min-width: 0;
+}
+.cs-row-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.cs-bonus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  border-top: 1px dashed var(--ws-line);
+  padding-top: 10px;
+}
+.cs-bonus > b {
+  flex: 1 1 100%;
+}
+.cs-bonus input {
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line-strong);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  padding: 8px 10px;
+  font: inherit;
+  width: 160px;
+  max-width: 100%;
+}
+.cs-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+/* Quản lý dự toán (EstimateManager.tsx). */
+.em-dialog {
+  width: min(1100px, 100%);
+}
+.em-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--ws-r-md);
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+}
+.em-unlock,
+.em-import {
+  display: grid;
+  gap: 10px;
+}
+.em-import {
+  border-top: 1px dashed var(--ws-line);
+  padding-top: 10px;
+}
+.em-import h3 {
+  margin: 0;
+  font-size: var(--ws-fs-md);
+}
+.em-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.em-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.em-versions li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+}
+.em-versions li.is-active {
+  border-color: var(--ws-primary);
+}
+.em-versions b {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.em-preview tbody tr:not(.is-editing) {
+  cursor: pointer;
+}
+.em-preview tr.is-invalid td {
+  background: var(--ws-danger-soft);
+}
+.em-preview input {
+  width: 100%;
+  min-width: 70px;
+}
+.em-preview td small {
+  display: block;
+}
+.em-note {
+  max-width: 260px;
+}
+.cs-estimate-actions {
+  justify-content: flex-start;
+}

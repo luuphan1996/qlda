@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Quét secret trên mọi commit sắp push; chặn push thẳng lên main (main chỉ nhận thay đổi qua Pull Request).
+set -e
+top=$(git rev-parse --show-toplevel)
+zero=0000000000000000000000000000000000000000
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$zero" ] && continue                      # xoá branch remote: hook Claude đã chặn, ở đây bỏ qua
+  if [ "$rref" = refs/heads/main ] && [ "${QLDA_CHO_PUSH_MAIN:-}" != 1 ]; then
+    echo "⛔ Không push thẳng lên main. Đẩy branch rồi mở Pull Request. (Lần push khởi tạo: QLDA_CHO_PUSH_MAIN=1 git push …)" >&2
+    exit 1
+  fi
+  if [ "$rsha" = "$zero" ]; then range="$lsha --not --remotes"; else range="$rsha..$lsha"; fi
+  python3 "$top/scripts/kiem-tra-secret.py" --push "$range" || exit 1
+done

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>Khôi phục tài khoản QLDA</title><link rel="stylesheet" href="/recovery.css"><script src="/recovery.js?v=20260920-retry-countdown" defer></script></head>
+<body><main><a href="/">← Đăng nhập QLDA</a><h1 id="title">Quên mật khẩu</h1><p id="description">Nhập tài khoản hoặc email đã xác minh để nhận liên kết đặt lại mật khẩu.</p>
+<p id="status" role="status" aria-live="polite">Đang kiểm tra dịch vụ…</p>
+<form id="recoveryForm" method="post" action="/api/identity/recovery/request">
+<label id="identifierField">Tài khoản hoặc email<input id="identifier" name="identifier" autocomplete="username" maxlength="160" required></label>
+<label id="currentField" hidden>Mật khẩu hiện tại<input id="currentPassword" type="password" autocomplete="current-password" maxlength="256"></label>
+<label id="newField" hidden>Mật khẩu mới<input id="newPassword" type="password" autocomplete="new-password" maxlength="256"></label>
+<label id="confirmField" hidden>Nhập lại mật khẩu mới<input id="confirmPassword" type="password" autocomplete="new-password" maxlength="256"></label>
+<button id="submit" type="submit" disabled>Gửi liên kết</button></form>
+<p id="verifyHelp"><a href="#verify-request" id="verifyLink">Chưa xác minh email?</a></p>
+<p class="hint">Nếu không còn truy cập được email hoặc chưa xác minh email và đã quên mật khẩu, hãy liên hệ quản trị viên QLDA.</p>
+<noscript>Cần bật JavaScript để sử dụng chức năng này.</noscript></main></body></html>

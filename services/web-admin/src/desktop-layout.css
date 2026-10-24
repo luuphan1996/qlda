@@ -1,0 +1,242 @@
+/* Desktop sizing is based on CSS viewport pixels, including browser/OS scaling.
+   Keep mobile rules and print layout in styles.css authoritative below 1041px. */
+@media screen and (min-width: 1041px) {
+  :root {
+    --content-pad: clamp(16px, 1.25vw, 40px);
+    --desktop-content-max: 2800px;
+  }
+
+  .workspace > .stats-grid,
+  .workspace > .home-management,
+  .workspace > .view-panel {
+    width: 100%;
+    max-width: var(--desktop-content-max);
+    margin-inline: auto;
+    min-width: 0;
+  }
+
+  .topbar { min-height: var(--topbar-h); height: auto; padding-block: 10px; }
+  .topbar > div:first-child { min-width: 0; }
+  .topbar h2 { overflow-wrap: anywhere; }
+  .topbar-actions { flex-shrink: 0; }
+  .panel-heading { flex-wrap: wrap; }
+  .panel-heading > div { min-width: min(240px, 100%); }
+
+  .management-detail, .content-grid, .user-admin-grid,
+  .management-grid > *, .info-grid > * { min-width: 0; }
+  .table-wrap { max-width: 100%; min-width: 0; }
+  .app-modal-card { min-width: 0; }
+  .app-modal-head, .app-modal-foot { flex-wrap: wrap; }
+}
+
+/* HD laptops: reserve room for labels and retain 40px interaction targets. */
+@media screen and (min-width: 1041px) and (max-width: 1439px) {
+  :root { --sidebar-w: 216px; }
+  .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-card { padding: 14px; min-height: 88px; }
+  .topbar { gap: 10px; }
+  .topbar-actions { gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+  .management-grid { grid-template-columns: 240px minmax(0, 1fr); }
+  .detail-only .management-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* FullHD and larger: table dialogs can use the available desktop width.
+   Short profile/password dialogs retain their existing comfortable width. */
+@media screen and (min-width: 1600px) {
+  .app-modal-card:has(table),
+  .app-modal-card:has(.table-wrap) {
+    max-width: min(1440px, calc(100vw - 64px));
+  }
+}
+
+/* QHD / 4K: add breathing room without stretching lines across the monitor. */
+@media screen and (min-width: 2400px) {
+  :root { --sidebar-w: 264px; }
+  .dashboard-grid { gap: 24px; }
+  .management-grid { grid-template-columns: 320px minmax(0, 1fr); gap: 24px; }
+  .detail-only .management-grid { grid-template-columns: minmax(0, 1fr); }
+  .role-home-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+}
+
+/* Vertical space matters independently of width, especially 720p laptops. */
+@media screen and (min-width: 1041px) and (max-height: 800px) {
+  .app-modal-overlay { padding-block: 12px; }
+  .app-modal-card { max-height: calc(100dvh - 24px); }
+  .app-modal-head, .app-modal-foot { padding-block: 10px; }
+}
+
+/* Ordered startup guides also remain usable on mobile. */
+.startup-guide { padding: 18px; margin-block: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); min-width: 0; }
+.workspace > .startup-guide { margin-inline: var(--content-pad); }
+.startup-guide-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.startup-guide-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:0; margin:0; list-style:none; counter-reset:startup; }
+.startup-guide-steps > li { counter-increment:startup; display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:12px; border:1px solid var(--line); border-radius:var(--radius); min-width:0; overflow-wrap:anywhere; }
+.startup-guide-steps > li::before { content:counter(startup); font-weight:700; color:var(--primary); }
+.startup-guide-steps small { color:var(--muted); }
+.startup-guide-steps button { margin-top:auto; white-space:normal; }
+.startup-guide-steps .is-done { border-color:var(--success); }
+.startup-guide-steps .is-current { border-color:var(--primary); background:var(--primary-light); }
+#accountStartupGuide .startup-guide-steps { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.startup-guide > .modal-hint { margin-top:12px; }
+@media (max-width:1200px) { .startup-guide-steps { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:640px) { .startup-guide-steps, #accountStartupGuide .startup-guide-steps { grid-template-columns:minmax(0,1fr); } .startup-guide { padding:12px; } }
+@media print { .startup-guide { display:none; } }
+
+/* Mandatory account setup owns the viewport until the server marks it ready. */
+.account-setup-screen { position:fixed; inset:0; z-index:var(--z-dialog); display:flex; align-items:center; justify-content:center; overflow:auto; background:var(--bg); padding:16px; }
+.account-setup-screen [hidden] { display:none !important; }
+.account-setup-screen .app-modal-card { margin:auto; }
+.project-setup-mode .project-detail-tabs,
+.project-setup-mode #mobileProjectHub,
+.project-setup-mode .cost-tabs,
+.project-setup-mode #projectCostSummary,
+.project-setup-mode .cost-month-picker { display:none !important; }
+.project-setup-mode[data-setup-step="salary"] [data-cost-panel="salary"] > :not(#salaryProfileBox) { display:none !important; }
+.project-setup-mode .project-detail-tabs ~ .detail-tab-panel.is-hidden { display:none !important; }
+#projectStartupGuide .startup-guide-heading { margin-top:12px; margin-bottom:0; }
+
+.phase-wizard-card { max-width:min(1200px,calc(100vw - 32px)); }
+.phase-wizard-card .pw-body { display:block; }
+.pw-steps { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:12px 20px; border-bottom:1px solid var(--line); flex-shrink:0; }
+.pw-steps button { display:flex; align-items:center; gap:7px; text-align:left; padding:10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--panel); font-size:12px; }
+.pw-steps button[aria-current] { color:var(--primary-dark); border-color:var(--primary); background:var(--primary-light); font-weight:700; }
+.pw-steps button:disabled { opacity:.5; cursor:default; }
+.pw-steps button span { flex-shrink:0; }
+.pw-instruction { color:var(--muted); margin-bottom:16px; }
+.pw-quick-add { margin:16px 0; padding:16px; background:var(--bg-elevated); border-radius:10px; }
+.pw-add-actions, .pw-row-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:10px; }
+.pw-work-list { display:grid; gap:16px; }
+.pw-work-card { padding:16px; display:grid; gap:12px; border:1px solid var(--line); border-radius:10px; min-width:0; }
+.pw-row-head { margin:0; }
+.pw-date-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.pw-dependency { display:grid; gap:10px; border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0; }
+.pw-dependency legend { font-weight:600; font-size:12px; padding-inline:5px; }
+.pw-relation-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(100px,1fr) minmax(90px,1fr); gap:10px; }
+.pw-work-card input, .pw-work-card select { width:100%; min-width:0; }
+.pw-empty { color:var(--muted); }
+.pw-review-phase { margin:16px 0; padding:14px; border:1px solid var(--line); border-radius:8px; }
+.pw-review-phase ul { padding-left:20px; }
+.pw-review-phase li { margin:12px 0; overflow-wrap:anywhere; }
+.pw-review-phase li span, .pw-review-phase li small { display:block; color:var(--muted); }
+[data-pw-status] { white-space:pre-line; margin-top:12px; }
+.pw-pilot { margin:14px 0; }
+@media(max-width:760px) { .pw-steps { grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; } .pw-date-grid,.pw-relation-grid { grid-template-columns:minmax(0,1fr); } .phase-wizard-card .app-modal-foot { padding:10px; } }
+
+/* Plan display: compact business columns first; keep technical columns optional. */
+.project-plan-page { container-type:inline-size; min-width:0; }
+.project-plan-page .project-plan-heading { align-items:flex-start; }
+.project-plan-page .project-plan-heading .panel-actions { display:flex; flex-wrap:wrap; gap:8px; max-width:100%; }
+.project-plan-page .project-plan-heading select { width:auto; max-width:100%; min-width:190px; }
+.project-plan-page .construction-toolbar { flex-wrap:wrap; overflow:visible; gap:8px; }
+.plan-display-help { margin:10px 0; font-size:13px; color:var(--muted); }
+.plan-display-help summary { cursor:pointer; padding:8px 0; }
+.plan-display-controls,.plan-display-modes { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.plan-display-controls { margin:14px 0; }
+.plan-detail-toggle { display:flex; align-items:center; gap:6px; padding:6px 8px; font-size:13px; }
+.plan-detail-toggle input { width:16px; height:16px; }
+.plan-display-modes [aria-pressed="true"] { border-color:var(--primary); color:var(--primary-dark); background:var(--primary-light); }
+.plan-view-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
+.plan-sheet,.plan-chart { min-width:0; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+.plan-pane-title,.plan-chart .construction-gantt-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px; margin:0; min-height:64px; background:var(--bg-elevated); }
+.plan-pane-title small { color:var(--muted); font-size:12px; }
+.project-plan-page .plan-sheet-scroll { max-height:clamp(300px,55dvh,900px); border:0; border-radius:0; overflow:auto; scrollbar-gutter:stable; }
+.project-plan-page .construction-plan-table { table-layout:fixed; width:100%; min-width:900px; font-size:13px; }
+.project-plan-page .construction-plan-table th,.project-plan-page .construction-plan-table td { padding:10px 12px; white-space:normal; overflow-wrap:anywhere; color:var(--ink); }
+.project-plan-page .construction-plan-table th { position:sticky; top:0; z-index:12; font-size:12px; letter-spacing:0; text-transform:none; background:var(--bg-elevated); }
+.project-plan-page .construction-plan-table th:nth-child(1) { width:64px; }
+.project-plan-page .construction-plan-table th:nth-child(2) { width:auto; }
+.project-plan-page .construction-plan-table td:nth-child(2) { min-width:0; }
+.project-plan-page .construction-plan-table th:nth-child(3),.project-plan-page .construction-plan-table th:nth-child(4) { width:104px; }
+.project-plan-page .construction-plan-table td:nth-child(3),.project-plan-page .construction-plan-table td:nth-child(4) { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.project-plan-page .construction-plan-table th:nth-child(5) { width:64px; }
+.project-plan-page .construction-plan-table th:nth-child(12) { width:200px; }
+.project-plan-page:not(.show-plan-details) .construction-plan-table :is(th,td):nth-child(n+6):nth-child(-n+11) { display:none; }
+.project-plan-page .construction-plan-table tr { --plan-row-bg:var(--panel); }
+.project-plan-page .construction-plan-table .construction-level-0 { --plan-row-bg:color-mix(in srgb,var(--primary-light),var(--panel) 35%); }
+.project-plan-page .construction-plan-table .construction-level-1 { --plan-row-bg:var(--bg-elevated); }
+.project-plan-page .construction-plan-table tr > td { background:var(--plan-row-bg); }
+.project-plan-page .construction-plan-table :is(td,th):nth-child(1) { position:sticky; left:0; z-index:3; }
+.project-plan-page .construction-plan-table :is(td,th):nth-child(2) { position:sticky; left:64px; z-index:3; box-shadow:2px 0 0 var(--line); }
+.project-plan-page .construction-plan-table th:nth-child(-n+2) { z-index:14; }
+.project-plan-page .construction-plan-table .construction-item-content { display:block; line-height:1.55; overflow:visible; white-space:normal; }
+.project-plan-page .construction-row-actions { white-space:normal; }
+.project-plan-page .construction-row-actions button { margin:3px 4px 3px 0; font-size:12px; white-space:normal; }
+.project-plan-page .construction-row-editing > td { position:static !important; width:auto; }
+.project-plan-page .construction-row-editor { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); min-width:0; gap:12px; }
+.project-plan-page.show-plan-details .construction-plan-table { min-width:1720px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(2) { width:340px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(6) { width:140px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(7) { width:100px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(8) { width:160px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(9) { width:130px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(10) { width:75px; }
+.project-plan-page.show-plan-details .construction-plan-table th:nth-child(11) { width:180px; }
+.project-plan-page #constructionGantt { max-height:clamp(300px,55dvh,900px); height:clamp(300px,55dvh,900px); padding:0; margin:0; border:0; border-radius:0; scrollbar-gutter:stable; }
+:is(#constructionGantt,#constructionPasteGantt) .construction-gantt-axis strong { width:var(--plan-label-width,360px); }
+:is(#constructionGantt,#constructionPasteGantt) .construction-gantt-row > span { flex-basis:var(--plan-label-width,360px); width:var(--plan-label-width,360px); max-width:var(--plan-label-width,360px); background:var(--panel); color:var(--ink); }
+:is(#constructionGantt,#constructionPasteGantt) .construction-gantt-row > span em { color:var(--ink); font-size:13px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.project-plan-page .construction-plan-table tr.plan-selected { --plan-row-bg:var(--primary-light); }
+#constructionGantt .construction-gantt-row.plan-selected > span { background:var(--primary-light); box-shadow:inset 4px 0 var(--primary); }
+.plan-view-grid[data-plan-view-mode="table"] .plan-chart,.plan-view-grid[data-plan-view-mode="gantt"] .plan-sheet { display:none; }
+.project-plan-page.is-expanded { position:fixed; inset:12px; z-index:var(--z-popup); margin:0; overflow:auto; background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow-xl); padding:16px; border-radius:12px; }
+.project-plan-page.is-expanded .project-plan-heading { margin-top:0; }
+@container (min-width:1800px) { .plan-view-grid[data-plan-view-mode="auto"] { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); } }
+@media (max-width:700px) { .plan-display-controls { align-items:flex-start; } .plan-display-modes { width:100%; } .plan-display-modes button { flex:1; font-size:12px; } .project-plan-page.is-expanded { inset:4px; padding:10px; } .plan-pane-title,.plan-chart .construction-gantt-head { min-height:70px; } }
+@media print { .plan-display-controls,.plan-display-help { display:none; } .project-plan-page.is-expanded { position:static; overflow:visible; } .project-plan-page .plan-sheet-scroll,.project-plan-page #constructionGantt { max-height:none; height:auto; } }
+
+/* Review uses aligned dates instead of long stacks of cards. */
+.phase-wizard-card { max-width:min(1800px,calc(100vw - 32px)); }
+.pw-review-summary { display:flex; flex-wrap:wrap; gap:12px 24px; margin:12px 0; color:var(--muted); font-variant-numeric:tabular-nums; }
+.pw-review-summary strong { color:var(--ink); }
+.pw-review-scroll { overflow:auto; max-height:calc(100dvh - 320px); min-height:140px; border:1px solid var(--line); border-radius:10px; scrollbar-gutter:stable; }
+.pw-review-table { min-width:800px; width:100%; table-layout:fixed; font-size:14px; }
+.pw-review-table th,.pw-review-table td { padding:12px 14px; white-space:normal; overflow-wrap:anywhere; color:var(--ink); }
+.pw-review-table thead th { position:sticky; top:0; z-index:4; background:var(--bg-elevated); font-size:13px; letter-spacing:0; text-transform:none; }
+.pw-review-table th:first-child { width:34%; }
+.pw-review-table th:nth-child(2),.pw-review-table th:nth-child(3) { width:112px; }
+.pw-review-table th:nth-child(4) { width:76px; }
+.pw-review-table td:nth-child(2),.pw-review-table td:nth-child(3) { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.pw-review-table td:first-child { background:var(--panel); }
+.pw-review-table td small { display:block; color:var(--muted); margin-top:3px; }
+.pw-review-table .pw-review-stage th { background:var(--primary-light); color:var(--primary-dark); text-transform:none; letter-spacing:0; }
+.pw-review-stage th > div { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+@media(min-width:2400px) { .phase-wizard-card { max-width:2200px; } .pw-review-table { font-size:15px; } .pw-review-table th,.pw-review-table td { padding:15px 18px; } }
+@media(max-width:760px) { .pw-review-scroll { max-height:calc(100dvh - 390px); } .pw-review-table { min-width:780px; font-size:13px; } .pw-review-summary { gap:6px 14px; } }
+
+/* Keep actual plan rows visible on 720p screens rather than spending the viewport on headings. */
+.management-detail:has(#detailTimelinePanel:not(.is-hidden)) > .management-head { padding:12px 16px; }
+.management-detail:has(#detailTimelinePanel:not(.is-hidden)) > .management-head .task-summary { display:none; }
+.management-detail:has(#detailTimelinePanel:not(.is-hidden)) > .management-head .eyebrow { display:none; }
+.project-plan-page .project-plan-heading { padding-bottom:10px; margin-bottom:10px; gap:12px; }
+.project-plan-page .project-plan-heading .panel-actions .ghost-button { font-size:12px; min-height:34px; padding:7px 10px; }
+.project-plan-page .project-plan-heading select { min-width:160px; font-size:12px; }
+.plan-status-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; }
+.project-plan-page .construction-status { padding:8px 12px; margin:0; font-size:13px; }
+.project-plan-page .construction-toolbar { margin:0; }
+.project-plan-page #constructionCommentBtn { display:none; }
+.project-plan-page #constructionPlanError:empty { display:none; }
+.project-plan-page .plan-display-help { margin:4px 0; }
+.project-plan-page .plan-display-controls { margin:8px 0 12px; }
+.project-plan-page.plan-readonly .construction-plan-table :is(td,th):nth-child(12) { display:none; }
+.project-plan-page.plan-readonly:not(.show-plan-details) .construction-plan-table { min-width:700px; }
+.project-plan-page .plan-sheet-scroll { scrollbar-gutter:auto; }
+.project-plan-page.is-expanded { width:auto; max-width:none; height:auto; min-width:0; transform:none !important; animation:none; transition:none; }
+.app-modal-card.phase-wizard-card:has(.pw-review-table) { width:100%; max-width:min(1800px,calc(100vw - 32px)); }
+.app-modal-card.phase-wizard-card:has(.pw-review-table) .pw-body { display:flex; flex-direction:column; overflow:hidden; min-height:0; }
+.app-modal-card.phase-wizard-card:has(.pw-review-table) .pw-instruction { display:none; }
+.app-modal-card.phase-wizard-card:has(.pw-review-table) .pw-review-scroll { flex:1 1 auto; min-height:120px; max-height:none; }
+.app-modal-card.phase-wizard-card:has(.pw-review-table) :is(h3,.pw-review-summary,.modal-hint) { flex:0 0 auto; }
+@media(min-width:2400px) { .app-modal-card.phase-wizard-card:has(.pw-review-table) { max-width:2200px; } .pw-review-table th:nth-child(2),.pw-review-table th:nth-child(3) { width:130px; } }
+.project-plan-page .construction-plan-table th:nth-child(5) { width:88px; }
+.project-plan-page .construction-duration-badge { min-width:0; max-width:100%; box-sizing:border-box; padding:3px 6px; font-size:12px; white-space:nowrap; }
+#detailTimelinePanel.plan-fullscreen-host { position:fixed; inset:0; z-index:var(--z-popup); margin:0; padding:0; background:rgba(8,18,32,.4); transform:none !important; animation:none; isolation:isolate; }
+#detailTimelinePanel.plan-fullscreen-host > .modal-backdrop { z-index:calc(var(--z-popup) + 1); }
+
+/* Action cells remain table cells: flex on td breaks column alignment and row backgrounds. */
+.project-plan-page .construction-plan-table td.construction-row-actions { display:table-cell; vertical-align:middle; }
+.project-plan-page .construction-action-group { display:grid; grid-template-columns:minmax(0,1fr) 40px 40px; gap:6px; align-items:center; width:100%; }
+.project-plan-page .construction-action-group [data-cp-create-task] { grid-column:1 / -1; }
+.project-plan-page .construction-action-group button { margin:0; min-width:0; width:100%; height:36px !important; min-height:36px !important; padding:0 8px !important; white-space:nowrap; line-height:1.3; }
+.project-plan-page .construction-action-group button:disabled { opacity:.35; cursor:default; }
+.project-plan-page .construction-editor-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; grid-column:1 / -1; }
+.project-plan-page .construction-editor-actions button { margin:0; height:36px !important; min-height:36px !important; white-space:nowrap; }

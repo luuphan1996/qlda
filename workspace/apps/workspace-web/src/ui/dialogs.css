@@ -1,0 +1,85 @@
+/* Hộp xác nhận / nhập lý do dùng chung: luôn nằm trên mọi hộp thoại khác và thanh điều hướng. */
+.modal-backdrop.ui-ask-backdrop {
+  z-index: 80;
+}
+/* Không dùng lớp cr-dialog để không lẫn với form đang mở bên dưới (vd. form sửa tài khoản). */
+.ui-ask {
+  width: min(460px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 20px 22px;
+  border: 1px solid var(--ws-line-strong);
+  border-radius: var(--ws-r-lg);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  box-shadow: var(--ws-shadow-pop);
+  animation: ui-ask-in 0.14s ease-out;
+}
+.ui-ask > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ui-ask input,
+.ui-ask textarea {
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line-strong);
+  color: var(--ws-ink);
+  border-radius: var(--ws-r-md);
+  padding: 8px 10px;
+  font: inherit;
+  min-width: 0;
+}
+.ui-ask > header h2 {
+  margin: 0;
+  font-size: var(--ws-fs-lg);
+  line-height: 1.4;
+}
+.ui-ask-msg {
+  margin: 0;
+  color: var(--ws-ink-2);
+  font-size: var(--ws-fs-md);
+  white-space: pre-line;
+}
+.ui-ask .cr-field small {
+  color: var(--ws-muted);
+  font-weight: 400;
+}
+.ui-ask textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+@keyframes ui-ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-ask {
+    animation: none;
+  }
+}
+@media (max-width: 640px) {
+  /* Điện thoại: hộp nằm sát đáy, nút to dễ bấm bằng ngón cái. */
+  .modal-backdrop.ui-ask-backdrop {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .ui-ask {
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  .ui-ask .cr-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .ui-ask .cr-foot .cr-btn {
+    min-height: 44px;
+  }
+}

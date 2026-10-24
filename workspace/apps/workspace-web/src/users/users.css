@@ -1,0 +1,86 @@
+/* Quản trị tài khoản (#/users): dùng lại khối eq-/cr-/as- của màn Tài sản. */
+.us-page .us-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.us-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.us-role {
+  display: inline-flex;
+  gap: 4px;
+  align-items: baseline;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--ws-fs-sm);
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+  white-space: nowrap;
+}
+.us-role-department-leadership {
+  background: var(--ws-violet-soft);
+  color: var(--ws-violet);
+}
+.us-role-project-admin {
+  background: var(--ws-danger-soft);
+  color: var(--ws-danger);
+}
+.us-role-project-leader {
+  background: var(--ws-ok-soft);
+  color: var(--ws-ok-strong);
+}
+.us-role-project-support {
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn-strong);
+}
+.us-matrix-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-lg);
+}
+.us-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ws-fs-sm);
+}
+.us-matrix th,
+.us-matrix td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--ws-line);
+  text-align: center;
+}
+.us-matrix th:first-child,
+.us-matrix td:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--ws-panel);
+  min-width: 180px;
+}
+.us-matrix td small {
+  display: block;
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-xs);
+}
+.us-matrix .us-group td {
+  background: var(--ws-hover);
+  font-weight: 700;
+  text-align: left;
+}
+.us-full {
+  color: var(--ws-ok-strong);
+  font-weight: 700;
+}
+.us-scoped {
+  color: var(--ws-warn-strong);
+  font-weight: 700;
+}
+.us-none {
+  color: var(--ws-muted);
+}
+@media (max-width: 640px) {
+  .us-head .cr-btn {
+    width: 100%;
+  }
+}

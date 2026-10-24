@@ -1,0 +1,44 @@
+{
+  "name": "qlda-workspace-pilot",
+  "version": "0.1.0",
+  "description": "Workspace nội bộ phòng TKDA - môi trường pilot",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build:code": "tsc",
+    "build:portable": "tsc && electron-builder --win portable --x64",
+    "start": "tsc && electron ."
+  },
+  "devDependencies": {
+    "@types/node": "26.6.3",
+    "electron": "44.5.0",
+    "electron-builder": "26.15.3",
+    "typescript": "7.0.2"
+  },
+  "build": {
+    "appId": "vn.fsi.tkda.workspace.pilot",
+    "productName": "QLDA Workspace Pilot",
+    "artifactName": "QLDA-Workspace-Pilot-${version}-${arch}.${ext}",
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "QLDA-Workspace-Pilot-${version}-x64.exe"
+    },
+    "publish": null
+  }
+}

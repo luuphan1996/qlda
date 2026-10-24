@@ -1,0 +1,539 @@
+/* Tổng quan danh mục (tab "Danh mục dự án" của Hôm nay). Màu trạng thái lấy từ theme và
+   luôn đi kèm nhãn chữ; cặp màu hai chuỗi đã chạy validator dataviz (light, nền #fff). */
+.pf {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.pf-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.pf-stat {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-lg);
+  background: var(--ws-panel);
+}
+.pf-stat b {
+  font-size: var(--ws-fs-2xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--ws-ink);
+}
+.pf-stat span {
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+}
+.pf-stat.is-warn {
+  border-color: var(--ws-warn);
+  background: var(--ws-warn-soft);
+}
+.pf-stat.is-danger {
+  border-color: var(--ws-danger);
+  background: var(--ws-danger-soft);
+}
+.pf-charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.pf-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.pf-chart {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.pf-chart > header {
+  margin-bottom: 0;
+}
+
+/* Màu theo trạng thái (getProjectSignal). */
+.sig-dot-overdue,
+.sig-fill-overdue {
+  background: var(--ws-danger);
+}
+.sig-dot-due-soon,
+.sig-fill-due-soon {
+  background: var(--ws-warn-strong);
+}
+.sig-dot-active,
+.sig-fill-active {
+  background: var(--ws-primary);
+}
+.sig-dot-paused,
+.sig-fill-paused {
+  background: var(--ws-violet);
+}
+.sig-dot-planned,
+.sig-fill-planned {
+  background: var(--ws-muted);
+}
+.sig-dot-completed,
+.sig-fill-completed {
+  background: var(--ws-ok-strong);
+}
+.pf-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pf-sig {
+  font-style: normal;
+  font-size: var(--ws-fs-xs);
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  justify-self: start;
+}
+.pf-sig.sig-overdue {
+  background: var(--ws-danger-soft);
+  color: var(--ws-danger);
+}
+.pf-sig.sig-due-soon {
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn);
+}
+.pf-sig.sig-active {
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+}
+.pf-sig.sig-paused {
+  background: var(--ws-violet-soft);
+  color: var(--ws-violet);
+}
+.pf-sig.sig-planned {
+  background: var(--ws-raised);
+  color: var(--ws-muted);
+}
+.pf-sig.sig-completed {
+  background: var(--ws-ok-soft);
+  color: var(--ws-ok);
+}
+.pf-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ws-raised);
+  overflow: hidden;
+}
+.pf-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* Phân bổ danh mục */
+.pf-breakdown {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.pf-breakdown li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: var(--ws-fs-sm);
+}
+.pf-bd-label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ws-ink-2);
+}
+.pf-breakdown b {
+  font-variant-numeric: tabular-nums;
+}
+.pf-breakdown .pf-track {
+  grid-column: 1 / -1;
+}
+
+/* Chú giải + số liệu khi rê chuột */
+.pf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-ink-2);
+}
+.pf-legend span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.pf-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ws-r-sm);
+}
+.k-risk {
+  background: var(--ws-danger);
+}
+.k-safe {
+  background: var(--ws-primary);
+}
+.k-pmrisk {
+  background: var(--ws-warn-strong);
+}
+.pf-readout {
+  min-height: 18px;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+}
+.pf-readout b {
+  color: var(--ws-ink);
+}
+
+/* Cột đến hạn theo tháng (cột chồng, trục y một thang, vạch chia số nguyên) */
+.pf-cols {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  height: 190px;
+}
+.pf-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: 20px;
+  font-size: var(--ws-fs-2xs);
+  color: var(--ws-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pf-yaxis span {
+  line-height: 0;
+}
+.pf-plot {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+.pf-grid {
+  position: absolute;
+  inset: 0 0 20px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.pf-grid span {
+  border-top: 1px solid var(--ws-line);
+}
+.pf-col {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 20px;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: default;
+  min-width: 0;
+  border-radius: var(--ws-r-sm);
+}
+.pf-col.is-on,
+.pf-col:focus-visible {
+  background: var(--ws-hover);
+  outline: none;
+}
+.pf-col-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+}
+.pf-col-stack > span {
+  width: min(22px, 70%);
+}
+/* Đầu dữ liệu bo 4px, chân cột vuông sát trục. */
+.pf-col-stack > span:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.pf-col small {
+  align-self: end;
+  font-size: var(--ws-fs-2xs);
+  color: var(--ws-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Thanh ngang khối lượng theo PM */
+.pf-hbars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pf-hbars li {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--ws-fs-sm);
+}
+.pf-hb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ws-ink-2);
+}
+.pf-hb-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  min-width: 6px;
+}
+.pf-hb-bar > span {
+  flex-basis: 0;
+  height: 100%;
+}
+.pf-hb-bar > span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.pf-hbars b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pf-hbars b small {
+  color: var(--ws-muted);
+  font-weight: 400;
+}
+
+/* Bảng số liệu (thay thế cho người không xem được biểu đồ) */
+.pf-table summary {
+  cursor: pointer;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-primary-ink);
+}
+.pf-table table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 6px;
+  font-size: var(--ws-fs-sm);
+}
+.pf-table th,
+.pf-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--ws-line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pf-table th:first-child,
+.pf-table td:first-child {
+  text-align: left;
+}
+
+/* Dự án ưu tiên, khuyến nghị, toàn bộ dự án */
+.pf-priority,
+.pf-all {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pf-priority button,
+.pf-all button {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  cursor: pointer;
+  font: inherit;
+}
+.pf-priority button:hover,
+.pf-all button:hover {
+  border-color: var(--ws-primary-ring);
+  background: var(--ws-hover);
+}
+.pf-priority button {
+  grid-template-columns: minmax(0, 1fr) 120px;
+}
+.pf-pri-main,
+.pf-all-name,
+.pf-all-pm {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pf-pri-main b,
+.pf-all-name b,
+.pf-all-pm b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-pri-main small,
+.pf-all-name small,
+.pf-all-pm small {
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-progress {
+  display: grid;
+  gap: 4px;
+}
+.pf-progress small {
+  font-size: var(--ws-fs-xs);
+  color: var(--ws-ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.pf-reco {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-size: var(--ws-fs-md);
+  color: var(--ws-ink-2);
+}
+.pf-all button {
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 1.2fr) auto 110px auto;
+}
+.pf-all-dates {
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tab Hôm nay | Danh mục dự án */
+.td-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+  justify-self: start;
+}
+.td-tabs button {
+  border: 0;
+  background: none;
+  border-radius: var(--ws-r-sm);
+  padding: 6px 12px;
+  color: var(--ws-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--ws-fs-md);
+}
+.td-tabs button.is-on {
+  background: var(--ws-primary-soft);
+  color: var(--ws-primary-ink);
+  font-weight: 600;
+}
+
+/* Bảng xếp hạng khảo sát (thẻ bên của Hôm nay) */
+.td-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.td-rank button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--ws-r-md);
+  background: none;
+  color: var(--ws-ink);
+  cursor: pointer;
+  font: inherit;
+}
+.td-rank button:hover {
+  background: var(--ws-hover);
+}
+.td-rank li.is-me button {
+  background: var(--ws-primary-soft);
+}
+.td-rank span:first-child {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.td-rank span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+}
+.td-rank small {
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.td-rank em {
+  font-style: normal;
+  font-size: var(--ws-fs-sm);
+  color: var(--ws-ink-2);
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .pf-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pf-charts {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pf-all button {
+    grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr) 100px auto;
+  }
+  .pf-all-dates {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .pf-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-charts,
+  .pf-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-priority button {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+  .pf-all button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .pf-all-pm,
+  .pf-all button .pf-progress {
+    display: none;
+  }
+}

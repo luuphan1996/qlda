@@ -1,0 +1,150 @@
+/* Cấu hình hệ thống (#/settings): dùng lại khối fd-/eq-/cr-/as- của các màn back-office. */
+.sy-page .sy-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.sy-page .sy-kpis b {
+  font-size: var(--ws-fs-lg);
+  overflow-wrap: anywhere;
+}
+.sy-page .sy-kpis small {
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-xs);
+}
+.sy-banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--ws-r-lg);
+  border: 1px solid var(--ws-line);
+  background: var(--ws-panel);
+}
+.sy-banner > span {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ws-muted);
+}
+.sy-banner > div {
+  display: grid;
+  gap: 2px;
+}
+.sy-banner small {
+  color: var(--ws-ink-2);
+  font-size: var(--ws-fs-sm);
+}
+.sy-banner.is-healthy {
+  border-color: var(--ws-ok);
+  background: var(--ws-ok-soft);
+}
+.sy-banner.is-healthy > span {
+  background: var(--ws-ok);
+}
+.sy-banner.is-running {
+  border-color: var(--ws-primary-ring);
+  background: var(--ws-primary-soft);
+}
+.sy-banner.is-running > span {
+  background: var(--ws-primary);
+  animation: sy-pulse 1.2s ease-in-out infinite;
+}
+.sy-banner.is-warning {
+  border-color: var(--ws-warn);
+  background: var(--ws-warn-soft);
+}
+.sy-banner.is-warning > span {
+  background: var(--ws-warn);
+}
+.sy-banner.is-error {
+  border-color: var(--ws-danger);
+  background: var(--ws-danger-soft);
+}
+.sy-banner.is-error > span {
+  background: var(--ws-danger);
+}
+@keyframes sy-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sy-banner.is-running > span {
+    animation: none;
+  }
+}
+.sy-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-lg);
+  background: var(--ws-panel);
+  min-width: 0;
+}
+.sy-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sy-card-head small {
+  font-size: var(--ws-fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ws-primary-ink);
+}
+.sy-card-head h3 {
+  margin: 2px 0 0;
+  font-size: var(--ws-fs-lg);
+}
+.sy-card-head i {
+  font-style: normal;
+  font-size: var(--ws-fs-xs);
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+.sy-card-head i.ok {
+  background: var(--ws-ok-soft);
+  color: var(--ws-ok-strong);
+}
+.sy-card-head i.warn {
+  background: var(--ws-warn-soft);
+  color: var(--ws-warn-strong);
+}
+.sy-config {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.sy-config dt {
+  color: var(--ws-muted);
+  font-size: var(--ws-fs-xs);
+}
+.sy-config dd {
+  margin: 2px 0 0;
+  font-size: var(--ws-fs-sm);
+  overflow-wrap: anywhere;
+}
+.sy-latest {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: var(--ws-fs-2xs);
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ws-ok-soft);
+  color: var(--ws-ok-strong);
+}
+.fd-page .sy-history .eq-row-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (max-width: 760px) {
+  .sy-page .sy-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

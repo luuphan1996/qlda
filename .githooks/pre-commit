@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Chặn commit có secret; chặn commit thẳng lên main trong thư mục production.
+set -e
+top=$(git rev-parse --show-toplevel)
+if [ "$top" = /home/fsi/QLDA ] && [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && [ "${QLDA_CHO_COMMIT_MAIN:-}" != 1 ]; then
+  echo "⛔ Không commit thẳng lên main trong thư mục production. Làm trong worktree: bash scripts/phien.sh moi …" >&2
+  echo "   (Commit khởi tạo đầu tiên: QLDA_CHO_COMMIT_MAIN=1 git commit …)" >&2
+  exit 1
+fi
+exec python3 "$top/scripts/kiem-tra-secret.py" --staged

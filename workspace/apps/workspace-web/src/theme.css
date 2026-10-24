@@ -1,0 +1,93 @@
+/* Bộ token giao diện chung Workspace ↔ web QLDA.
+   Màu lấy theo services/web-admin/src/styles.css (:root) để hai app chạy song song
+   trông như một sản phẩm: nền sáng, nhấn cyan #0891b2, chữ slate, font Inter.
+   Mọi màu, cỡ chữ và bo góc trong CSS của Workspace dùng các biến --ws-* này —
+   không viết mã màu/cỡ chữ cứng. */
+:root {
+  /* ---- Màu ---- */
+  --ws-bg: #f6f8fb;
+  --ws-panel: #ffffff;
+  --ws-raised: #f1f5f9;
+  --ws-hover: #eef6f9;
+  --ws-line: #e2e8f0;
+  --ws-line-strong: #cbd5e1;
+
+  --ws-ink: #0f172a;
+  --ws-ink-2: #334155;
+  --ws-muted: #64748b;
+
+  --ws-primary: #0891b2;
+  --ws-primary-strong: #0e7490;
+  --ws-primary-ink: #0e7490;
+  --ws-primary-soft: #ecfeff;
+  --ws-primary-ring: rgba(8, 145, 178, 0.22);
+  --ws-on-primary: #ffffff;
+
+  --ws-danger: #dc2626;
+  --ws-danger-soft: #fef2f2;
+  --ws-warn: #b45309;
+  --ws-warn-strong: #d97706;
+  --ws-warn-soft: #fffbeb;
+  --ws-ok: #047857;
+  --ws-ok-strong: #059669;
+  --ws-ok-soft: #ecfdf5;
+  --ws-violet: #7c3aed;
+  --ws-violet-soft: #f5f3ff;
+
+  /* Thanh bên tối: tách khung điều hướng khỏi vùng làm việc. */
+  --ws-nav-bg: #0f1d2e;
+  --ws-nav-ink: #cbd5e1;
+  --ws-nav-muted: #7b8ba1;
+  --ws-nav-hover: rgba(255, 255, 255, 0.06);
+  --ws-nav-active: rgba(34, 211, 238, 0.14);
+  --ws-nav-active-ink: #67e8f9;
+  --ws-nav-line: rgba(255, 255, 255, 0.08);
+
+  --ws-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 16px rgba(15, 23, 42, 0.05);
+  --ws-shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.16);
+  --ws-backdrop: rgba(15, 23, 42, 0.45);
+
+  /* ---- Cỡ chữ: một thang duy nhất (cơ sở 14px) ---- */
+  --ws-fs-2xs: 11px; /* nhãn nhóm, huy hiệu */
+  --ws-fs-xs: 12px; /* chú thích, meta */
+  --ws-fs-sm: 13px; /* bảng, nút nhỏ, ô lọc */
+  --ws-fs-md: 14px; /* chữ thường, nút */
+  --ws-fs-lg: 15px; /* tiêu đề thẻ */
+  --ws-fs-xl: 18px; /* tiêu đề khối, số liệu phụ */
+  --ws-fs-2xl: 22px; /* số liệu chính */
+  --ws-fs-3xl: 26px; /* số liệu lớn */
+  --ws-fs-4xl: 32px;
+
+  /* ---- Bo góc ---- */
+  --ws-r-sm: 6px; /* huy hiệu, ô nhỏ */
+  --ws-r-md: 8px; /* nút, ô nhập */
+  --ws-r-lg: 12px; /* thẻ, khối */
+  --ws-r-xl: 16px; /* hộp thoại, sheet */
+  --ws-radius: var(--ws-r-lg);
+
+  /* ---- Kích thước thao tác ---- */
+  --ws-control-h: 34px;
+  --ws-control-h-sm: 28px;
+  --ws-top-h: 60px;
+  --ws-sidebar-w: 236px;
+  --ws-sidebar-w-rail: 68px;
+  --ws-page-max: 1320px;
+
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: var(--ws-fs-md);
+  line-height: 1.45;
+  color: var(--ws-ink);
+  background: var(--ws-bg);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  background: var(--ws-bg);
+}
+:focus-visible {
+  outline: 2px solid var(--ws-primary);
+  outline-offset: 2px;
+}
+::selection {
+  background: var(--ws-primary-ring);
+}

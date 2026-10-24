@@ -1,0 +1,4831 @@
+openapi: 3.0.3
+info:
+  title: TKDA Project Service
+  version: 0.5.0
+  description: API vận hành dự án, WBS, Hộp việc điều hành, tài sản, sổ tay, cảnh báo và đối soát chấm công.
+servers:
+  - url: /api
+paths:
+  /projects/integrations/hr/payroll:
+    get:
+      summary: Chia sẻ bảng Lương, Công và profile lương cho HCNS
+      description: |
+        API read-only dành riêng cho tích hợp HCNS, không dùng session đăng nhập QLDA.
+        Bắt buộc gửi API key trong header `x-hr-api-key`; không gửi key trên query string.
+        JSON là định dạng mặc định, gồm `salary` (Lương), `attendance` (Công) và
+        `profiles` (cấu hình profile lương áp dụng); mỗi dòng mang mã/tên dự án.
+        Chọn đúng một kiểu thời gian: `month`, `workDate` hoặc cặp `fromDate`/`toDate`.
+        Có thể lọc thêm `employeeCode` và/hoặc `employeeName`; dự án được chọn bằng `projectCode`,
+        `projectName` hoặc `projectId`. Mọi chế độ truy vấn chỉ trả các dòng chấm công
+        đã được PM phụ trách duyệt theo ngày; lương được tính từ đúng tập dòng đã duyệt
+        với `status=pm_approved`, `source=attendance_daily_approval`. Dòng mới hoặc dòng
+        bị sửa sau khi duyệt không được chia sẻ cho đến khi PM duyệt lại ngày đó.
+        `format=xlsx` được giữ để tương thích.
+      security:
+        - HrPayrollApiKey: []
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: Tháng dữ liệu; không truyền cùng workDate/fromDate/toDate.
+          schema:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+            example: 2026-07
+        - name: workDate
+          in: query
+          required: false
+          description: Lấy đúng một ngày; không truyền cùng month/fromDate/toDate.
+          schema:
+            type: string
+            format: date
+        - name: fromDate
+          in: query
+          required: false
+          description: Ngày đầu khoảng, bắt buộc đi cùng toDate.
+          schema:
+            type: string
+            format: date
+        - name: toDate
+          in: query
+          required: false
+          description: Ngày cuối khoảng, tối đa 366 ngày và bắt buộc đi cùng fromDate.
+          schema:
+            type: string
+            format: date
+        - name: projectId
+          in: query
+          required: false
+          description: UUID dự án; không truyền cùng projectCode. Giữ lại để tương thích, HCNS nên dùng projectCode.
+          schema:
+            type: string
+            format: uuid
+        - name: projectCode
+          in: query
+          required: false
+          description: Mã dự án, so khớp chính xác nhưng không phân biệt hoa/thường; không truyền cùng projectId.
+          schema:
+            type: string
+            maxLength: 100
+            example: FB03_DNG
+        - name: projectName
+          in: query
+          required: false
+          description: Tên dự án đầy đủ, so khớp chính xác nhưng không phân biệt hoa/thường; không truyền cùng projectCode/projectId.
+          schema:
+            type: string
+            maxLength: 240
+            example: Dự án Thanh tra Chính phủ thành phố Đà Nẵng
+        - name: employeeCode
+          in: query
+          required: false
+          description: Chỉ trả lương và công của mã nhân viên này.
+          schema:
+            type: string
+            maxLength: 100
+        - name: employeeName
+          in: query
+          required: false
+          description: Chỉ trả lương và công của nhân viên có tên chứa chuỗi này; không phân biệt hoa/thường hoặc dấu tiếng Việt.
+          schema:
+            type: string
+            maxLength: 240
+        - name: status
+          in: query
+          required: false
+          description: "`approved` là bí danh của `pm_approved`; mọi giá trị hợp lệ đều chỉ trả dữ liệu PM đã duyệt."
+          schema:
+            type: string
+            enum: [all, approved, pm_approved]
+            default: all
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, xlsx]
+            default: json
+      responses:
+        "200":
+          description: JSON hai tập dữ liệu hoặc workbook Excel hai sheet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HrPayrollResponse"
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Bộ lọc dự án, nhân viên, thời gian, status hoặc format không hợp lệ.
+        "401":
+          description: Thiếu hoặc sai API key HCNS.
+        "426":
+          description: Endpoint yêu cầu HTTPS.
+        "503":
+          description: Máy chủ chưa cấu hình API key HCNS đủ mạnh.
+  /projects:
+    get:
+      summary: Danh sách dự án kèm summary vận hành nhẹ
+      description: Admin/BLĐ xem toàn bộ. PM/Leader chỉ được đối chiếu cột vai trò tương ứng; Support và thành viên dựa trên nhân sự còn active hoặc công việc được giao. Mã nhân viên trong chuỗi phân công được đối sánh theo token đầy đủ, không dùng substring.
+      responses:
+        "200":
+          description: Thành công; mỗi dự án có healthLevel, missingCount, todayActionCount, milestoneProgress và equipmentCounts để dashboard đọc nhanh.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      summary: Tạo dự án và tự sinh checklist/milestone mặc định
+      description: Response trả Project kèm summary vận hành nhẹ để client hiển thị ngay dự án mới đang thiếu dữ liệu gì.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "201":
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+  /projects/system/backup:
+    get:
+      summary: Trạng thái backup tự động của hệ thống
+      description: Chỉ Admin/BLĐ. Đọc lịch 21:00, snapshot gần nhất, retention, dung lượng NAS, cảnh báo quyền và trạng thái tiến trình chạy từ UI; không đọc secret.
+      responses:
+        "200":
+          description: Trạng thái backup hiện tại
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupSystemStatus"
+        "403":
+          description: Không có quyền quản trị backup
+    post:
+      summary: Chạy một snapshot đầy đủ ngay lập tức
+      description: Chỉ Admin/BLĐ. Yêu cầu reason để audit; tiến trình chạy nền và vẫn dùng flock/validation/retention của backup-daily.sh.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "202":
+          description: Đã chấp nhận yêu cầu backup
+        "409":
+          description: Một yêu cầu backup từ UI đang chạy
+        "503":
+          description: Runtime hiện tại không có script backup
+  /projects/system/backup/verify:
+    post:
+      summary: Kiểm tra archive và checksum snapshot
+      description: Chỉ nhận `latest` hoặc mã snapshot `YYYYMMDD_HHMMSS`; không nhận đường dẫn tùy ý và không restore dữ liệu.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                snapshot:
+                  type: string
+                  default: latest
+                  pattern: ^(latest|[0-9]{8}_[0-9]{6})$
+      responses:
+        "200":
+          description: Snapshot hợp lệ
+        "422":
+          description: Archive hoặc checksum không hợp lệ
+  /projects/system/backup/restore:
+    post:
+      summary: Khôi phục production từ snapshot đã xác thực
+      description: Chỉ Admin dự án. Client phải xác thực lại mật khẩu trước khi gọi. Server yêu cầu reason và cụm xác nhận chính xác, tự tạo snapshot an toàn, khôi phục CSDL cùng uploads/exports/events, giữ mật khẩu Admin hiện tại và thu hồi mọi phiên đăng nhập.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [snapshot, reason, confirmation]
+              properties:
+                snapshot:
+                  type: string
+                  pattern: ^[0-9]{8}_[0-9]{6}$
+                reason:
+                  type: string
+                confirmation:
+                  type: string
+                  description: Chuỗi `KHOI PHUC YYYYMMDD_HHMMSS`.
+      responses:
+        "202":
+          description: Đã chấp nhận và bắt đầu restore nền
+        "400":
+          description: Snapshot, lý do hoặc cụm xác nhận không hợp lệ
+        "403":
+          description: Tài khoản không phải Admin dự án
+        "409":
+          description: Backup hoặc restore khác đang chạy
+  /projects/{id}:
+    put:
+      summary: Cập nhật dự án
+      description: Response trả Project kèm summary vận hành nhẹ sau khi health/checklist được tính lại.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "200":
+          description: Đã cập nhật
+    delete:
+      summary: Xóa dự án, bắt buộc ghi lý do audit
+      description: Chỉ Admin/BLĐ được xóa dự án; audit lưu `details.reason` cùng snapshot dự án bị xóa gồm projectCode/name/status/tiến độ/mốc ngày chính.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "204":
+          description: Đã xóa
+  /projects/{id}/costs/equipment/{recordId}/approve:
+    post:
+      summary: Duyệt chi phí sinh từ thiết bị thuê/mượn
+      description: Chi phí thuê thiết bị được ghi nhận vào chi phí đã dùng ngay khi phát sinh theo ngày tính tiền, kể cả khi còn chờ đối soát. Action này chỉ dành cho Admin/BLĐ trong ngày 01-05 của tháng kế tiếp; lưu mục dự toán, giải trình, người duyệt, thời gian và lý do trực tiếp vào bản ghi dẫn xuất để cost-store không ghi đè trạng thái duyệt.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: recordId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, lines]
+              properties:
+                reason:
+                  type: string
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [estimateRowId]
+                    properties:
+                      estimateRowId:
+                        type: string
+                      estimateRowLabel:
+                        type: string
+                      approvalExplanation:
+                        type: string
+                      remainingAfterApproval:
+                        type: number
+      responses:
+        "200":
+          description: Đã duyệt và lưu bền vững
+        "400":
+          description: Thiếu lý do, dòng chi tiết hoặc mục dự toán
+        "403":
+          description: Không phải Admin/BLĐ
+        "409":
+          description: Sai nguồn chi phí hoặc ngoài cửa sổ duyệt
+  /projects/{id}/leader-lock:
+    put:
+      summary: Khóa hoặc mở khóa Leader dự án
+      description: Chỉ Admin dự án hoặc Ban lãnh đạo phòng được khóa/mở khóa Leader. Bắt buộc gửi reason; audit lưu `details.reason` cùng trạng thái locked.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locked, reason]
+              properties:
+                locked:
+                  type: boolean
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Đã cập nhật trạng thái khóa Leader
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+  /projects/{id}/health:
+    get:
+      summary: Health engine cho dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Trạng thái thiếu dữ liệu, cảnh báo và khuyến nghị
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectHealth"
+  /projects/{id}/handbook-suggestions:
+    get:
+      summary: Tài liệu Sổ tay gợi ý theo milestone hiện tại của dự án
+      description: Trả tài liệu active đã tới ngày hiệu lực, ưu tiên tài liệu gắn milestone hiện tại rồi tài liệu dùng chung; dùng cho tab Tổng quan dự án và các workflow theo giai đoạn.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 6
+            minimum: 1
+            maximum: 20
+      responses:
+        "200":
+          description: Tài liệu gợi ý theo giai đoạn hiện tại
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectHandbookSuggestions"
+  /projects/{id}/charter:
+    get:
+      summary: Project Charter của dự án
+      description: Charter giữ mục tiêu, phạm vi, SLA, giá trị hợp đồng và đầu mối của dự án.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Charter hiện tại
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectCharter"
+    put:
+      summary: Cập nhật Project Charter
+      description: Ghi audit snapshot before/after; chỉ role có quyền quản trị kế hoạch dự án được sửa.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectCharter"
+      responses:
+        "200":
+          description: Đã cập nhật Charter
+  /projects/{id}/pipeline:
+    get:
+      summary: Pipeline stage của dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Danh sách stage đang dùng để phân loại WBS.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectPipelineStage"
+    put:
+      summary: Cập nhật pipeline stage, bắt buộc ghi lý do audit
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, items]
+              properties:
+                reason:
+                  type: string
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ProjectPipelineStage"
+      responses:
+        "200":
+          description: Pipeline sau cập nhật
+  /projects/{id}/production:
+    get:
+      summary: Sổ sản lượng theo WBS
+      description: Chỉ dòng status=confirmed mới tính vào tiến độ dự án, milestone, S-curve và forecast; dữ liệu chấm công chỉ là nguồn backfill/tương thích.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, confirmed]
+      responses:
+        "200":
+          description: Các dòng sản lượng
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductionEntry"
+    post:
+      summary: Tạo dòng sản lượng
+      description: Dòng confirmed cập nhật trạng thái WBS và audit impact tiến độ.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionEntryInput"
+      responses:
+        "201":
+          description: Dòng sản lượng mới
+  /projects/{id}/production/{entryId}:
+    patch:
+      summary: Cập nhật dòng sản lượng
+      description: Dòng đã confirmed bắt buộc gửi reason/adjustmentReason.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dòng sản lượng sau cập nhật
+    delete:
+      summary: Xóa dòng sản lượng, bắt buộc reason
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "204":
+          description: Đã xóa
+  /projects/{id}/production/{entryId}/confirm:
+    post:
+      summary: Xác nhận dòng sản lượng nháp để tính vào tiến độ
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dòng đã confirmed
+  /projects/{id}/production/import-preview:
+    post:
+      summary: Preview import sản lượng, không ghi database
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Kết quả validate từng dòng
+  /projects/{id}/production/import-confirm:
+    post:
+      summary: Confirm import sản lượng sau preview
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Số dòng imported/rejected
+  /projects/{id}/timeline:
+    get:
+      summary: Timeline/Gantt nhẹ theo WBS, milestone và dependency
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: scale
+          in: query
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: week
+      responses:
+        "200":
+          description: Timeline kèm forecast date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectTimeline"
+  /projects/{id}/construction-plans:
+    get:
+      summary: Danh sách phiên bản kế hoạch thi công độc lập WBS
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "200": { description: Các phiên bản và cây hạng mục kế hoạch } }
+    post:
+      summary: Tạo duy nhất kế hoạch gốc V1 ở trạng thái draft
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "201": { description: Kế hoạch V1 }, "409": { description: Dự án đã có V1 } }
+  /projects/{id}/construction-plans/{versionId}:
+    patch:
+      summary: Cập nhật nội dung phiên bản draft
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: Phiên bản sau cập nhật }, "400": { description: Lỗi validate theo dòng } }
+  /projects/{id}/construction-plans/{versionId}/{action}:
+    post:
+      summary: Gửi duyệt, duyệt, từ chối hoặc tạo phiên bản điều chỉnh
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [submit, approve, reject, create-revision] } }
+      responses: { "200": { description: Phiên bản sau chuyển trạng thái } }
+  /projects/{id}/construction-plans/{versionId}/pdf:
+    get:
+      summary: Tải bảng và Gantt kế hoạch dưới dạng PDF A3 ngang
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { "200": { description: PDF tiếng Việt } }
+  /projects/{id}/daily-progress:
+    get:
+      summary: Preview cập nhật tiến độ WBS theo ngày
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "200": { description: "Chấm công, dữ liệu đã lưu và số đề xuất không cộng trùng" } }
+    put:
+      summary: Upsert tiến độ WBS đã được PM xác nhận theo ngày
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "200": { description: Dữ liệu sau lưu }, "400": { description: Thiếu lý do khi sửa số đề xuất } }
+  /projects/{id}/progress-detail:
+    get:
+      summary: Tiến độ chi tiết và roll-up theo tỉ trọng WBS
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "200": { description: Tiến độ WBS và trạng thái tổng tỉ trọng } }
+  /projects/{id}/progress-recommendations:
+    get:
+      summary: Snapshot tiến độ và tối đa ba hành động điều hành ưu tiên
+      description: Giữ `recommendations` để tương thích màn hình cũ; `projectSnapshot` và `actions` là kết luận dùng chung cho dashboard và trợ lý điều hành. Không trả email hoặc số điện thoại.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200":
+          description: Snapshot, hành động điều hành và danh sách khuyến nghị tương thích ngược
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgressRecommendationResponse"
+  /projects/{id}/travel-cost-requests:
+    get:
+      summary: Danh sách công tác phí trong phạm vi được xem
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "200": { description: PM phụ trách/Admin thấy toàn dự án; PM/Leader tham gia chỉ thấy hồ sơ của mình } }
+    post:
+      summary: Tạo hồ sơ công tác phí nháp trên server
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "201": { description: Hồ sơ đã lưu tập trung } }
+  /projects/{id}/tasks-template:
+    get:
+      summary: Tải file chuẩn Template_import_CV.xlsx
+      description: Mẫu gồm STT, tên công việc, khối lượng tổng, tỉ trọng, ngày bắt đầu/kết thúc và số ngày; người phụ trách được gán sau trên UI.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses: { "200": { description: File Excel mẫu nguyên bản } }
+  /projects/{id}/travel-cost-requests/{requestId}:
+    patch:
+      summary: Sửa hồ sơ nháp hoặc hồ sơ bị trả lại
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Hồ sơ sau cập nhật }, "403": { description: Không phải người tạo hoặc không đủ quyền } }
+  /projects/{id}/travel-cost-requests/{requestId}/{action}:
+    post:
+      summary: Gửi duyệt, PM duyệt/trả lại hoặc Admin duyệt/trả lại công tác phí
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: requestId, in: path, required: true, schema: { type: string } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [submit, pm-review, admin-review] } }
+      responses: { "200": { description: Hồ sơ sau chuyển trạng thái }, "409": { description: Trạng thái không phù hợp } }
+  /projects/review-snapshots:
+    get:
+      summary: Snapshot brief thuần đọc cho danh mục dự án được phép xem
+      description: Toàn bộ lần đọc chạy trong một transaction `REPEATABLE READ, READ ONLY`. Mỗi dự án lỗi được cô lập bằng savepoint; số tiền tổng hợp chỉ trả cho Admin/BLĐ.
+      parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [brief], default: brief }
+        - name: financial
+          in: query
+          schema: { type: string, enum: [hidden, aggregate], default: hidden }
+        - name: asOf
+          in: query
+          schema: { type: string, format: date }
+        - name: projectIds
+          in: query
+          description: Danh sách tối đa 100 UUID phân cách bằng dấu phẩy; UUID ngoài phạm vi quyền không được trả.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Snapshot danh mục cùng thời điểm chốt và revision riêng từng dự án.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectReviewSnapshotBatch"
+  /projects/{id}/review-snapshot:
+    get:
+      summary: Snapshot rà soát dự án thuần đọc
+      description: Phân biệt tiến độ toàn dự án, WBS triển khai, giao hàng quy đổi, quỹ–giá thành, nghiệm thu và chất lượng dữ liệu. `financial=aggregate` vẫn bị hạ thành `hidden` nếu tài khoản không có quyền xem lương dự án.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: view
+          in: query
+          schema: { type: string, enum: [overall, progress], default: overall }
+        - name: financial
+          in: query
+          schema: { type: string, enum: [hidden, aggregate], default: hidden }
+        - name: asOf
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Snapshot nhất quán tại một thời điểm chốt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectReviewSnapshot"
+  /projects/{id}/intelligence:
+    get:
+      summary: Cockpit dữ liệu, dự báo, EAC, nghiệm thu–thanh toán và cảnh báo dự án
+      description: Thuần đọc, dựng từ ProjectReviewSnapshot cùng một dataRevision. Số tiền chỉ xuất hiện khi phiên có quyền xem tài chính dự án.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: asOf, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Product intelligence nhất quán theo snapshot.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectIntelligence" }
+  /projects/{id}/intelligence/scenarios:
+    post:
+      summary: Mô phỏng ngày hoàn thành theo năng lực, tăng ca và dependency lag
+      description: Không ghi baseline hoặc dữ liệu nghiệp vụ; tối đa tám kịch bản trong một lần tính.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scenarios:
+                  type: array
+                  maxItems: 8
+                  items: { $ref: "#/components/schemas/ForecastScenarioInput" }
+      responses:
+        "200":
+          description: Kết quả mô phỏng gắn với dataRevision đầu vào.
+  /projects/{id}/changes/{changeId}/impact:
+    get:
+      summary: Phân tích tác động Change Request trước khi duyệt
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: changeId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: asOf, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Tác động deadline, chi phí, khối lượng, FTE và blocker dữ liệu.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeImpact" }
+  /projects/portfolio-intelligence:
+    get:
+      summary: Tổng hợp nhu cầu năng lực liên dự án theo phạm vi phiên
+      description: Chỉ tổng hợp tối đa 100 dự án active mà tài khoản được phép xem; không trả số tiền.
+      parameters:
+        - { name: asOf, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Nhu cầu FTE, forecast confidence và data-quality score theo dự án.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioIntelligence" }
+  /projects/{id}/reports/executive-draft:
+    get:
+      summary: Sinh bản nháp báo cáo điều hành từ dữ liệu thật
+      description: Luôn trả draft/blocked, đánh dấu nội dung thiếu và bắt buộc PM xác nhận trước khi phát hành; không tự gửi ra ngoài hệ thống.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: period, in: query, schema: { type: string, enum: [daily, weekly], default: weekly } }
+        - { name: asOf, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Bản nháp gắn dataRevision, blocker, owner và trạng thái xác nhận.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutiveReportDraft" }
+  /projects/{id}/control-room:
+    get:
+      summary: Control Room tiến độ
+      description: Tổng hợp tiến độ theo kế hoạch, actual progress từ sản lượng confirmed, schedule variance, S-curve, forecast, pending acceptance, RAID và CR.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Snapshot điều hành dự án
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectControlRoom"
+  /projects/{id}/navigation-summary:
+    get:
+      summary: Chỉ báo hành động cho menu dự án
+      description: Snapshot nhẹ, cache tối đa 30 giây; chỉ đếm các mục cần người dùng xử lý và không trả dữ liệu chi tiết của Control Room.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Badge của các chức năng dự án
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectNavigationSummary"
+        "404":
+          description: Không tìm thấy dự án
+  /projects/{id}/delivery-metrics:
+    get:
+      summary: Chỉ số sản lượng giao hàng, hiệu suất và giá thành
+      description: Sản lượng chung được quy đổi theo `deliveryOutputFactor`; chi phí công ưu tiên kỳ lương đã duyệt/đã tính rồi mới dùng profile có hiệu lực.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - { name: fromDate, in: query, schema: { type: string, format: date } }
+        - { name: toDate, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Chỉ số giao hàng theo phạm vi ngày
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryMetrics"
+  /projects/{id}/register:
+    get:
+      summary: Danh sách RAID
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Risk, assumption, issue, decision.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RegisterItem"
+    post:
+      summary: Tạo RAID
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "201":
+          description: RAID mới
+  /projects/{id}/register/{itemId}:
+    put:
+      summary: Cập nhật RAID
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: RAID sau cập nhật
+  /projects/{id}/changes:
+    get:
+      summary: Danh sách Change Request
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Các CR ảnh hưởng phạm vi/lịch/chi phí.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChangeRequest"
+    post:
+      summary: Tạo Change Request
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "201":
+          description: CR mới
+  /projects/{id}/changes/{changeId}:
+    put:
+      summary: Cập nhật Change Request nháp/rejected bằng optimistic concurrency
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ChangeRequest"
+                - type: object
+                  required: [version, title]
+      responses:
+        "200":
+          description: CR sau cập nhật
+        "409":
+          description: Version đã cũ hoặc trạng thái không còn cho phép sửa.
+  /projects/{id}/changes/{changeId}/submit:
+    post:
+      summary: Submit Change Request
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedReason" }
+      responses:
+        "200":
+          description: CR đã submitted
+        "409": { description: Version/trạng thái xung đột. }
+  /projects/{id}/changes/{changeId}/approve:
+    post:
+      summary: Duyệt Change Request (không tự chốt mốc chuẩn; mốc chuẩn là phiên bản kế hoạch thi công đang áp dụng)
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionedReason"
+      responses:
+        "200":
+          description: CR đã approved
+        "409": { description: Version/trạng thái xung đột. }
+  /projects/{id}/changes/{changeId}/reject:
+    post:
+      summary: Từ chối Change Request
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionedReason"
+      responses:
+        "200":
+          description: CR đã rejected
+        "409": { description: Version/trạng thái xung đột. }
+  /projects/{id}/deliverables:
+    get:
+      summary: Danh sách deliverable bàn giao
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Deliverable của dự án
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Deliverable"
+    post:
+      summary: Tạo deliverable
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "201":
+          description: Deliverable mới
+  /projects/{id}/acceptances:
+    get:
+      summary: Danh sách đợt nghiệm thu
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Đợt nghiệm thu và item khối lượng đạt/không đạt
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AcceptanceRound"
+    post:
+      summary: Tạo đợt nghiệm thu
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "201":
+          description: Đợt nghiệm thu mới
+  /projects/{id}/acceptances/{acceptanceId}/create-rework:
+    post:
+      summary: Tạo WBS làm lại từ item nghiệm thu không đạt
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: acceptanceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Task làm lại, weight=0 và parentTaskId trỏ về WBS gốc
+  /projects/{id}/milestones:
+    get:
+      summary: Danh sách milestone/WBS của dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectMilestone"
+    put:
+      summary: Cập nhật milestone/WBS của dự án
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách được cập nhật milestone. Tổng trọng số milestone sau khi cập nhật phải bằng 100% ±0.5. Bắt buộc gửi reason; audit lưu reason cùng snapshot before/after.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                items:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ProjectMilestoneInput"
+      responses:
+        "200":
+          description: Đã cập nhật
+  /projects/{id}/checklist:
+    get:
+      summary: Checklist khởi tạo tự tính theo dữ liệu dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectChecklistItem"
+  /projects/{id}/checklist/{itemId}:
+    patch:
+      summary: Cập nhật ghi đè thủ công checklist khi cần ngoại lệ
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách được ghi đè checklist. Khi đặt trạng thái thủ công phải gửi reason; trạng thái này được giữ nguyên qua health auto-refresh cho tới khi gửi manualOverride=false để trả về tự động.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [pending, doing, done, blocked]
+                manualOverride:
+                  type: boolean
+                  description: Gửi false để xóa ghi đè thủ công và để health engine tự tính lại trạng thái.
+                reason:
+                  type: string
+                  description: Lý do bắt buộc khi đặt ghi đè thủ công.
+      responses:
+        "200":
+          description: Đã cập nhật
+  /projects/{id}/tasks:
+    get:
+      summary: Danh sách công việc WBS kèm hành động được phép
+      description: Mỗi dòng trả `allowedActions` theo vai trò, phạm vi dự án, người được giao và trạng thái hiện tại. Frontend không tự suy diễn quyền thao tác.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Danh sách WBS theo quyền xem dự án
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectTask"
+    post:
+      summary: Tạo công việc WBS
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectTaskInput"
+      responses:
+        "201":
+          description: Đã tạo, response có `allowedActions`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectTask"
+  /projects/{id}/tasks/{taskId}:
+    put:
+      summary: Sửa thông tin công việc WBS, không chuyển trạng thái
+      description: Trường `status` nếu gửi phải giữ nguyên trạng thái hiện tại; chuyển trạng thái chỉ thực hiện qua endpoint transition.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectTaskInput"
+      responses:
+        "200":
+          description: Đã cập nhật
+        "409":
+          description: Cố gắng đổi trạng thái qua PUT
+    delete:
+      summary: Xóa công việc, bắt buộc ghi lý do audit
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "204":
+          description: Đã xóa
+  /projects/{id}/tasks/{taskId}/transition:
+    post:
+      summary: Chuyển trạng thái công việc WBS bằng hành động nghiệp vụ
+      description: Hỗ trợ `start`, `pause`, `resume`, `complete`, `reopen`, `cancel`. Support chỉ thao tác việc được giao và không được mở lại/hủy; pause/reopen/cancel bắt buộc có lý do. Mọi thao tác được audit.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [start, pause, resume, complete, reopen, cancel]
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Công việc sau chuyển trạng thái, có `allowedActions` mới
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectTask"
+        "403":
+          description: Không có quyền với công việc
+        "409":
+          description: Action không hợp lệ với trạng thái hiện tại hoặc dữ liệu vừa thay đổi
+  /projects/{id}/staff/{staffId}:
+    delete:
+      summary: Xóa nhân sự khỏi dự án, bắt buộc ghi lý do audit
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: staffId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "204":
+          description: Đã xóa
+  /projects/{id}/salary-profiles:
+    get:
+      summary: Danh sách profile lương dự án theo khoảng hiệu lực
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách được xem. Đây là nguồn cấu hình duy nhất cho lương dự án/ngày và hệ số OT; không lấy fallback từ hồ sơ nhân sự hoặc mức lương chung của dự án.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Danh sách profile mới nhất trước
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SalaryProfile"
+    post:
+      summary: Tạo profile lương dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalaryProfileInput"
+      responses:
+        "201":
+          description: Đã tạo profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalaryProfile"
+  /projects/{id}/salary-profiles/{profileId}:
+    put:
+      summary: Cập nhật profile lương dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalaryProfileInput"
+      responses:
+        "200":
+          description: Đã cập nhật profile
+    delete:
+      summary: Xóa profile lương dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Đã xóa profile
+  /projects/{id}/payroll:
+    get:
+      summary: Danh sách kỳ lương của dự án
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách được xem; thành viên dự án thông thường không được đọc kết quả lương.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Thành công
+        "403":
+          description: Không có quyền xem dữ liệu lương
+    post:
+      summary: Tính kỳ lương theo chấm công và profile lương
+      description: Mỗi dòng công của nhân sự không phải Leader phải có profile bao phủ ngày làm việc. Nếu thiếu, API trả `409` trước khi tạo kỳ hoặc ghi đè kết quả; không fallback về các cột lương dự án/OT legacy trong `project_staff`. Kỳ sinh từ đối soát mang `source=attendance_review` và bị khóa ở trạng thái `admin_approved`; chi phí lương sinh từ review cũng giữ `source=attendance_review`, `reviewId`, `periodId` để truy vết ngược về kỳ đối soát, và cost-store không được ghi đè các trường này.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromDate, toDate]
+              properties:
+                fromDate:
+                  type: string
+                  format: date
+                toDate:
+                  type: string
+                  format: date
+      responses:
+        "201":
+          description: Đã tính kỳ lương
+        "409":
+          description: Kỳ đã được chốt từ đối soát hoặc có ngày công chưa được profile lương bao phủ
+  /projects/{id}/attendance-qr-sessions/{batchId}:
+    delete:
+      summary: Xóa phiên QR chấm công, bắt buộc ghi lý do audit
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: batchId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "204":
+          description: Đã xóa
+  /projects/operations/today:
+    get:
+      summary: Bảng việc cần xử lý hôm nay
+      parameters:
+        - name: category
+          in: query
+          description: Lọc items trả về theo nhóm nghiệp vụ. `totals.byCategory` vẫn tính trên toàn bộ danh sách để UI hiển thị đầy đủ các nhóm.
+          schema:
+            type: string
+        - name: queue
+          in: query
+          description: Lọc hàng đợi theo `overdue`, `dueToday`, `blocked`, `awaitingApproval` hoặc `attention`; tổng hợp queues vẫn tính trên toàn bộ dữ liệu theo quyền.
+          schema:
+            type: string
+            enum: [all, overdue, dueToday, blocked, awaitingApproval, attention]
+      responses:
+        "200":
+          description: Cảnh báo vận hành đã gom theo dự án
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationsToday"
+  /projects/work-items:
+    get:
+      summary: Danh sách Hộp việc theo quyền người dùng
+      parameters:
+        - name: view
+          in: query
+          schema:
+            type: string
+            enum: [mine, created, all]
+            default: mine
+        - name: projectId
+          in: query
+          description: UUID dự án hoặc `internal` cho việc nội bộ phòng.
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: priority
+          in: query
+          schema:
+            type: string
+            enum: [low, normal, high, urgent]
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: dueFrom
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: dueTo
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Danh sách và bộ đếm đến hạn, quá hạn, vướng và hoàn thành.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalWorkList"
+    post:
+      summary: Tạo task cho một người hoặc một dự án
+      description: BLĐ/Admin giao PM, Leader hoặc dự án; PM chỉ giao Leader/dự án mình phụ trách. Chọn dự án tạo hai task độc lập cho PM và Leader trong cùng assignmentGroupId.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalWorkInput"
+      responses:
+        "201":
+          description: Đã giao việc và gửi thông báo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalWorkCreateResult"
+  /projects/work-items/{workItemId}:
+    get:
+      summary: Chi tiết đầu việc, file, bản nộp và audit timeline
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+      responses:
+        "200":
+          description: Chi tiết đầu việc theo quyền người tham gia.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalWorkItemDetail"
+    put:
+      summary: Sửa nội dung hoặc deadline
+      description: Đổi deadline bắt buộc có reason và được lưu audit; không cho đổi người nhận.
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalWorkInput"
+      responses:
+        "200":
+          description: Đã cập nhật.
+  /projects/work-items/{workItemId}/events:
+    get:
+      summary: Audit timeline đầu việc
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+      responses:
+        "200":
+          description: Danh sách sự kiện bất biến theo thời gian.
+  /projects/work-items/{workItemId}/report-draft:
+    get:
+      summary: Tính lại dữ liệu tự điền của báo cáo ngày/tuần
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+      responses:
+        "200":
+          description: Draft hiện thời; dữ liệu thiếu trả null để UI hiển thị Chưa có dữ liệu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalReportSnapshot"
+  /projects/work-items/{workItemId}/attachments:
+    post:
+      summary: Gắn file đã upload vào đầu việc
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attachmentId]
+              properties:
+                attachmentId:
+                  type: string
+                  format: uuid
+                purpose:
+                  type: string
+                  enum: [source, result, discussion]
+      responses:
+        "201":
+          description: Đã gắn file; quyền tải file theo người tham gia đầu việc.
+  /projects/work-items/{workItemId}/comments:
+    post:
+      summary: Ghi trao đổi vào timeline đầu việc
+      description: Chỉ người có quyền xem đầu việc được trao đổi; nội dung được lưu thành operational_work_event và gửi thông báo cho các bên còn lại.
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note:
+                  type: string
+      responses:
+        "201":
+          description: Timeline sau khi thêm trao đổi.
+  /projects/work-items/{workItemId}/{action}:
+    post:
+      summary: Chuyển trạng thái đầu việc
+      description: Payload tùy action; submit tạo snapshot/bản kết quả và chuyển thẳng sang completed. Hai người đồng thời nộp báo cáo tuần thì giao dịch khóa hàng bảo đảm chỉ lần đầu thành công.
+      parameters:
+        - $ref: "#/components/parameters/WorkItemId"
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [acknowledge, start, block, submit, cancel]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Đầu việc sau khi chuyển trạng thái.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalWorkItem"
+  /projects/work-item-templates:
+    get:
+      summary: Danh sách mẫu việc và báo cáo định kỳ theo phạm vi quyền
+      responses:
+        "200":
+          description: Danh sách mẫu.
+    post:
+      summary: Không hỗ trợ sửa chính sách báo cáo hệ thống
+      description: Trả 409; báo cáo ngày/tuần dùng lịch cố định 16:45–23:59.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalWorkTemplate"
+      responses:
+        "409":
+          description: Chính sách cố định, không cho tạo mẫu.
+  /projects/work-item-templates/{templateId}:
+    put:
+      summary: Không hỗ trợ cập nhật chính sách báo cáo hệ thống
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationalWorkTemplate"
+      responses:
+        "409":
+          description: Chính sách cố định, không cho cập nhật.
+  /projects/{id}/reports/daily:
+    get:
+      summary: Báo cáo ngày mở rộng đầu việc điều hành
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Báo cáo gồm operationalWork với việc tồn, hoàn thành, quá hạn và tỷ lệ đúng hạn.
+  /projects/{id}/reports/weekly:
+    get:
+      summary: Báo cáo tuần mở rộng đầu việc điều hành
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Báo cáo tuần gồm operationalWork với việc tồn, đã hoàn thành và tỷ lệ đúng hạn.
+  /internal/operations/scan:
+    post:
+      summary: Internal worker scan health engine, sinh báo cáo định kỳ và nhắc Hộp việc
+      description: Endpoint nội bộ cho notification-worker chạy mỗi phút; yêu cầu header x-worker-token. Báo cáo định kỳ và notification dùng khóa chống trùng.
+      security:
+        - WorkerToken: []
+      responses:
+        "200":
+          description: Đã quét deadline và health alert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalOperationsScanResult"
+        "403":
+          description: Worker token không hợp lệ
+  /notifications:
+    get:
+      summary: Danh sách thông báo của user hiện tại
+      responses:
+        "200":
+          description: Các thông báo chưa archive, có link mở đúng dự án/tab và metadata hành động nếu do health engine sinh.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotificationItem"
+    post:
+      summary: Soạn và gửi thông báo thủ công
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, title]
+              properties:
+                scope:
+                  type: string
+                  enum: [department, project, role, personal]
+                title:
+                  type: string
+                body:
+                  type: string
+                priority:
+                  type: string
+                  enum: [normal, important, urgent]
+                projectId:
+                  type: string
+                roleKey:
+                  type: string
+                userIds:
+                  type: array
+                  items:
+                    type: string
+                link:
+                  type: string
+                expiresAt:
+                  type: string
+                  format: date-time
+                  description: Thời điểm thông báo tự hết hạn; UI mặc định 7 ngày nhưng có thể bỏ trống để không tự hết hạn. Nếu gửi lên phải là thời điểm hợp lệ trong tương lai.
+      responses:
+        "201":
+          description: Đã tạo notification và fan-out người nhận
+  /notifications/unread-count:
+    get:
+      summary: Đếm thông báo chưa đọc của user hiện tại
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+  /notifications/read-all:
+    post:
+      summary: Đánh dấu tất cả thông báo là đã đọc
+      responses:
+        "200":
+          description: Thành công
+  /notifications/{id}/read:
+    post:
+      summary: Đánh dấu một thông báo là đã đọc
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+  /projects/assets/projects/{id}/equipment-state:
+    get:
+      summary: Trạng thái thiết bị theo dự án
+      description: Admin/BLĐ xem mọi dự án; PM, Leader, Support/thành viên chỉ xem được thiết bị của dự án mình có quyền xem.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Thiết bị đang ở dự án, đang vận chuyển và thuê/mượn ngoài
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentState"
+  /projects/assets/projects/{id}/external-equipment:
+    get:
+      summary: Danh sách thiết bị thuê/mượn theo dự án
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Thành công
+    post:
+      summary: Tạo thiết bị thuê/mượn và ghi audit snapshot
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách được khai báo thiết bị thuê/mượn cho dự án; audit lưu snapshot after của thiết bị được tạo. Mã tạm được sinh theo mã dự án đã chuẩn hóa, lấy số thứ tự lớn nhất và tự thử lại khi có thao tác đồng thời.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "201":
+          description: Đã tạo thiết bị thuê/mượn
+        "409":
+          description: Không thể cấp mã tạm duy nhất hoặc mã tạm nhập thủ công đã tồn tại
+  /projects/assets/projects/{id}/external-equipment/batch:
+    post:
+      summary: Tạo lô thiết bị thuê/mượn và ghi audit snapshot
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách được khai báo lô thiết bị thuê/mượn cho dự án; audit lưu batchName, totalQuantity, itemCount và snapshot từng thiết bị trong lô. Việc cấp mã tạm chống trùng cho cả nhiều dòng trong lô và nhiều giao dịch chạy đồng thời.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "201":
+          description: Đã tạo lô thiết bị thuê/mượn
+        "409":
+          description: Không thể cấp mã tạm duy nhất sau khi thử lại
+  /projects/assets/assets:
+    get:
+      summary: Danh sách tài sản công ty có phân trang và lọc nhanh
+      description: Chỉ Admin được truy cập kho tài sản công ty toàn cục. PM/Leader sử dụng các API thiết bị theo dự án được phân công.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Tìm QR, mã tài sản, tên, serial, vị trí hoặc dự án.
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: holderType
+          in: query
+          schema:
+            type: string
+        - name: projectId
+          in: query
+          schema:
+            type: string
+        - name: deviceType
+          in: query
+          schema:
+            type: string
+          description: Loại thiết bị; dùng `__unclassified` để lọc chưa phân loại.
+        - name: location
+          in: query
+          schema:
+            type: string
+        - name: warranty
+          in: query
+          schema:
+            type: string
+            enum: [valid, expiring, expired, missing]
+        - name: attention
+          in: query
+          schema:
+            type: boolean
+          description: Chỉ lấy tài sản cần xử lý như hỏng, bảo trì, đang vận chuyển, hết bảo hành hoặc sắp hết bảo hành trong 30 ngày.
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssetListResponse"
+  /projects/assets/shipments:
+    get:
+      summary: Danh sách phiếu chuyển tài sản có tìm kiếm và phân trang
+      description: Chỉ Admin được xem danh sách phiếu chuyển toàn cục. PM/Leader xem phiếu chờ nhận qua API thiết bị của dự án được phân công; chi tiết một phiếu vẫn được kiểm tra theo phạm vi dự án.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Tìm mã phiếu, dự án, ghi chú, QR, mã hoặc tên tài sản.
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: projectId
+          in: query
+          schema:
+            type: string
+        - name: fromProjectId
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Nếu truyền pageSize, trả object phân trang; nếu không truyền, trả mảng để tương thích client cũ.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentListResponse"
+    post:
+      summary: Tạo phiếu chuyển tài sản và ghi audit snapshot
+      description: >-
+        Chỉ Admin được tạo phiếu chuyển từ kho tài sản toàn cục.
+        Danh sách `assetIds` có thể được lập từ QR, tìm kiếm và tích chọn thủ công hoặc gộp cả hai;
+        chỉ cần ít nhất một thiết bị hợp lệ. Giao diện không tải toàn bộ danh sách vào bộ chọn:
+        người dùng nhập tối thiểu hai ký tự của QR, mã tài sản, tên, serial hoặc loại thiết bị
+        để nhận kết quả phù hợp theo nguồn chuyển. Audit lưu mã phiếu, số thiết bị, nguồn, đích,
+        người nhận được chỉ định, người tạo và ghi chú điều phối.
+      responses:
+        "201":
+          description: Đã tạo phiếu chuyển
+  /projects/assets/shipments/{shipmentId}/receive:
+    post:
+      summary: Xác nhận nhận phiếu chuyển thiết bị
+      description: Chỉ Admin, PM phụ trách hoặc Leader dự án được xác nhận nhận phiếu. Support/thành viên và Ban lãnh đạo chỉ có quyền xem dữ liệu dự án, không được nhận thay. Phiếu DISPATCHED hoặc RECEIVED_PARTIAL đều có thể nhận để bổ sung thiết bị còn thiếu. Khi mọi item đã nhận, phiếu chuyển RECEIVED_FULL kể cả có item hỏng; hư hỏng được theo dõi riêng bằng trạng thái tài sản và ticket bảo trì; audit dispatch/receive ghi nguồn, đích, người nhận được chỉ định, người dispatch, số thiết bị đã nhận, thiếu, lỗi/hỏng và người nhận thực tế. Lịch sử từng tài sản ghi mã phiếu khi dispatch, nguồn/đích chuyển, tình trạng nhận và ngoại lệ nếu có.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId:
+                  type: string
+                role:
+                  type: string
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      shipmentItemId:
+                        type: string
+                      assetId:
+                        type: string
+                      deviceQr:
+                        type: string
+                      inCondition:
+                        type: string
+                        enum: [GOOD, DAMAGED, MISSING]
+                      exceptionType:
+                        type: string
+                      exceptionNote:
+                        type: string
+      responses:
+        "200":
+          description: Đã ghi nhận nhận đủ, nhận một phần hoặc nhận bổ sung, cập nhật trạng thái tài sản về dự án và lưu lịch sử.
+        "403":
+          description: Người dùng không phải Admin, PM phụ trách hoặc Leader dự án.
+  /projects/assets/shipments/{shipmentId}/cancel:
+    post:
+      summary: Hủy phiếu chuyển tài sản, bắt buộc ghi lý do audit
+      description: Chỉ hủy phiếu DRAFT/DISPATCHED chưa nhận; audit lưu reason, mã phiếu, trạng thái, số thiết bị, nguồn/đích và người nhận được chỉ định. Nếu phiếu đã DISPATCHED, tài sản được restore về nguồn và lịch sử tài sản ghi mã phiếu.
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "200":
+          description: Đã hủy phiếu
+  /projects/assets/assets/{assetId}:
+    put:
+      summary: Cập nhật tài sản công ty và ghi audit snapshot
+      description: Chỉ Admin. Trường `reason` không bắt buộc cho sửa hồ sơ thường, nhưng bắt buộc khi đổi trạng thái, nơi giữ hoặc dự án đang giữ; audit lưu reason cùng snapshot tài sản.
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Đã cập nhật và ghi audit
+  /projects/assets/external-equipment:
+    get:
+      summary: Danh sách thiết bị thuê/mượn ngoài
+      description: Chỉ Admin xem danh sách thiết bị thuê/mượn toàn cục. Người dùng dự án xem thiết bị thuê/mượn qua API theo dự án được phân công.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: summary
+          in: query
+          description: Gửi true để trả object `{ rows, summary }`; nếu không truyền vẫn trả mảng để tương thích client cũ. Summary thống kê theo toàn bộ phạm vi được quyền xem, không phụ thuộc filter bảng nếu client gọi endpoint riêng không kèm q/status.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Thành công; mặc định trả mảng, `summary=true` trả object kèm tổng số lượng/chi phí thuê-mượn đang mở.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ExternalEquipment"
+                  - type: object
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ExternalEquipment"
+                      summary:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                          active:
+                            type: integer
+                          activeCost:
+                            type: number
+                          dueSoon:
+                            type: integer
+                          overdue:
+                            type: integer
+  /projects/assets/external-equipment/{externalId}:
+    put:
+      summary: Cập nhật thiết bị thuê/mượn và ghi audit snapshot
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách dự án của thiết bị được cập nhật. Trường `reason` không bắt buộc cho sửa hồ sơ thường, nhưng nên gửi khi đổi trạng thái, hạn trả hoặc chi phí.
+      parameters:
+        - name: externalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Đã cập nhật và ghi audit
+  /projects/assets/assets/{assetId}/history:
+    get:
+      summary: Lịch sử trạng thái và phiếu của một tài sản
+      description: Admin xem mọi tài sản; người dùng dự án chỉ xem được lịch sử tài sản đang thuộc dự án mình có quyền xem.
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssetHistory"
+  /projects/assets/assets/{assetId}/damage:
+    post:
+      summary: Báo hỏng tài sản, bắt buộc ghi lý do audit
+      description: Admin được báo hỏng mọi tài sản; PM hoặc Leader chỉ được báo hỏng tài sản đang gắn với dự án mình phụ trách/đang lead. Tài sản chưa gắn dự án chỉ Admin xử lý.
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DangerReason"
+                - type: object
+                  properties:
+                    severity:
+                      type: string
+                    symptomNote:
+                      type: string
+                    repairCost:
+                      type: number
+                    attachmentUrl:
+                      type: string
+      responses:
+        "201":
+          description: Đã tạo ticket bảo trì và chuyển tài sản sang trạng thái BROKEN
+  /projects/assets/assets/{assetId}/maintenance/resolve:
+    post:
+      summary: Xác nhận hoàn tất bảo trì tài sản
+      description: Chỉ Admin. Bắt buộc reason; đóng các ticket OPEN/IN_PROGRESS, khôi phục trạng thái và nơi giữ tài sản trong cùng transaction, đồng thời ghi audit.
+      parameters:
+        - name: assetId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DangerReason"
+                - type: object
+                  properties:
+                    nextStatus:
+                      type: string
+                      enum: [AVAILABLE, IN_USE, RETIRED]
+                    repairCost:
+                      type: number
+                      minimum: 0
+                    location:
+                      type: string
+      responses:
+        "200":
+          description: Đã đóng ticket bảo trì và cập nhật tài sản
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  asset:
+                    $ref: "#/components/schemas/Asset"
+                  resolvedTicketCount:
+                    type: integer
+                  status:
+                    type: string
+                  reason:
+                    type: string
+        "404":
+          description: Không tìm thấy tài sản
+  /projects/assets/external-equipment/{externalId}/return:
+    post:
+      summary: Trả thiết bị thuê/mượn, bắt buộc ghi lý do audit
+      description: Chỉ Admin/BLĐ hoặc PM phụ trách dự án của thiết bị được trả thiết bị thuê/mượn; audit lưu lý do, mã tạm, trạng thái và tình trạng khi trả.
+      parameters:
+        - name: externalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DangerReason"
+                - type: object
+                  properties:
+                    actualReturnDate:
+                      type: string
+                      format: date
+                    conditionOnReturn:
+                      type: string
+                    documentUrl:
+                      type: string
+                    note:
+                      type: string
+      responses:
+        "200":
+          description: Đã cập nhật trạng thái RETURNED
+  /projects/assets/external-equipment/{externalId}/convert-to-asset:
+    post:
+      summary: Chuyển thiết bị thuê/mượn thành tài sản công ty, bắt buộc ghi lý do audit
+      description: Chỉ Admin được chuyển thiết bị thuê/mượn thành tài sản công ty vì thao tác này ghi vào kho tài sản công ty.
+      parameters:
+        - name: externalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DangerReason"
+                - type: object
+                  required: [assetCode, deviceQr]
+                  properties:
+                    assetCode:
+                      type: string
+                    deviceQr:
+                      type: string
+                    serial:
+                      type: string
+                    location:
+                      type: string
+                    purchaseDate:
+                      type: string
+                      format: date
+                    warrantyUntil:
+                      type: string
+                      format: date
+      responses:
+        "201":
+          description: Đã tạo tài sản công ty và đánh dấu thiết bị thuê/mượn là CONVERTED
+  /projects/files:
+    post:
+      summary: Upload file đính kèm cho Hộp việc, Sổ tay, chứng từ hoặc biểu mẫu
+      description: Khi có workItemId, quyền file được giới hạn theo người tham gia đầu việc; không kế thừa quyền vận hành chung của toàn dự án.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileAttachmentInput"
+      responses:
+        "201":
+          description: Đã upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileAttachment"
+  /projects/files/{fileId}/download:
+    get:
+      summary: Tải hoặc xem file đính kèm
+      description: File gắn dự án chỉ trả về cho người dùng có quyền xem dự án đó. Riêng file gắn Hộp việc chỉ trả về cho người tham gia đầu việc, không mở theo quyền vận hành chung.
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Nội dung file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+  /projects/handbook:
+    get:
+      summary: Danh sách tài liệu sổ tay
+      description: Admin/BLĐ xem được toàn bộ tài liệu để quản trị; người dùng thường chỉ nhận tài liệu active đã tới ngày hiệu lực.
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: milestoneCode
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: effectiveOnly
+          in: query
+          schema:
+            type: boolean
+          description: Khi true chỉ trả tài liệu active có effectiveDate rỗng hoặc đã tới ngày hiệu lực.
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HandbookDocument"
+    post:
+      summary: Tạo tài liệu sổ tay
+      description: Chỉ Admin/BLĐ; audit lưu snapshot tài liệu gồm version, effectiveDate, status, milestoneCode, link/file và người cập nhật.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HandbookDocumentInput"
+      responses:
+        "201":
+          description: Đã tạo
+  /projects/handbook/{documentId}:
+    put:
+      summary: Cập nhật tài liệu sổ tay
+      description: Chỉ Admin/BLĐ; audit lưu snapshot before/after gồm version, effectiveDate, status, milestoneCode, link/file và người cập nhật.
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HandbookDocumentInput"
+      responses:
+        "200":
+          description: Đã cập nhật
+    delete:
+      summary: Xóa tài liệu sổ tay, bắt buộc ghi lý do audit
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerReason"
+      responses:
+        "204":
+          description: Đã xóa
+  /projects/{id}/attendance/review:
+    get:
+      summary: Danh sách trạng thái PM đối soát chấm công theo ngày
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: month
+          in: query
+          schema:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AttendanceDailyReview"
+  /projects/{id}/attendance/review/{workDate}/approve:
+    post:
+      summary: PM hoặc Admin duyệt/từ chối chấm công của một ngày
+      description: PM phụ trách hoặc Admin/BLĐ được thao tác. Khi duyệt, các dòng hiện tại được chuyển HCNS và khóa sửa đối với Leader/Support. Nếu PBP đã mở quyền sửa, lần duyệt lại đóng quyền mở sửa và khóa ngày công. HCNS chỉ đọc dòng có pm_approval_status=pm_approved. Nếu còn lỗi thiếu/lệch chưa có lý do, người duyệt phải gửi confirmUnresolvedIssues=true để ghi nhận duyệt ngoại lệ.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: workDate
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                status:
+                  type: string
+                  enum: [pm_approved, rejected]
+                reason:
+                  type: string
+                confirmUnresolvedIssues:
+                  type: boolean
+                  default: false
+                  description: Bắt buộc true khi PM vẫn duyệt ngày còn lỗi thiếu/lệch chưa có đủ lý do xác nhận.
+      responses:
+        "200":
+          description: Đã duyệt
+  /projects/{id}/attendance/edit-requests:
+    get:
+      summary: Danh sách yêu cầu PBP mở sửa chấm công đã duyệt
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: month
+          in: query
+          schema:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected, closed]
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AttendanceEditRequest"
+    post:
+      summary: Leader yêu cầu PBP mở quyền sửa ngày công đã chuyển HCNS
+      description: Chỉ Leader phụ trách dự án được gửi. Bắt buộc ngày đã có dòng PM/Admin duyệt và bắt buộc nhập lý do. Yêu cầu pending hoặc approved trùng ngày sẽ bị từ chối.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workDate, reason]
+              properties:
+                workDate:
+                  type: string
+                  format: date
+                reason:
+                  type: string
+      responses:
+        "201":
+          description: Đã gửi yêu cầu tới PBP/BLĐ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceEditRequest"
+        "409":
+          description: Ngày chưa bị khóa hoặc đã có yêu cầu đang hoạt động.
+  /projects/{id}/attendance/edit-requests/{requestId}/review:
+    post:
+      summary: PBP/BLĐ duyệt hoặc từ chối yêu cầu mở sửa chấm công
+      description: Chỉ vai trò Ban lãnh đạo bộ phận (PBP) được xử lý. Cả duyệt và từ chối đều bắt buộc lý do. Quyền mở sửa có hiệu lực tới lần PM/Admin duyệt lại ngày công.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status:
+                  type: string
+                  enum: [approved, rejected]
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Đã xử lý yêu cầu
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceEditRequest"
+        "409":
+          description: Yêu cầu đã được xử lý.
+components:
+  securitySchemes:
+    HrPayrollApiKey:
+      type: apiKey
+      in: header
+      name: x-hr-api-key
+    WorkerToken:
+      type: apiKey
+      in: header
+      name: x-worker-token
+  parameters:
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkItemId:
+      name: workItemId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    ProgressRecommendationResponse:
+      type: object
+      required: [projectId, generatedAt, recommendations, projectSnapshot, actions]
+      properties:
+        projectId: { type: string }
+        generatedAt: { type: string, format: date-time }
+        recommendations:
+          type: array
+          description: Khuyến nghị WBS cũ, được giữ để tương thích ngược.
+          items: { type: object, additionalProperties: true }
+        projectSnapshot:
+          type: object
+          required: [plannedProgress, actualProgress, variance, summary]
+          properties:
+            plannedProgress: { type: number }
+            actualProgress: { type: number }
+            variance: { type: number }
+            summary: { type: string }
+        actions:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [priority, ownerName, ownerRole, action, dueAt, evidence, sourceCode, taskIds]
+            properties:
+              priority: { type: integer, minimum: 1, maximum: 3 }
+              ownerName: { type: string, description: Chỉ tên gọi cuối của leader. }
+              ownerRole: { type: string }
+              action: { type: string }
+              dueAt: { type: string, format: date-time }
+              evidence: { type: string }
+              sourceCode: { type: string }
+              taskIds:
+                type: array
+                items: { type: string }
+    HrPayrollSheet:
+      type: object
+      required: [name, columns, rows, totals]
+      properties:
+        name:
+          type: string
+        columns:
+          type: array
+          items:
+            type: object
+            required: [key, label]
+            properties:
+              key: { type: string }
+              label: { type: string }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        totals:
+          type: object
+          additionalProperties: true
+    HrPayrollResponse:
+      type: object
+      required: [apiVersion, generatedAt, month, fromDate, toDate, projectCount, salaryProjectCount, sheets]
+      properties:
+        apiVersion: { type: string, example: "1.0" }
+        generatedAt: { type: string, format: date-time }
+        month:
+          type: string
+          nullable: true
+          example: 2026-07
+        dateMode:
+          type: string
+          enum: [month, day, range]
+        fromDate: { type: string, format: date }
+        toDate: { type: string, format: date }
+        statusFilter: { type: string }
+        projectFilter:
+          type: string
+          nullable: true
+          format: uuid
+        projectCodeFilter:
+          type: string
+          nullable: true
+        projectNameFilter:
+          type: string
+          nullable: true
+        employeeCodeFilter:
+          type: string
+          nullable: true
+        employeeNameFilter:
+          type: string
+          nullable: true
+        resolvedProjectId:
+          type: string
+          nullable: true
+          format: uuid
+        projectCount: { type: integer }
+        salaryProjectCount: { type: integer }
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        sheets:
+          type: object
+          required: [salary, attendance, profiles]
+          properties:
+            salary:
+              $ref: "#/components/schemas/HrPayrollSheet"
+            attendance:
+              $ref: "#/components/schemas/HrPayrollSheet"
+            profiles:
+              $ref: "#/components/schemas/HrPayrollSheet"
+    BackupSystemStatus:
+      type: object
+      required: [status, automatic, retention, snapshotCount, snapshots, storage, controlsAvailable, run]
+      properties:
+        status:
+          type: string
+          enum: [healthy, stale, failed, missing]
+        automatic:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            schedule:
+              type: string
+              example: "0 21 * * *"
+            localTime:
+              type: string
+              example: "21:00"
+            timezone:
+              type: string
+              example: Asia/Ho_Chi_Minh
+        retention:
+          type: object
+          properties:
+            keepSuccessful:
+              type: integer
+              example: 7
+            minimumSuccessful:
+              type: integer
+              example: 5
+        ageSeconds:
+          type: integer
+          nullable: true
+        maximumAgeSeconds:
+          type: integer
+          example: 93600
+        snapshotCount:
+          type: integer
+        snapshots:
+          type: array
+          items:
+            type: object
+            properties:
+              snapshot:
+                type: string
+              createdAt:
+                type: string
+                format: date-time
+              databaseBytes:
+                type: integer
+              checksum:
+                type: string
+              permissionStatus:
+                type: string
+              copyMode:
+                type: string
+        storage:
+          type: object
+          properties:
+            root:
+              type: string
+            availableBytes:
+              type: integer
+              nullable: true
+            permissionStatus:
+              type: string
+            copyMode:
+              type: string
+        controlsAvailable:
+          type: boolean
+        run:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [idle, running, success, failed, locked]
+            startedAt:
+              type: string
+              format: date-time
+              nullable: true
+            finishedAt:
+              type: string
+              format: date-time
+              nullable: true
+            exitCode:
+              type: integer
+              nullable: true
+    ProjectTaskInput:
+      type: object
+      required: [assignee, workType, workContent, startDate, endDate]
+      properties:
+        assignee:
+          type: string
+        workType:
+          type: string
+        workContent:
+          type: string
+        productivityHours:
+          type: number
+        workVolume:
+          type: number
+        volumeUnit:
+          type: string
+        deliveryOutputFactor:
+          type: number
+          minimum: 0
+          description: Hệ số quy đổi sản lượng công đoạn sang đơn vị đầu ra giao hàng của dự án; 0 nghĩa là không cộng vào sản lượng giao hàng.
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+        milestoneCode:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [planned, ready, in_progress, paused, completed, accepted, cancelled]
+        note:
+          type: string
+    ProjectTask:
+      allOf:
+        - $ref: "#/components/schemas/ProjectTaskInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            projectId:
+              type: string
+            baselineVolume:
+              type: number
+            confirmedProducedQuantity:
+              type: number
+            acceptedVolume:
+              type: number
+            progress:
+              type: number
+            allowedActions:
+              type: array
+              description: Danh sách duy nhất frontend dùng để dựng nút thao tác.
+              items:
+                type: string
+                enum: [edit, start, pause, resume, complete, reopen, cancel, delete]
+    OperationalWorkInput:
+      type: object
+      required: [title, description, expectedOutput, recipient, dueAt]
+      properties:
+        recipient:
+          type: object
+          required: [type, id]
+          properties:
+            type:
+              type: string
+              enum: [user, project]
+            id:
+              type: string
+              format: uuid
+        projectId:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+        description:
+          type: string
+        expectedOutput:
+          type: string
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        sourceType:
+          type: string
+          enum: [system, meeting, phone, zalo, email, document, other]
+        sourceReference:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+        dueAt:
+          type: string
+          format: date-time
+        evidenceRequired:
+          type: boolean
+        sourceAttachmentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+    OperationalWorkItem:
+      allOf:
+        - $ref: "#/components/schemas/OperationalWorkInput"
+        - type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            code:
+              type: string
+            workType:
+              type: string
+              enum: [standard, daily_report, weekly_report]
+            status:
+              type: string
+              enum: [assigned, acknowledged, in_progress, blocked, completed, approved, cancelled]
+            origin:
+              type: string
+              enum: [manual, system]
+            assignmentGroupId:
+              type: string
+              format: uuid
+              nullable: true
+            assignerId:
+              type: string
+              format: uuid
+            assignerName:
+              type: string
+            assigneeName:
+              type: string
+              deprecated: true
+            assignees:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  roleKey:
+                    type: string
+                  active:
+                    type: boolean
+            accountableId:
+              type: string
+              format: uuid
+            effectiveDueAt:
+              type: string
+              format: date-time
+            overdue:
+              type: boolean
+              description: Trạng thái tính tự động, không thay thế trạng thái nghiệp vụ.
+            blockerReason:
+              type: string
+            supportNeededFrom:
+              type: string
+            resolutionPlan:
+              type: string
+            nextUpdateAt:
+              type: string
+              format: date-time
+            latestSubmission:
+              $ref: "#/components/schemas/OperationalWorkSubmission"
+            allowedActions:
+              type: array
+              description: Hành động được phép theo người tham gia, vai trò và trạng thái đầu việc; frontend không tự suy diễn quyền.
+              items:
+                type: string
+                enum: [acknowledge, start, block, submit, edit, cancel, comment]
+    OperationalWorkCreateResult:
+      type: object
+      required: [items, recipientType]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/OperationalWorkItem"
+        assignmentGroupId:
+          type: string
+          format: uuid
+          nullable: true
+        recipientType:
+          type: string
+          enum: [user, project]
+    OperationalWorkItemDetail:
+      allOf:
+        - $ref: "#/components/schemas/OperationalWorkItem"
+        - type: object
+          properties:
+            submissions:
+              type: array
+              items:
+                $ref: "#/components/schemas/OperationalWorkSubmission"
+            events:
+              type: array
+              items:
+                type: object
+            attachments:
+              type: array
+              items:
+                $ref: "#/components/schemas/FileAttachment"
+    OperationalWorkSubmission:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        resultSummary:
+          type: string
+        reportPayload:
+          type: object
+        autoSnapshot:
+          $ref: "#/components/schemas/OperationalReportSnapshot"
+        status:
+          type: string
+          enum: [completed, approved]
+        submittedAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+        reviewReason:
+          type: string
+    OperationalReportSnapshot:
+      type: object
+      description: Draft được tính lại khi mở; khi submit cùng cấu trúc này được lưu bất biến trong submission.
+      properties:
+        available:
+          type: boolean
+        fromDate:
+          type: string
+          format: date
+        toDate:
+          type: string
+          format: date
+        staffing:
+          type: object
+          nullable: true
+        production:
+          type: object
+          nullable: true
+        progress:
+          type: object
+          nullable: true
+        work:
+          type: object
+          nullable: true
+        equipment:
+          type: object
+          nullable: true
+        governance:
+          type: object
+          nullable: true
+    OperationalWorkList:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationalWorkItem"
+        summary:
+          type: object
+          properties:
+            total:
+              type: integer
+            dueToday:
+              type: integer
+            overdue:
+              type: integer
+            blocked:
+              type: integer
+            completed:
+              type: integer
+    OperationalWorkTemplate:
+      type: object
+      required: [code, title]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+          nullable: true
+        code:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        expectedOutput:
+          type: string
+        workType:
+          type: string
+          enum: [standard, daily_report, weekly_report]
+        recurrenceType:
+          type: string
+          enum: [none, daily, weekly]
+        generationTime:
+          type: string
+          example: "07:00"
+        dueTime:
+          type: string
+          example: "17:00"
+        weekDay:
+          type: integer
+          default: 5
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        evidenceRequired:
+          type: boolean
+        active:
+          type: boolean
+    NotificationMetadata:
+      type: object
+      description: Metadata điều hướng/xử lý; health notification dùng ruleCode, actionTab, actionLabel, suggestedAction và evidence để mở đúng tab dự án.
+      properties:
+        projectId:
+          type: string
+        projectName:
+          type: string
+        ruleCode:
+          type: string
+        eventType:
+          type: string
+        severity:
+          type: string
+        actionTab:
+          type: string
+        actionLabel:
+          type: string
+        suggestedAction:
+          type: string
+        evidence:
+          type: string
+    NotificationItem:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        scope:
+          type: string
+        projectId:
+          type: string
+        priority:
+          type: string
+          enum: [normal, important, urgent]
+        link:
+          type: string
+          description: Hash nội bộ, ví dụ #/qlda/{projectId}?tab=equipment.
+        metadata:
+          $ref: "#/components/schemas/NotificationMetadata"
+        source:
+          type: string
+        createdByName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+    DangerReason:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+    VersionedReason:
+      allOf:
+        - $ref: "#/components/schemas/DangerReason"
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+    SalaryProfileInput:
+      type: object
+      required: [name, projectSalaryDay, otRateWeekday, otRateSunday, startDate]
+      properties:
+        name:
+          type: string
+        projectSalaryDay:
+          type: number
+          minimum: 0
+        otRateWeekday:
+          type: number
+          minimum: 0
+        otRateSunday:
+          type: number
+          minimum: 0
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        note:
+          type: string
+    SalaryProfile:
+      allOf:
+        - $ref: "#/components/schemas/SalaryProfileInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            projectId:
+              type: string
+    ProjectInput:
+      type: object
+      required: [name, manager, investor, startDate, endDate]
+      properties:
+        name:
+          type: string
+        manager:
+          type: string
+        investor:
+          type: string
+        projectCode:
+          type: string
+        deliveryOutputUnit:
+          type: string
+          description: Đơn vị chuẩn để tính sản lượng và giá thành chung, ví dụ Trang A4 quy đổi.
+        leader:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        note:
+          type: string
+        status:
+          type: string
+    Project:
+      allOf:
+        - $ref: "#/components/schemas/ProjectInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            progress:
+              type: number
+              description: Tiến độ milestone tính từ WBS/task và sổ sản lượng confirmed; dữ liệu chấm công chỉ còn là nguồn backfill/tương thích. Dự án completed luôn trả 100%.
+            healthLevel:
+              type: string
+              enum: [ok, watch, risk, ""]
+            missingCount:
+              type: integer
+            todayActionCount:
+              type: integer
+            milestoneProgress:
+              type: number
+            equipmentCounts:
+              $ref: "#/components/schemas/EquipmentCounts"
+    ProjectHealth:
+      type: object
+      properties:
+        projectId:
+          type: string
+        level:
+          type: string
+          enum: [ok, watch, risk]
+        progress:
+          type: number
+        missingCount:
+          type: integer
+        todayActionCount:
+          type: integer
+        milestoneProgress:
+          type: number
+        equipmentCounts:
+          $ref: "#/components/schemas/EquipmentCounts"
+        facts:
+          type: object
+          properties:
+            taskCount:
+              type: integer
+            totalTaskWeight:
+              type: number
+              description: Tổng tỉ trọng WBS/task, dùng để cảnh báo khi chưa bằng 100%.
+            activeStaffCount:
+              type: integer
+            estimateTotal:
+              type: number
+            approvedCostTotal:
+              type: number
+            attendanceRows:
+              type: integer
+            latestAttendanceDate:
+              type: string
+              format: date
+            attendanceReviewApproved:
+              type: boolean
+              description: true khi toàn bộ ngày có chấm công đều đã được PM duyệt và không có ngày bị từ chối.
+            attendanceDailyReviewCount:
+              type: integer
+              description: Số ngày có dữ liệu chấm công.
+            attendanceApprovedDayCount:
+              type: integer
+              description: Số ngày mà toàn bộ dòng hiện tại đã được PM duyệt để chia sẻ HCNS.
+            attendancePendingApprovalDayCount:
+              type: integer
+              description: Số ngày còn dòng chờ PM duyệt.
+            attendanceRejectedDayCount:
+              type: integer
+              description: Số ngày bị PM từ chối.
+            attendanceReviewIssueCount:
+              type: integer
+              description: Tổng số dòng thiếu API/Excel hoặc lệch giờ trong các ngày chưa được PM duyệt.
+            attendanceReviewUnresolvedIssueCount:
+              type: integer
+              description: Tổng số lỗi thiếu/lệch API-Excel chưa có đủ lý do trong các ngày chưa được PM duyệt.
+            attendanceReviewOtCount:
+              type: integer
+              description: Tổng số dòng OT trong các ngày chưa được PM duyệt.
+            attendanceReviewExemptCount:
+              type: integer
+              description: Tổng số dòng miễn API trong các ngày chưa được PM duyệt; đây là ngoại lệ hợp lệ, không phải lỗi.
+            overdueTaskCount:
+              type: integer
+            companyIssueCount:
+              type: integer
+              description: Số tài sản công ty đang BROKEN hoặc REPAIR; không tính IN_TRANSIT vì vận chuyển có cảnh báo phiếu riêng.
+            externalIssueCount:
+              type: integer
+              description: Số thiết bị thuê/mượn đã quá hạn trả và chưa kết thúc vòng đời.
+            externalReturnSoonCount:
+              type: integer
+            pendingShipmentItemCount:
+              type: integer
+              description: Số thiết bị trong phiếu chuyển còn chưa nhận.
+            receivedShipmentItemCount:
+              type: integer
+              description: Số thiết bị đã nhận trong các phiếu nhận một phần còn mở.
+            currentMilestoneCode:
+              type: string
+              description: Mã milestone hiện tại dùng để gợi ý Sổ tay theo giai đoạn.
+            currentMilestoneName:
+              type: string
+            handbookSuggestionCount:
+              type: integer
+              description: Số tài liệu Sổ tay hiệu lực có thể gợi ý cho milestone hiện tại, gồm tài liệu gắn mốc và tài liệu dùng chung.
+            handbookMilestoneDocumentCount:
+              type: integer
+              description: Số tài liệu Sổ tay hiệu lực gắn trực tiếp với milestone hiện tại.
+            handbookCommonDocumentCount:
+              type: integer
+              description: Số tài liệu Sổ tay hiệu lực dùng chung cho mọi milestone.
+            handbookMissingCategories:
+              type: array
+              description: Nhóm tài liệu bắt buộc còn thiếu cho milestone hiện tại, tính từ tài liệu dùng chung và tài liệu gắn milestone.
+              items:
+                type: string
+            handbookHasMilestoneScopedDocs:
+              type: boolean
+              description: true khi milestone hiện tại đã có ít nhất một tài liệu Sổ tay gắn trực tiếp.
+            handbookCoverage:
+              $ref: "#/components/schemas/HandbookCoverage"
+            confirmedProductionQuantity:
+              type: number
+              description: Tổng sản lượng đã confirmed, nguồn chính để tính tiến độ.
+            draftProductionCount:
+              type: integer
+              description: Số dòng sản lượng nháp chưa được tính vào tiến độ.
+            pendingAcceptanceVolume:
+              type: number
+            openReworkCount:
+              type: integer
+            openRiskIssueCount:
+              type: integer
+            pendingChangeCount:
+              type: integer
+        milestones:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectMilestone"
+        checklist:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectChecklistItem"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationAlert"
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectAdvisorRecommendation"
+    ProjectMilestoneInput:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        weight:
+          type: number
+        sortOrder:
+          type: integer
+        status:
+          type: string
+          enum: [todo, doing, done, blocked]
+          description: Trạng thái blocked/done được giữ theo cập nhật thủ công; doing được giữ khi chưa có sản lượng và tự suy ra khi tiến độ task lớn hơn 0.
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        note:
+          type: string
+    ProjectMilestone:
+      allOf:
+        - $ref: "#/components/schemas/ProjectMilestoneInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            progress:
+              type: number
+            taskCount:
+              type: integer
+            taskWeight:
+              type: number
+              description: Tổng tỉ trọng WBS/task đang gắn vào milestone này.
+            completedAt:
+              type: string
+              format: date-time
+    ProjectChecklistItem:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [pending, doing, done, blocked]
+        actionTab:
+          type: string
+        severity:
+          type: string
+        sortOrder:
+          type: integer
+        manualOverride:
+          type: boolean
+        overrideReason:
+          type: string
+        overrideBy:
+          type: string
+        overrideAt:
+          type: string
+          format: date-time
+    ProjectCharter:
+      type: object
+      properties:
+        projectId:
+          type: string
+        objectives:
+          type: string
+        inScope:
+          type: string
+        outScope:
+          type: string
+        inputData:
+          type: string
+        outputProducts:
+          type: string
+        handoverCriteria:
+          type: string
+        acceptanceCriteria:
+          type: string
+        sla:
+          type: string
+        contractValue:
+          type: number
+        customerContact:
+          type: string
+        stakeholders:
+          type: array
+          items:
+            type: object
+        updatedAt:
+          type: string
+          format: date-time
+    ProjectPipelineStage:
+      type: object
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+        sortOrder:
+          type: integer
+        locked:
+          type: boolean
+        note:
+          type: string
+    ProductionEntryInput:
+      type: object
+      required: [taskId, workDate, quantity]
+      properties:
+        taskId:
+          type: string
+        workDate:
+          type: string
+          format: date
+        shiftCode:
+          type: string
+        performerType:
+          type: string
+          enum: [person, team]
+        performerId:
+          type: string
+        performerName:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        source:
+          type: string
+          enum: [manual, import, attendance_backfill, backfill]
+        sourceKey:
+          type: string
+        status:
+          type: string
+          enum: [draft, confirmed]
+        adjustmentReason:
+          type: string
+          description: Bắt buộc khi chỉnh dòng đã confirmed.
+        note:
+          type: string
+    ProductionEntry:
+      allOf:
+        - $ref: "#/components/schemas/ProductionEntryInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            projectId:
+              type: string
+            taskName:
+              type: string
+            pipelineStageCode:
+              type: string
+            confirmedBy:
+              type: string
+            confirmedAt:
+              type: string
+              format: date-time
+    ProjectTimeline:
+      type: object
+      properties:
+        projectId:
+          type: string
+        scale:
+          type: string
+        today:
+          type: string
+          format: date
+        range:
+          type: object
+          properties:
+            fromDate:
+              type: string
+              format: date
+            toDate:
+              type: string
+              format: date
+        tasks:
+          type: array
+          items:
+            type: object
+        milestones:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectMilestone"
+        dependencies:
+          type: array
+          items:
+            type: object
+    DeliveryMetrics:
+      type: object
+      properties:
+        projectId:
+          type: string
+        deliveryOutput:
+          type: object
+          properties:
+            configured: { type: boolean }
+            unit: { type: string }
+            actualQuantity: { type: number, nullable: true }
+            plannedQuantity: { type: number, nullable: true }
+            completionPercent: { type: number, nullable: true }
+        laborCost:
+          type: object
+          properties:
+            total: { type: number }
+            staffCost: { type: number }
+            leaderCost: { type: number }
+            source: { type: string }
+            sources:
+              type: array
+              items: { type: string }
+            payrollCoveragePercent: { type: number }
+            profileCoveragePercent: { type: number }
+            currency: { type: string, enum: [VND] }
+        fullCost:
+          type: object
+          description: Giá thành đầy đủ gồm nhân công, máy công ty theo dự toán, máy thuê/mua theo chi phí dồn tích hoặc đã duyệt, công tác phí và thanh toán phí đã duyệt.
+          properties:
+            total: { type: number }
+            laborCost: { type: number }
+            nonLaborCost: { type: number }
+            costPerUnit: { type: number, nullable: true }
+            unit: { type: string }
+            currency: { type: string, enum: [VND] }
+            components:
+              type: object
+              properties:
+                companyEquipmentEstimate: { type: number }
+                externalEquipment: { type: number }
+                travelCost: { type: number }
+                paymentFees: { type: number }
+                otherRecognized: { type: number }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  type: { type: string }
+                  source: { type: string }
+                  title: { type: string }
+                  status: { type: string }
+                  amount: { type: number }
+            excludedPendingCost: { type: number }
+        stages:
+          type: array
+          items:
+            type: object
+            properties:
+              taskId: { type: string }
+              name: { type: string }
+              quantity: { type: number }
+              unit: { type: string }
+              deliveryOutputFactor: { type: number }
+              deliveryQuantity: { type: number }
+              manDays: { type: number }
+              producingManDays: { type: number }
+              ratePerManDay: { type: number, nullable: true }
+              targetRate: { type: number }
+              efficiency: { type: number, nullable: true }
+              laborCost: { type: number }
+              costPerUnit: { type: number, nullable: true }
+        dataQuality:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [ok, partial, error]
+            attendanceRows: { type: integer }
+            outputConfigured: { type: boolean }
+            contractConfigured: { type: boolean }
+            issues:
+              type: array
+              items:
+                type: object
+                properties:
+                  code: { type: string }
+                  severity: { type: string }
+                  message: { type: string }
+        productivity:
+          type: object
+          description: Alias tương thích; `totalQuantity` và hiệu suất dùng đầu ra quy đổi.
+        unitCost:
+          type: object
+          description: Alias tương thích; `costPerUnit` dùng mẫu số đầu ra quy đổi.
+        labor:
+          type: object
+        budgetVsActual:
+          type: object
+    ForecastScenarioInput:
+      type: object
+      properties:
+        key: { type: string }
+        name: { type: string }
+        capacityFte: { type: number, minimum: 0.1, maximum: 500 }
+        overtimePercent: { type: number, minimum: 0, maximum: 50 }
+        productivityFactor: { type: number, minimum: 0.25, maximum: 3 }
+        dependencyLagDays: { type: integer, minimum: 0, maximum: 365 }
+    ProjectIntelligence:
+      type: object
+      required: [schemaVersion, generatedAt, dataRevision, dataQuality, forecastScenarios, costControl, acceptanceToCash, alerts, releaseReadiness]
+      properties:
+        schemaVersion: { type: string, example: "1.0" }
+        generatedAt: { type: string, format: date-time }
+        dataRevision: { type: string }
+        project: { type: object, nullable: true }
+        dataQuality:
+          type: object
+          properties:
+            score: { type: number, minimum: 0, maximum: 100 }
+            grade: { type: string, enum: [A, B, C, D, E] }
+            status: { type: string, enum: [reliable, attention, blocked] }
+            issueCount: { type: integer }
+            blockingCount: { type: integer }
+            owners: { type: array, items: { type: string } }
+            issues: { type: array, items: { type: object } }
+        forecastScenarios:
+          type: array
+          maxItems: 8
+          items:
+            allOf:
+              - $ref: "#/components/schemas/ForecastScenarioInput"
+              - type: object
+                properties:
+                  effectiveFte: { type: number }
+                  remainingManDays: { type: number }
+                  effortWorkDays: { type: integer }
+                  forecastDate: { type: string, format: date, nullable: true }
+                  varianceDays: { type: integer, nullable: true }
+                  status: { type: string, enum: [on_track, late, insufficient] }
+                  confidence: { type: string }
+        costControl:
+          type: object
+          properties:
+            visibility: { type: string, enum: [hidden, aggregate] }
+            status: { type: string, enum: [restricted, insufficient, calculated] }
+            budget: { type: number, nullable: true }
+            actual: { type: number, nullable: true }
+            committed: { type: number, nullable: true }
+            estimateToComplete: { type: number, nullable: true }
+            estimateAtCompletion: { type: number, nullable: true }
+            varianceAtCompletion: { type: number, nullable: true }
+            currency: { type: string, enum: [VND] }
+        acceptanceToCash: { type: object }
+        alerts:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              severity: { type: string, enum: [info, warning, critical] }
+              dedupeKey: { type: string }
+              owner: { type: string }
+              dueInHours: { type: integer }
+        releaseReadiness:
+          type: object
+          properties:
+            status: { type: string, enum: [blocked, ready_with_review] }
+            blockers: { type: array, items: { type: string } }
+    ChangeImpact:
+      type: object
+      properties:
+        changeId: { type: string, format: uuid }
+        code: { type: string }
+        assessedAt: { type: string, format: date-time }
+        dataRevision: { type: string }
+        overall: { type: string, enum: [none, low, medium, high] }
+        dimensions: { type: object }
+        projectedForecastDate: { type: string, format: date, nullable: true }
+        projectedEstimateAtCompletion: { type: number, nullable: true }
+        blockers: { type: array, items: { type: string } }
+    PortfolioIntelligence:
+      type: object
+      properties:
+        generatedAt: { type: string, format: date-time }
+        projectCount: { type: integer }
+        requiredFte: { type: number }
+        insufficientProjectCount: { type: integer }
+        projects:
+          type: array
+          items:
+            type: object
+            properties:
+              projectId: { type: string, format: uuid }
+              projectCode: { type: string }
+              manager: { type: string }
+              leader: { type: string }
+              requiredFte: { type: number }
+              forecastDate: { type: string, format: date, nullable: true }
+              confidence: { type: string }
+              dataQualityScore: { type: number }
+    ExecutiveReportDraft:
+      type: object
+      required: [schemaVersion, status, period, generatedAt, dataRevision, sections, missingContent, confirmation]
+      properties:
+        schemaVersion: { type: string, example: "1.0" }
+        status: { type: string, enum: [draft, blocked] }
+        period: { type: string, enum: [daily, weekly] }
+        generatedAt: { type: string, format: date-time }
+        dataRevision: { type: string }
+        project: { type: object, nullable: true }
+        sections:
+          type: object
+          properties:
+            executiveSummary: { type: string }
+            progress: { type: object }
+            resources: { type: object }
+            cost: { type: object }
+            acceptanceToCash: { type: object }
+            risksAndActions: { type: array, items: { type: object } }
+            dataQuality: { type: object }
+        missingContent:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              owner: { type: string }
+              message: { type: string }
+              impact: { type: string }
+        confirmation:
+          type: object
+          properties:
+            required: { type: boolean, enum: [true] }
+            owner: { type: string }
+            confirmed: { type: boolean, enum: [false] }
+            confirmedAt: { type: string, format: date-time, nullable: true }
+    ProjectReviewSnapshot:
+      type: object
+      required: [schemaVersion, runId, asOf, dataRevision, project, sourceStatus, dataQuality]
+      properties:
+        schemaVersion: { type: string, example: "2.0" }
+        runId: { type: string, format: uuid }
+        asOf: { type: string, format: date-time }
+        asOfDate: { type: string, format: date }
+        dataRevision:
+          type: string
+          description: Hash ổn định của dữ liệu nghiệp vụ dùng để dựng snapshot, bao gồm giao hàng và chi phí.
+        view: { type: string, enum: [overall, progress, brief] }
+        financialVisibility: { type: string, enum: [hidden, aggregate] }
+        project:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            manager: { type: string }
+            leader: { type: string }
+            startDate: { type: string, format: date }
+            endDate: { type: string, format: date }
+        progress:
+          type: object
+          nullable: true
+          properties:
+            overall:
+              type: object
+              nullable: true
+              properties:
+                plannedPercent: { type: number }
+                actualPercent: { type: number }
+                variancePoints: { type: number }
+            executionWbs:
+              type: object
+              nullable: true
+              properties:
+                plannedPercent: { type: number }
+                actualPercent: { type: number }
+                variancePoints: { type: number }
+        delivery:
+          type: object
+          nullable: true
+          properties:
+            unit: { type: string }
+            actualQuantity: { type: number, nullable: true }
+            plannedQuantity: { type: number, nullable: true }
+            completionPercent: { type: number, nullable: true }
+            operationalQuantity: { type: number, nullable: true }
+            approvedQuantity: { type: number, nullable: true }
+            pendingApprovalQuantity: { type: number, nullable: true }
+            approvalCoveragePercent: { type: number, nullable: true }
+        laborBudget:
+          type: object
+          nullable: true
+          properties:
+            plannedManDays: { type: number }
+            actualManDays: { type: number }
+            consumedShare: { type: number }
+            overspent: { type: boolean }
+        cost:
+          type: object
+          description: Khi `visibility=hidden` không có số tiền; bản aggregate chỉ chứa tổng hợp, không chứa lương từng người.
+          properties:
+            visibility: { type: string, enum: [hidden, aggregate] }
+            laborCost: { type: number, nullable: true }
+            fullCost: { type: number, nullable: true }
+            fullCostPerUnit: { type: number, nullable: true }
+            components:
+              type: object
+              nullable: true
+        acceptance:
+          type: object
+          properties:
+            status: { type: string, enum: [not_configured, partial, configured, error] }
+            mappedDeliverableCount: { type: integer, nullable: true }
+            pendingReviewVolume: { type: number, nullable: true }
+            pendingEligibleVolume: { type: number, nullable: true }
+            unitsComparable: { type: boolean }
+        forecast:
+          type: object
+          properties:
+            status: { type: string, enum: [completed, observed, capacity_plan, insufficient] }
+            confidence: { type: string, enum: [insufficient, medium, high] }
+            forecastDate: { type: string, format: date, nullable: true }
+        stages:
+          type: array
+          items:
+            type: object
+            properties:
+              taskId: { type: string, format: uuid }
+              name: { type: string }
+              assignee: { type: string }
+              unit: { type: string }
+              cumulativeEffective: { type: number, nullable: true }
+              cumulativeConfirmed: { type: number, nullable: true }
+              latest:
+                type: object
+                properties:
+                  date: { type: string, format: date, nullable: true }
+                  quantity: { type: number, nullable: true }
+              readiness:
+                type: string
+                enum: [not_due, ready, in_progress, stale, blocked_by_predecessor, paused, done, insufficient_data]
+              requiredDaily: { type: number, nullable: true }
+              requiredFte: { type: number, nullable: true }
+        reportCompliance:
+          type: object
+          properties:
+            overdueCount: { type: integer, nullable: true }
+            items: { type: array, items: { type: object } }
+        actions:
+          type: array
+          maxItems: 3
+          items: { type: object }
+        sourceStatus:
+          type: object
+          description: Trạng thái độc lập của từng nguồn; một nguồn lỗi không làm mất dữ liệu nguồn khác.
+          additionalProperties:
+            type: object
+            properties:
+              status:
+                type: string
+                enum: [ok, error]
+              error:
+                type: string
+          additionalProperties:
+            type: object
+            properties:
+              status: { type: string, enum: [ok, no_data, error] }
+              error: { type: string }
+        dataQuality:
+          type: object
+          properties:
+            status: { type: string, enum: [ok, partial, error] }
+            issues: { type: array, items: { type: object } }
+    ProjectReviewSnapshotBatch:
+      type: object
+      properties:
+        schemaVersion: { type: string }
+        runId: { type: string, format: uuid }
+        asOf: { type: string, format: date-time }
+        asOfDate: { type: string, format: date }
+        count: { type: integer }
+        requestedCount: { type: integer }
+        inaccessibleCount: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectReviewSnapshot"
+        errors:
+          type: array
+          items: { type: object }
+    ProjectControlRoom:
+      type: object
+      properties:
+        projectId:
+          type: string
+        baselineVolume:
+          type: number
+        producedTotal:
+          type: number
+        producedToday:
+          type: number
+        producedThisWeek:
+          type: number
+        acceptedVolume:
+          type: number
+        pendingAcceptanceVolume:
+          type: number
+        rejectedVolume:
+          type: number
+        baselineProgress:
+          type: number
+        actualProgress:
+          type: number
+        scheduleVariance:
+          type: number
+        scheduleVarianceDays:
+          type: integer
+        forecastDate:
+          type: string
+          format: date
+        avgDailyProductivity:
+          type: number
+        requiredDailyProductivity:
+          type: number
+        sCurve:
+          type: array
+          items:
+            type: object
+        openRiskCount:
+          type: integer
+        pendingChangeCount:
+          type: integer
+        pendingAcceptanceCount:
+          type: integer
+        deliveryMetrics:
+          allOf:
+            - $ref: "#/components/schemas/DeliveryMetrics"
+          nullable: true
+        sourceStatus:
+          type: object
+    ProjectNavigationIndicator:
+      type: object
+      required: [count, severity, label]
+      properties:
+        count:
+          type: integer
+          minimum: 0
+        severity:
+          type: string
+          enum: [none, warning, danger]
+        label:
+          type: string
+          description: Mô tả đầy đủ dùng cho tooltip và trình đọc màn hình.
+    ProjectNavigationSummary:
+      type: object
+      required: [projectId, generatedAt, items]
+      properties:
+        projectId:
+          type: string
+          format: uuid
+        generatedAt:
+          type: string
+          format: date-time
+        items:
+          type: object
+          required: [tasks, timeline, risk, acceptance, attendance]
+          properties:
+            tasks:
+              $ref: "#/components/schemas/ProjectNavigationIndicator"
+            timeline:
+              $ref: "#/components/schemas/ProjectNavigationIndicator"
+            risk:
+              $ref: "#/components/schemas/ProjectNavigationIndicator"
+            acceptance:
+              $ref: "#/components/schemas/ProjectNavigationIndicator"
+            attendance:
+              $ref: "#/components/schemas/ProjectNavigationIndicator"
+    RegisterItem:
+      type: object
+      properties:
+        id:
+          type: string
+        itemType:
+          type: string
+          enum: [risk, assumption, issue, decision]
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+          enum: [low, medium, high]
+        dueDate:
+          type: string
+          format: date
+        status:
+          type: string
+        history:
+          type: array
+          items:
+            type: object
+    ChangeRequest:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        scheduleImpactDays:
+          type: number
+        costImpact:
+          type: number
+        status:
+          type: string
+          enum: [draft, submitted, approved, rejected]
+        reviewReason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+    Deliverable:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        sourceTaskIds:
+          type: array
+          items:
+            type: string
+        requiredVolume:
+          type: number
+        unit:
+          type: string
+        status:
+          type: string
+          enum: [preparing, sent, partially_accepted, completed]
+    AcceptanceItem:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        deliverableId:
+          type: string
+        submittedVolume:
+          type: number
+        acceptedVolume:
+          type: number
+        rejectedVolume:
+          type: number
+        unit:
+          type: string
+        reworkTaskId:
+          type: string
+    AcceptanceRound:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        sentDate:
+          type: string
+          format: date
+        resultDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [draft, sent, partially_accepted, completed]
+        feedback:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcceptanceItem"
+    OperationsToday:
+      type: object
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        totals:
+          type: object
+          properties:
+            all:
+              type: integer
+            high:
+              type: integer
+            medium:
+              type: integer
+            byCategory:
+              type: object
+              additionalProperties:
+                type: integer
+              description: Tổng số việc theo nhóm nghiệp vụ, tính trên toàn bộ danh sách trước khi áp dụng limit.
+            queues:
+              type: object
+              properties:
+                overdue:
+                  type: integer
+                dueToday:
+                  type: integer
+                blocked:
+                  type: integer
+                awaitingApproval:
+                  type: integer
+                attention:
+                  type: integer
+        selectedCategory:
+          type: string
+          description: Nhóm nghiệp vụ đang dùng để lọc items; `all` nếu không lọc hoặc category không hợp lệ.
+        selectedQueue:
+          type: string
+          description: Hàng đợi đang lọc; `all` nếu không lọc hoặc queue không hợp lệ.
+        roleKey:
+          type: string
+          description: Vai trò đã dùng để sắp xếp ưu tiên nội dung Hôm nay.
+        filteredTotal:
+          type: integer
+          description: Tổng số việc trong category đang chọn trước khi áp dụng limit.
+        limit:
+          type: integer
+          description: Số item tối đa API trả về sau khi sắp xếp ưu tiên.
+        returned:
+          type: integer
+          description: Số item thực tế trong mảng items.
+        limited:
+          type: boolean
+          description: true nếu còn việc ngoài phần items đã trả về.
+        notificationStats:
+          type: object
+          description: Chỉ có ý nghĩa khi worker gọi scan notify; thống kê notification health alert đã tạo hoặc bị dedupe.
+          properties:
+            created:
+              type: integer
+            skipped:
+              type: integer
+            recipients:
+              type: integer
+            urgentAlerts:
+              type: integer
+              description: Số cảnh báo HIGH đã xét để tạo notification.
+            mediumAlerts:
+              type: integer
+              description: Số cảnh báo MEDIUM giữ lại trong Phòng điều hành, không đẩy vào chuông.
+            notifiableAlerts:
+              type: integer
+              description: Tổng số cảnh báo HIGH được health notifier xử lý; mỗi dự án/nhóm người xử lý được gom thành một digest.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationAlert"
+    InternalOperationsScanResult:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        generatedAt:
+          type: string
+          format: date-time
+        totals:
+          type: object
+          properties:
+            all:
+              type: integer
+            high:
+              type: integer
+            medium:
+              type: integer
+            byCategory:
+              type: object
+              additionalProperties:
+                type: integer
+        notificationStats:
+          type: object
+          properties:
+            created:
+              type: integer
+            skipped:
+              type: integer
+            recipients:
+              type: integer
+            urgentAlerts:
+              type: integer
+            mediumAlerts:
+              type: integer
+            notifiableAlerts:
+              type: integer
+    OperationAlert:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        severity:
+          type: string
+        priority:
+          type: integer
+          description: Thứ tự ưu tiên lấy từ rule advisor, số nhỏ hơn cần xử lý trước.
+        projectId:
+          type: string
+        projectName:
+          type: string
+        category:
+          type: string
+          description: Nhóm nghiệp vụ của việc cần xử lý để dashboard gom/hiển thị nhanh, ví dụ staff, tasks, equipment, attendance, handbook, cost.
+        queue:
+          type: string
+          enum: [overdue, dueToday, blocked, awaitingApproval, attention]
+        rolePriority:
+          type: integer
+          description: Thứ tự ưu tiên theo vai trò đăng nhập.
+        title:
+          type: string
+        message:
+          type: string
+        actionTab:
+          type: string
+        actionLabel:
+          type: string
+          description: Nhãn hành động cụ thể để dashboard hiển thị cho người vận hành.
+        suggestedAction:
+          type: string
+          description: Mã hành động rule-based dùng chung với trợ lý cố vấn.
+        evidence:
+          type: string
+          description: Bằng chứng/tóm tắt số liệu ngắn giải thích vì sao việc này xuất hiện.
+        link:
+          type: string
+          description: Hash nội bộ mở đúng dự án và actionTab, ví dụ #/qlda/{projectId}?tab=tasks.
+        primaryAction:
+          type: object
+          properties:
+            code:
+              type: string
+            label:
+              type: string
+            href:
+              type: string
+    ProjectAdvisorRecommendation:
+      type: object
+      properties:
+        ruleCode:
+          type: string
+        title:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+        priority:
+          type: integer
+        actionTab:
+          type: string
+        actionLabel:
+          type: string
+        suggestedAction:
+          type: string
+        evidence:
+          type: string
+    EquipmentCounts:
+      type: object
+      properties:
+        company:
+          type: integer
+        external:
+          type: integer
+        pendingShipments:
+          type: integer
+        pendingItems:
+          type: integer
+          description: Số thiết bị trong phiếu DISPATCHED/RECEIVED_PARTIAL còn chưa nhận.
+        inTransitShipments:
+          type: integer
+        inTransitItems:
+          type: integer
+          description: Alias của pendingItems, chỉ tính item chưa receivedFlag.
+        receivedItems:
+          type: integer
+          description: Số thiết bị đã nhận trong các phiếu RECEIVED_PARTIAL còn mở.
+        currentCompany:
+          type: integer
+        issues:
+          type: integer
+          description: Tổng tài sản BROKEN/REPAIR và thiết bị thuê/mượn quá hạn trả; không tính thiết bị đang vận chuyển.
+        returnSoon:
+          type: integer
+    EquipmentState:
+      type: object
+      properties:
+        counts:
+          $ref: "#/components/schemas/EquipmentCounts"
+        reconcile:
+          type: object
+          description: Thống kê backfill trước khi trả state; phiếu đã nhận sẽ tự đồng bộ assets.current_project_id/current_holder_type/status nếu dữ liệu cũ bị lệch. Phiếu legacy không giải được mã/UUID sang dự án còn tồn tại sẽ được bỏ qua an toàn.
+          properties:
+            scanned:
+              type: integer
+              description: Số item trong phiếu RECEIVED_FULL/RECEIVED_PARTIAL được kiểm tra.
+            updated:
+              type: integer
+              description: Số tài sản được cập nhật lại theo phiếu đã nhận.
+            skipped:
+              type: integer
+              description: Số tài sản đã đúng trạng thái nên bỏ qua.
+            unresolved:
+              type: integer
+              description: Số item thuộc phiếu legacy có tham chiếu dự án không còn giải được; không ghi vào assets.current_project_id.
+        inProject:
+          type: array
+          items:
+            $ref: "#/components/schemas/Asset"
+        inTransit:
+          description: Phiếu đang vận chuyển/chờ xử lý, gồm DISPATCHED và RECEIVED_PARTIAL.
+          type: array
+          items:
+            $ref: "#/components/schemas/Shipment"
+        external:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalEquipment"
+        currentCompanyAssets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Asset"
+        inTransitShipments:
+          description: Alias của inTransit để tương thích UI cũ.
+          type: array
+          items:
+            $ref: "#/components/schemas/Shipment"
+        externalEquipment:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalEquipment"
+    ExternalEquipment:
+      type: object
+      description: Thiết bị thuê/mượn ngoài gắn với dự án, gồm thông tin nhà cung cấp, thời hạn, hồ sơ và chi phí lũy kế.
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        projectName:
+          type: string
+        temporaryCode:
+          type: string
+        batchId:
+          type: string
+        batchName:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: integer
+        equipmentType:
+          type: string
+        sourceType:
+          type: string
+        providerName:
+          type: string
+        providerContact:
+          type: string
+        responsibleUserId:
+          type: string
+        startDate:
+          type: string
+          format: date
+        billingStartDate:
+          type: string
+          format: date
+        billingEffectiveStartDate:
+          type: string
+          format: date
+        billingEndDate:
+          type: string
+          format: date
+        expectedReturnDate:
+          type: string
+          format: date
+        actualReturnDate:
+          type: string
+          format: date
+        rentalCost:
+          type: number
+        dailyCost:
+          type: number
+        billableDays:
+          type: integer
+        accruedCost:
+          type: number
+        costUnit:
+          type: string
+        status:
+          type: string
+          enum: [IN_USE, PROPOSED, ACTIVE, RETURN_SOON, RETURNED, DAMAGED, LOST, CANCELLED, CONVERTED]
+        conditionOnReceive:
+          type: string
+        conditionOnReturn:
+          type: string
+        documentUrl:
+          type: string
+        imageUrl:
+          type: string
+        note:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Asset:
+      type: object
+      description: Tài sản công ty có QR, gồm holder/project/location hiện tại để UI và export không suy diễn sai vị trí.
+      properties:
+        id:
+          type: string
+        deviceQr:
+          type: string
+        assetCode:
+          type: string
+        name:
+          type: string
+        deviceType:
+          type: string
+        serial:
+          type: string
+        status:
+          type: string
+          enum: [AVAILABLE, IN_TRANSIT, IN_USE, REPAIR, BROKEN, RETIRED]
+        currentHolderType:
+          type: string
+          description: WAREHOUSE, PROJECT, IN_TRANSIT, OUTSIDE hoặc holder nghiệp vụ khác.
+        currentProjectId:
+          type: string
+        currentProjectName:
+          type: string
+        location:
+          type: string
+        purchaseDate:
+          type: string
+          format: date
+        warrantyUntil:
+          type: string
+          format: date
+        vendorId:
+          type: string
+        vendorName:
+          type: string
+        isActive:
+          type: boolean
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AssetHistory:
+      type: object
+      description: Lịch sử một tài sản công ty, gồm snapshot hiện tại, log trạng thái và tuyến phiếu chuyển từ dự án/kho sang dự án/kho.
+      properties:
+        assetId:
+          type: string
+        asset:
+          $ref: "#/components/schemas/Asset"
+          description: Snapshot trạng thái hiện tại của tài sản, gồm currentProjectName/currentHolderType để biết thiết bị đang ở đâu.
+        statusLogs:
+          type: array
+          description: Alias tương thích UI hiện tại cho logs.
+          items:
+            type: object
+        logs:
+          type: array
+          description: Log đổi trạng thái, bao gồm reason/refType/refId.
+          items:
+            type: object
+        shipments:
+          type: array
+          description: Lịch sử phiếu chuyển, mỗi dòng có fromProjectName/toProjectName nếu nguồn hoặc đích là dự án.
+          items:
+            type: object
+    AssetListResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/Asset"
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        summary:
+          type: object
+          description: Tổng hợp theo bộ lọc hiện tại, dùng cho KPI bảng lớn mà không phụ thuộc trang đang xem.
+          properties:
+            available:
+              type: integer
+            allocated:
+              type: integer
+            inTransit:
+              type: integer
+            issue:
+              type: integer
+            warrantyExpired:
+              type: integer
+            warrantyExpiring:
+              type: integer
+            attention:
+              type: integer
+        facets:
+          type: object
+          description: Danh mục lọc nhẹ cho bảng tài sản server-side, giúp UI dựng option loại máy/trạng thái/dự án/vị trí mà không cần tải toàn bộ tài sản.
+          properties:
+            deviceTypes:
+              type: array
+              items:
+                type: string
+            statuses:
+              type: array
+              items:
+                type: string
+            projects:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+            locations:
+              type: array
+              items:
+                type: string
+    ShipmentItem:
+      type: object
+      description: Thiết bị trong phiếu chuyển; receivedFlag quyết định còn phải nhận tiếp trong phiếu DISPATCHED/RECEIVED_PARTIAL hay không.
+      properties:
+        id:
+          type: string
+        shipmentId:
+          type: string
+        assetId:
+          type: string
+        assetCode:
+          type: string
+        deviceQr:
+          type: string
+        assetName:
+          type: string
+        scannedOutAt:
+          type: string
+          format: date-time
+        scannedOutByUserId:
+          type: string
+        outCondition:
+          type: string
+        receivedFlag:
+          type: boolean
+          description: true nếu item đã được xác nhận nhận; pendingItems chỉ tính item có receivedFlag=false.
+        scannedInAt:
+          type: string
+          format: date-time
+        scannedInByUserId:
+          type: string
+        inCondition:
+          type: string
+        exceptionType:
+          type: string
+        exceptionNote:
+          type: string
+    Shipment:
+      type: object
+      description: Phiếu chuyển tài sản giữa kho/dự án, dùng cho danh sách phiếu và equipment-state.inTransit.
+      properties:
+        id:
+          type: string
+        shipmentCode:
+          type: string
+        projectId:
+          type: string
+        projectName:
+          type: string
+        fromHolderType:
+          type: string
+        fromHolderRef:
+          type: string
+        fromProjectName:
+          type: string
+        toHolderType:
+          type: string
+        toHolderRef:
+          type: string
+        toProjectName:
+          type: string
+        status:
+          type: string
+          enum: [DRAFT, DISPATCHED, RECEIVED_PARTIAL, RECEIVED_FULL, CANCELLED]
+        assignedReceiverName:
+          type: string
+        assignedReceiverRole:
+          type: string
+        note:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShipmentItem"
+    ShipmentListResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/Shipment"
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        summary:
+          type: object
+          description: Thống kê theo toàn bộ kết quả sau filter, không chỉ trang hiện tại; pendingItems chỉ tính thiết bị chưa receivedFlag trong phiếu DISPATCHED/RECEIVED_PARTIAL.
+          properties:
+            draft:
+              type: integer
+            dispatched:
+              type: integer
+            receivedPartial:
+              type: integer
+            receivedFull:
+              type: integer
+              description: Số phiếu có status RECEIVED_FULL.
+            received:
+              type: integer
+              description: Alias tương thích của receivedFull.
+            cancelled:
+              type: integer
+            pendingShipments:
+              type: integer
+            pendingItems:
+              type: integer
+    HandbookDocumentInput:
+      type: object
+      required: [title, category]
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        attachmentId:
+          type: string
+        category:
+          type: string
+        milestoneCode:
+          type: string
+          pattern: "^[A-Z0-9_]{2,40}$"
+          enum: ["", TIEP_NHAN, KHAO_SAT, CHUAN_BI_THIET_BI, VAN_CHUYEN, TRIEN_KHAI, QC, BAN_GIAO, NGHIEM_THU, DONG_DU_AN]
+          description: Bỏ trống cho tài liệu dùng chung; nếu nhập phải là một trong 9 mã milestone mặc định để biểu mẫu được gợi ý đúng giai đoạn.
+        version:
+          type: string
+        effectiveDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [active, draft, archived]
+        note:
+          type: string
+    FileAttachmentInput:
+      type: object
+      required: [name, dataUrl]
+      properties:
+        workItemId:
+          type: string
+          format: uuid
+          description: Khi có giá trị, file được liên kết với Hộp việc và kiểm tra quyền theo người tham gia.
+        projectId:
+          type: string
+          description: Bỏ trống cho tài liệu dùng chung như Sổ tay; chứng từ theo dự án phải truyền projectId.
+        purpose:
+          type: string
+          enum: [source, result, discussion]
+        kind:
+          type: string
+          example: handbook
+        name:
+          type: string
+        type:
+          type: string
+          example: application/pdf
+        size:
+          type: integer
+        dataUrl:
+          type: string
+          description: Data URL base64 của file.
+    FileAttachment:
+      type: object
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        size:
+          type: integer
+        url:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    HandbookDocument:
+      allOf:
+        - $ref: "#/components/schemas/HandbookDocumentInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            attachmentName:
+              type: string
+            ownerId:
+              type: string
+              description: Tài khoản đã tải file đính kèm; dùng làm nhân sự sở hữu báo cáo.
+            ownerName:
+              type: string
+            ownerEmployeeCode:
+              type: string
+            updatedBy:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    ProjectHandbookSuggestions:
+      type: object
+      properties:
+        projectId:
+          type: string
+        currentMilestone:
+          $ref: "#/components/schemas/ProjectMilestone"
+        coverage:
+          $ref: "#/components/schemas/HandbookCoverage"
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/HandbookDocument"
+    HandbookCoverage:
+      type: object
+      description: Độ phủ thư viện Sổ tay cho milestone hiện tại, dùng để nhắc thiếu biểu mẫu/quy trình/quy định.
+      properties:
+        categoryCounts:
+          type: object
+          additionalProperties:
+            type: integer
+        requiredCategories:
+          type: array
+          items:
+            type: string
+        missingCategories:
+          type: array
+          items:
+            type: string
+        hasMilestoneScopedDocs:
+          type: boolean
+        milestoneScopedCount:
+          type: integer
+    AttendanceDailyReview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: date
+        projectId:
+          type: string
+          format: uuid
+        workDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [draft, partially_approved, pm_approved, rejected]
+        attendanceRows:
+          type: integer
+        approvedRows:
+          type: integer
+        pendingRows:
+          type: integer
+        rejectedRows:
+          type: integer
+        missingCount:
+          type: integer
+        mismatchCount:
+          type: integer
+        otCount:
+          type: integer
+        issueCount:
+          type: integer
+        compareReasonCount:
+          type: integer
+        exemptCount:
+          type: integer
+        unresolvedIssueCount:
+          type: integer
+        needsReasonReview:
+          type: boolean
+        approvedBy:
+          type: string
+        approvedByName:
+          type: string
+        approvedAt:
+          type: string
+          format: date-time
+        approvalReason:
+          type: string
+    AttendanceEditRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        workDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [pending, approved, rejected, closed]
+        requestReason:
+          type: string
+        requestedBy:
+          type: string
+        requestedByName:
+          type: string
+        requestedByRole:
+          type: string
+        reviewedBy:
+          type: string
+        reviewedByName:
+          type: string
+        reviewedAt:
+          type: string
+          nullable: true
+          format: date-time
+        reviewReason:
+          type: string
+        closedAt:
+          type: string
+          nullable: true
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

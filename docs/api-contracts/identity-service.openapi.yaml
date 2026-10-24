@@ -1,0 +1,366 @@
+openapi: 3.0.3
+info:
+  title: TKDA Identity Service
+  version: 0.3.0
+  description: API xác thực, danh bạ người dùng và ma trận role/permission, gồm quyền giao/nhận/duyệt Hộp việc.
+servers:
+  - url: /api/identity
+paths:
+  /login:
+    post:
+      summary: Đăng nhập bằng JSON body
+      description: Chỉ chấp nhận POST. Username/mật khẩu không được gửi trong query string; response và gateway dùng no-store/no-referrer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Token phiên và hồ sơ user; phiên mặc định tối đa 1 ngày.
+        "401":
+          description: Sai thông tin hoặc tài khoản bị khóa.
+        "429":
+          description: Vượt giới hạn thử đăng nhập.
+  /reauth:
+    post:
+      summary: Xác thực lại mật khẩu trong phiên hiện tại
+      description: Kiểm tra Bearer token và mật khẩu nhưng không tạo session mới; dùng cho thao tác nhạy cảm trong ứng dụng.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Xác thực thành công.
+        "401":
+          description: Phiên hoặc mật khẩu không hợp lệ.
+  /logout:
+    post:
+      summary: Thu hồi session hiện tại
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Đã đăng xuất.
+  /roles:
+    get:
+      summary: Danh sách role và permissions
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Role"
+  /capabilities:
+    get:
+      summary: Quyền hiệu lực của phiên hiện tại
+      description: Trả catalog quyền do backend thực thi để frontend không suy quyền từ tên vai trò.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Catalog quyền và phạm vi dữ liệu của phiên.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+        "401":
+          description: Phiên đăng nhập không hợp lệ.
+  /directory:
+    get:
+      summary: Danh bạ active tối thiểu cho dropdown PM/Leader và chọn người nhận
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DirectoryUser"
+        "401":
+          description: Phiên đăng nhập không hợp lệ
+  /users:
+    get:
+      summary: Danh sách user quản trị có phân trang
+      description: Role có `user:read` hoặc `user:manage` được xem endpoint này; hiện gồm Admin dự án và Ban lãnh đạo phòng.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, locked]
+        - name: attention
+          in: query
+          schema:
+            type: boolean
+          description: Chỉ lấy user cần xử lý như đã khóa hoặc đang bắt buộc đổi mật khẩu.
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserListResponse"
+        "403":
+          description: Không có quyền xem danh sách user quản trị
+    post:
+      summary: Tạo user
+      description: Chỉ role có `user:manage`; hiện là Admin dự án.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInput"
+      responses:
+        "201":
+          description: Đã tạo
+  /users/{id}:
+    put:
+      summary: Cập nhật user
+      description: Chỉ role có `user:manage`; hiện là Admin dự án. Nếu đổi trạng thái active/locked thì bắt buộc gửi `reason`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInput"
+      responses:
+        "200":
+          description: Đã cập nhật
+    delete:
+      summary: Xóa user, bắt buộc ghi lý do audit
+      description: Chỉ role có `user:manage`; hiện là Admin dự án. Audit lưu reason cùng snapshot user bị xóa gồm username, employeeCode, fullName, roleKey và status.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        "204":
+          description: Đã xóa
+  /users/{id}/password:
+    put:
+      summary: Đổi mật khẩu và thu hồi các session khác
+      description: Mật khẩu mới tối thiểu 6 ký tự. Tự đổi mật khẩu giữ session hiện tại và thu hồi toàn bộ session khác; Admin đổi cho user khác sẽ thu hồi toàn bộ session của user đó.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  format: password
+                newPassword:
+                  type: string
+                  format: password
+                  minLength: 6
+      responses:
+        "200":
+          description: Đã đổi mật khẩu và ghi audit.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    Capabilities:
+      type: object
+      required: [version, roleKey, scopeMode, permissions, domains]
+      properties:
+        version:
+          type: string
+        roleKey:
+          type: string
+        scopeMode:
+          type: string
+          enum: [all, assigned]
+        permissions:
+          type: array
+          items:
+            type: string
+        domains:
+          type: object
+          additionalProperties:
+            type: object
+            required: [state, projectScoped]
+            properties:
+              state:
+                type: string
+                enum: [full, scoped, none]
+              projectScoped:
+                type: boolean
+    Role:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        permissions:
+          type: array
+          description: Danh sách permission theo dạng action hoặc action:scope, ví dụ milestone:manage:own, checklist:override:any, attendance:review:own, leader:lock; Hộp việc dùng work-item:create:any/own, work-item:manage:any, work-item:receive:assigned và work-item:complete:assigned.
+          items:
+            type: string
+    DirectoryUser:
+      type: object
+      properties:
+        id:
+          type: string
+        employeeCode:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+        title:
+          type: string
+        department:
+          type: string
+        roleKey:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        status:
+          type: string
+    UserInput:
+      allOf:
+        - $ref: "#/components/schemas/DirectoryUser"
+        - type: object
+          properties:
+            username:
+              type: string
+            password:
+              type: string
+            phone:
+              type: string
+            note:
+              type: string
+            reason:
+              type: string
+              description: Bắt buộc khi đổi trạng thái user.
+            status:
+              type: string
+              enum: [active, locked]
+    User:
+      allOf:
+        - $ref: "#/components/schemas/UserInput"
+        - type: object
+          properties:
+            mustChangePassword:
+              type: boolean
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    UserListResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        summary:
+          type: object
+          description: Thống kê theo toàn bộ kết quả sau filter, không chỉ trang hiện tại.
+          properties:
+            active:
+              type: integer
+            locked:
+              type: integer
+            attention:
+              type: integer
+              description: Số user cần xử lý theo filter hiện tại, gồm user locked hoặc mustChangePassword.
+            totalByRole:
+              type: object
+              description: Tổng user theo role trên toàn bộ kết quả sau filter, không chỉ trang hiện tại.
+              additionalProperties:
+                type: integer
+            activeByRole:
+              type: object
+              description: User active theo role trên toàn bộ kết quả sau filter.
+              additionalProperties:
+                type: integer

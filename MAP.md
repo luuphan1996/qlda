@@ -1,0 +1,93 @@
+# Bản đồ dự án QLDA
+
+Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
+
+## Môi trường
+
+| Thành phần | Giá trị |
+|---|---|
+| Mã chạy | `/home/fsi/QLDA` |
+| Dữ liệu (đính kèm, events, exports, backup) | NAS `/mnt/nas/QLDA_TKDA` |
+| Web | 18080 (HTTP), 18443 (HTTPS), public `https://ql-tkda.cloud` |
+| project-service / identity-service | 127.0.0.1:13000 / 127.0.0.1:13001 |
+| PostgreSQL 16 | 127.0.0.1:15432, DB `tkda`, dữ liệu ở `.native/pgdata` |
+| Khởi động / dừng | `systemctl --user start|stop qlda.service` (gọi `start-native.sh`, `stop-native.sh`) |
+| Backup | cron 21:00 chạy `scripts/backup-daily.sh`, ghi lên NAS `backups/` |
+
+## Cấu trúc
+
+```
+QLDA/
+├── CLAUDE.md              Hướng dẫn cốt lõi (đọc đầu tiên)
+├── MAP.md                 Bản đồ này
+├── SPEC.md                Yêu cầu hệ thống: vai trò, phân hệ, tích hợp, phi chức năng
+├── PLAN.md                Kế hoạch và trạng thái việc (A bảo mật · B kế hoạch/WBS · C Workspace · D harness)
+├── VAN-HANH-FSI.md        Sổ tay vận hành: khởi động, backup, log
+├── .claude/
+│   ├── settings.json      Bật hook bảo vệ; chặn đọc file secret (permissions.deny)
+│   ├── hooks/bao-ve.py    Chặn secret, xoá dữ liệu, pkill -f, ghi hay restart prod (mở khoá 2 giờ bằng file cho-phep-sua-prod)
+│   ├── rules/             bao-mat · git-worktree (luôn nạp) · trien-khai-prod · co-so-du-lieu · tai-lieu (nạp theo đường dẫn)
+│   ├── worktrees/<tên>/   Worktree của từng phiên song song (không commit); mỗi cái có .phien
+│   ├── skills/
+│   │   ├── stack-thu/              Dựng stack thử tách biệt prod
+│   │   └── dong-goi-trien-khai/    Quy trình đóng gói + mau-deploy.sh
+│   └── agents/ra-soat-trien-khai.md  Rà soát gói triển khai (chỉ đọc)
+├── .githooks/             pre-commit (quét secret, chặn commit main ở prod) · pre-push (quét secret, chặn push main)
+├── .github/               workflows/kiem-tra.yml (CI cho PR) · pull_request_template.md
+├── .env.server            Secret (KHÔNG đọc hay in). Mẫu đủ tên biến: .env.server.example
+├── .gitignore             Loại trừ secret, .native/, run/, logs/, storage/, file mở khoá
+├── contexte/              Kiến thức và quyết định
+│   └── quyet-dinh.md      Nhật ký quyết định (mới nhất ở trên)
+├── livrables/             Sản phẩm đầu ra (BRD, hướng dẫn, gói triển khai, báo cáo)
+│   └── huong-dan/git-github-worktree-2026-10-24.md   Cài git, GitHub Private, phiên song song, PR, deploy
+├── docs/                  Tài liệu có từ trước khi lập cấu trúc này
+│   ├── brd-lap-ke-hoach-du-an-2026-10-23.md
+│   ├── brd-tao-lap-cong-viec-ke-hoach-2026-10-23.md
+│   ├── phuong-an-lap-ke-hoach-du-an-so-hoa-2026-10-14.md   (định mức, K1–K6)
+│   ├── phuong-an-quan-tri-tien-do-du-an-so-hoa.md
+│   ├── huong-dan-su-dung-cac-tab-du-an.md
+│   ├── huong-dan-lay-du-lieu-luong-cong-hcns.md
+│   ├── system-architecture.md
+│   ├── api-contracts/     OpenAPI của identity-service, project-service
+│   └── integration-flows/ Luồng sự kiện dự án
+├── services/
+│   ├── project-service/   API nghiệp vụ; src/server.js (~1 MB) là router chính
+│   │   └── src/           plan-builder*.js (lập kế hoạch), plan-task-create.js, project-startup.js,
+│   │                      hcns-*.js (đồng bộ HCNS), hr-payroll-export.js, delivery-metrics.js, …
+│   ├── identity-service/  Đăng nhập, tài khoản, khôi phục mật khẩu
+│   ├── notification-worker/ Đọc sự kiện, sinh cảnh báo
+│   └── web-admin/src/     Giao diện LIVE: app.js, index.html, plan-phase-wizard.js,
+│                          plan-wizard-model.js, plan-builder-ui.js, permission-matrix.js, …
+│                          (dist/ là bản build, gateway KHÔNG phục vụ thư mục này)
+├── platforms/
+│   ├── migrations/        001 → 024 (mới nhất: 024_plan_builder_settings.sql)
+│   ├── database-init/     Schema khởi tạo
+│   └── shared-libraries/
+├── access/gateway/        nginx.conf, chứng chỉ HTTPS nội bộ (certs/)
+├── scripts/               native-gateway.js (gateway thật), run-service.sh, ensure-services.sh,
+│                          backup-*.sh, restore-*.sh, rotate-*-password(s).js,
+│                          stack-thu.sh (stack thử; QLDA_SRC / STACK_OFFSET cho phiên song song),
+│                          phien.sh (worktree), deploy-git.sh (deploy từ main), restart-service.sh,
+│                          kiem-tra-secret.py (quét secret), prod-sang-branch.sh
+├── workspace/             App Workspace React và backend pilot. CHƯA nối vào prod (xem README trong đó)
+├── storage/               Dữ liệu cục bộ cũ; dữ liệu thật nằm trên NAS
+├── .native/               Postgres (pg-root, pgdata), backup cục bộ, bí mật. KHÔNG đọc hay in file bí mật
+└── run/  logs/            pid và log của các service
+```
+
+## Quy tắc phê duyệt hiện hành
+
+`.claude/rules/phe-duyet-va-phoi-hop.md`: duyệt trước mọi thay đổi mã nguồn; phối hợp agent/worktree, phạm vi nghiệp vụ và giới hạn kiểm chứng. Được tham chiếu trực tiếp từ CLAUDE.md.
+
+## Tra nhanh
+
+| Cần làm | Xem ở |
+|---|---|
+| Bắt đầu một việc sửa code | `bash scripts/phien.sh moi <tên> <loại> "<nhiệm vụ>" '<phạm vi>'`, rồi `cd .claude/worktrees/<tên> && claude` |
+| Đưa thay đổi lên prod | PR → người dùng merge → `bash scripts/deploy-git.sh` (khi chưa có git: gói `livrables/trien-khai/`) |
+| Tìm route API | `services/project-service/src/server.js` (tìm theo `url.pathname`) |
+| Thêm bảng hoặc cột | `platforms/migrations/025_*.sql` (chỉ thêm, không sửa migration cũ) |
+| Đóng gói deploy | skill `dong-goi-trien-khai` → `livrables/trien-khai/<tên>-<yyyymmdd>/` → agent `ra-soat-trien-khai` |
+| Hệ thống phải làm gì | `SPEC.md`, rồi đến BRD trong `docs/` |
+| Việc tiếp theo | `PLAN.md` |
+| Quyết định đã chốt | `contexte/quyet-dinh.md` |

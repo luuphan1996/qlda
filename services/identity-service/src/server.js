@@ -1,0 +1,1270 @@
+const { accountStartupStep } = require("./account-startup");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { randomBytes, randomUUID, scrypt: scryptCallback, timingSafeEqual } = require("crypto");
+const { promisify } = require("util");
+const { Pool } = require("pg");
+const { readJson, sendJson } = require("../../../platforms/shared-libraries/node/http");
+const { createRecovery, configuration: recoveryConfiguration } = require("./recovery");
+const recoveryConfigPath = process.env.EMAIL_CONFIG_PATH || path.resolve(__dirname, "../../../.native/email-recovery.credentials.json");
+const recoveryEnv = fs.existsSync(recoveryConfigPath) ? { ...process.env, ...JSON.parse(fs.readFileSync(recoveryConfigPath, "utf8")) } : process.env;
+const permissionCatalog = require("../../web-admin/src/permission-matrix");
+
+const port = Number(process.env.PORT || 3001);
+const host = process.env.HOST || "0.0.0.0";
+const databaseRetryLimit = Number(process.env.DATABASE_RETRY_LIMIT || 30);
+const databaseRetryDelayMs = Number(process.env.DATABASE_RETRY_DELAY_MS || 1000);
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+const SESSION_TTL_DAYS = Number(process.env.SESSION_TTL_DAYS || 1);
+const LOGIN_RATE_LIMIT_WINDOW_MS = Number(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
+const LOGIN_RATE_LIMIT_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX || 8);
+const SESSION_CLEANUP_INTERVAL_MS = Number(process.env.SESSION_CLEANUP_INTERVAL_MS || 60 * 60 * 1000);
+const ADMIN_BOOTSTRAP_PASSWORD = String(process.env.ADMIN_PASSWORD || "");
+// Mật khẩu mặc định dùng khi reset toàn bộ user (trừ admin). Sau khi đăng
+// nhập lần đầu bằng mật khẩu này, user bắt buộc phải đổi (must_change_password).
+const DEFAULT_USER_PASSWORD = String(process.env.DEFAULT_USER_PASSWORD || "");
+// Độ dài mật khẩu tối thiểu, dùng chung cho tạo user và tự đổi mật khẩu.
+const PASSWORD_MIN_LENGTH = Number(process.env.PASSWORD_MIN_LENGTH || 6);
+
+// Danh sách chặn cứng. Cần thiết vì luật "hoa + thường + số + ký tự đặc biệt"
+// KHÔNG đủ: `Admin@123456` thỏa mọi luật độ phức tạp nhưng vẫn là một trong
+// những mật khẩu bị thử đầu tiên. So sánh sau khi hạ chữ thường và bỏ khoảng trắng.
+const COMMON_PASSWORDS = new Set([
+  "123456", "1234567", "12345678", "123456789", "1234567890", "123456a@", "123456789a@",
+  "password", "password1", "passw0rd", "p@ssw0rd", "qwerty", "qwerty123", "abc123", "111111",
+  "admin", "admin123", "admin@123", "admin@1234", "admin@12345", "admin@123456", "administrator",
+  "tkda", "tkda123", "tkda@123", "tkda@1234", "tkda@12345", "matkhau", "matkhau123", "matkhau@123",
+  "iloveyou", "welcome", "letmein", "monkey", "dragon", "sunshine", "princess", "football",
+]);
+
+const scrypt = promisify(scryptCallback);
+const recovery = createRecovery({ pool, hashPassword, verifyPassword, passwordPolicyError, config: recoveryConfiguration(recoveryEnv) });
+const loginAttempts = new Map();
+const MAX_LOGIN_RATE_BUCKETS = 10_000;
+const avatarDir = process.env.AVATAR_DIR
+  || path.resolve(__dirname, "../../..", "access", "uploads", "avatars");
+try {
+  fs.mkdirSync(avatarDir, { recursive: true });
+} catch (error) {
+  console.warn(`[identity-service] cannot create avatar dir: ${error.message}`);
+}
+
+const roleGroups = [
+  {
+    key: "department-leadership",
+    name: "Ban lãnh đạo bộ phận",
+    description: "Trưởng phòng/phó phòng, theo dõi toàn bộ danh mục dự án.",
+    permissions: ["project:read:any", "project:create", "project:update:any", "project:delete", "milestone:manage:any", "checklist:override:any", "leader:lock", "attendance:approve", "attendance:review:any", "cost:approve", "handbook:manage", "work-item:create:any", "work-item:manage:any", "user:read", "report:read"],
+  },
+  {
+    key: "project-manager",
+    name: "Quản lý dự án",
+    description: "Quản lý kế hoạch, tiến độ và nguồn lực dự án.",
+    // user:manage:subordinate — PM tự tạo/sửa được tài khoản Leader và Support cho
+    // dự án mình chạy, không phải chờ Admin. Cố ý KHÔNG phải "user:manage": PM
+    // không được đụng tới Admin, Ban lãnh đạo hay PM khác (xem MANAGEABLE_BY_PM).
+    permissions: ["project:read:own", "project:create", "project:update:own", "staff:manage:own", "task:manage:own", "milestone:manage:own", "checklist:override:own", "attendance:update:own", "attendance:approve:own", "attendance:review:own", "asset:receive", "cost:submit", "cost:approve:own", "work-item:create:own", "work-item:receive:assigned", "work-item:complete:assigned", "report:read:own", "user:manage:subordinate"],
+  },
+  {
+    key: "project-leader",
+    name: "Leader dự án",
+    description: "Điều phối công việc triển khai trong phạm vi dự án được giao.",
+    permissions: ["project:read:assigned", "task:manage:assigned", "attendance:update:assigned", "asset:receive", "cost:submit", "work-item:receive:assigned", "work-item:complete:assigned"],
+  },
+  {
+    key: "project-support",
+    name: "Support dự án",
+    description: "Cập nhật công việc, chấm công và hồ sơ thực hiện theo phân công dự án.",
+    permissions: ["project:read:assigned", "task:update:assigned", "attendance:update:assigned", "cost:submit", "work-item:receive:assigned", "work-item:complete:assigned"],
+  },
+  {
+    key: "project-admin",
+    name: "Admin dự án",
+    description: "Thiết lập dữ liệu, thành viên và cấu hình vận hành dự án.",
+    permissions: ["project:read:any", "project:create", "project:update:any", "project:delete", "staff:manage:any", "task:manage:any", "milestone:manage:any", "checklist:override:any", "leader:lock", "attendance:update:any", "attendance:approve", "attendance:review:any", "asset:manage", "asset:receive", "cost:approve", "handbook:manage", "work-item:create:any", "work-item:manage:any", "user:manage", "report:read"],
+  },
+];
+
+const seedUsers = [
+  {
+    username: "truongphong",
+    password: "",
+    employeeCode: "TKDA001",
+    fullName: "Trưởng phòng TKDA",
+    email: "truongphong@tkda.local",
+    title: "Trưởng phòng",
+    department: "TKDA",
+    roleKey: "department-leadership",
+  },
+  {
+    username: "phophong",
+    password: "",
+    employeeCode: "TKDA002",
+    fullName: "Phó phòng TKDA",
+    email: "phophong@tkda.local",
+    title: "Phó phòng",
+    department: "TKDA",
+    roleKey: "department-leadership",
+  },
+  {
+    username: "pm",
+    password: "",
+    employeeCode: "TKDA010",
+    fullName: "Quản lý dự án",
+    email: "pm@tkda.local",
+    title: "Project Manager",
+    department: "TKDA",
+    roleKey: "project-manager",
+  },
+  {
+    username: "leader",
+    password: "",
+    employeeCode: "TKDA020",
+    fullName: "Leader dự án",
+    email: "leader@tkda.local",
+    title: "Project Leader",
+    department: "TKDA",
+    roleKey: "project-leader",
+  },
+  {
+    username: "support",
+    password: "",
+    employeeCode: "TKDA030",
+    fullName: "Support dự án",
+    email: "support@tkda.local",
+    title: "Project Support",
+    department: "TKDA",
+    roleKey: "project-support",
+  },
+  {
+    username: "admin",
+    password: ADMIN_BOOTSTRAP_PASSWORD,
+    employeeCode: "TKDA999",
+    fullName: "Admin dự án",
+    email: "admin@tkda.local",
+    title: "Project Admin",
+    department: "TKDA",
+    roleKey: "project-admin",
+  },
+];
+
+// Username luôn lưu ở dạng chữ thường, không khoảng trắng, để đăng nhập không
+// phụ thuộc cách gõ hoa/thường của người dùng.
+function normalizeUsername(value = "") {
+  return String(value || "").trim().toLowerCase();
+}
+
+function isPasswordHash(value = "") {
+  return String(value).startsWith("scrypt$");
+}
+
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString("hex");
+  const key = await scrypt(String(password || ""), salt, 64);
+  return `scrypt$${salt}$${key.toString("hex")}`;
+}
+
+// Nguồn sự thật DUY NHẤT cho chính sách mật khẩu. Mọi đường đặt mật khẩu — tạo
+// user, tự đổi, và admin đặt lại hộ — đều phải đi qua đây. Trả chuỗi lỗi hoặc "".
+// Cố ý KHÔNG áp dụng cho /login: siết luật không được khoá người đang dùng mật
+// khẩu cũ ra ngoài, họ phải đăng nhập được để còn đổi.
+function passwordPolicyError(value = "") {
+  const password = String(value || "").trim();
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Mật khẩu cần tối thiểu ${PASSWORD_MIN_LENGTH} ký tự.`;
+  }
+  // Theo yêu cầu vận hành: chỉ ràng buộc độ dài tối thiểu, KHÔNG bắt buộc
+  // độ phức tạp và KHÔNG chặn danh sách mật khẩu phổ biến (mật khẩu mặc định
+  // 123456 phải đặt được). COMMON_PASSWORDS giữ lại phòng khi cần bật lại.
+  return "";
+}
+
+async function verifyPassword(password, stored) {
+  const storedText = String(stored || "");
+  if (!isPasswordHash(storedText)) return storedText === String(password || "");
+  const [, salt, hash] = storedText.split("$");
+  if (!salt || !hash) return false;
+  const key = await scrypt(String(password || ""), salt, 64);
+  const expected = Buffer.from(hash, "hex");
+  return expected.length === key.length && timingSafeEqual(expected, key);
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function requestIp(req) {
+  return String(req?.headers?.["x-forwarded-for"] || req?.socket?.remoteAddress || "")
+    .split(",")[0]
+    .trim();
+}
+
+function loginRateKey(req, username = "") {
+  return `${requestIp(req)}:${String(username || "").trim().toLowerCase()}`;
+}
+
+function pruneLoginRateBuckets(now = Date.now()) {
+  for (const [key, bucket] of loginAttempts) {
+    if (bucket.resetAt <= now) loginAttempts.delete(key);
+  }
+  while (loginAttempts.size >= MAX_LOGIN_RATE_BUCKETS) {
+    loginAttempts.delete(loginAttempts.keys().next().value);
+  }
+}
+
+function isLoginRateLimited(req, username = "") {
+  const now = Date.now();
+  pruneLoginRateBuckets(now);
+  const key = loginRateKey(req, username);
+  const bucket = loginAttempts.get(key) || { count: 0, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS };
+  if (bucket.resetAt <= now) {
+    loginAttempts.set(key, { count: 0, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  return bucket.count >= LOGIN_RATE_LIMIT_MAX;
+}
+
+function recordLoginFailure(req, username = "") {
+  const now = Date.now();
+  pruneLoginRateBuckets(now);
+  const key = loginRateKey(req, username);
+  const bucket = loginAttempts.get(key) || { count: 0, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS };
+  if (bucket.resetAt <= now) {
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
+    return;
+  }
+  bucket.count += 1;
+  loginAttempts.set(key, bucket);
+}
+
+function clearLoginFailures(req, username = "") {
+  loginAttempts.delete(loginRateKey(req, username));
+}
+
+async function cleanupExpiredSessions() {
+  try {
+    const result = await pool.query("DELETE FROM identity_sessions WHERE expires_at <= NOW()");
+    if (result.rowCount) console.log(`[identity-service] cleaned ${result.rowCount} expired session(s)`);
+  } catch (error) {
+    console.warn(`[identity-service] session cleanup failed: ${error.message}`);
+  }
+}
+
+function auditSessionId(token = "") {
+  const text = String(token || "");
+  return text ? `${text.slice(0, 8)}...${text.slice(-4)}` : "";
+}
+
+async function initDatabase() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS identity_users (
+      id UUID PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      password TEXT NOT NULL,
+      employee_code TEXT NOT NULL UNIQUE,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      department TEXT NOT NULL DEFAULT 'TKDA',
+      role_key TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      phone TEXT DEFAULT '',
+      note TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_identity_users_role_key ON identity_users(role_key);
+    CREATE INDEX IF NOT EXISTS idx_identity_users_status ON identity_users(status);
+
+    ALTER TABLE identity_users ADD COLUMN IF NOT EXISTS avatar_updated_at TIMESTAMPTZ;
+    ALTER TABLE identity_users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE identity_users ADD COLUMN IF NOT EXISTS profile_completed_at TIMESTAMPTZ;
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='identity_users' AND column_name='account_setup_required') THEN
+        ALTER TABLE identity_users ADD COLUMN account_setup_required BOOLEAN NOT NULL DEFAULT FALSE;
+        UPDATE identity_users SET account_setup_required=TRUE WHERE must_change_password=TRUE;
+        ALTER TABLE identity_users ALTER COLUMN account_setup_required SET DEFAULT TRUE;
+      END IF;
+    END $$;
+
+    CREATE TABLE IF NOT EXISTS identity_sessions (
+      token TEXT PRIMARY KEY,
+      user_id UUID NOT NULL REFERENCES identity_users(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_identity_sessions_user ON identity_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_identity_sessions_expires_at ON identity_sessions(expires_at);
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id UUID PRIMARY KEY,
+      actor_id TEXT DEFAULT '',
+      actor_name TEXT DEFAULT '',
+      actor_role TEXT DEFAULT '',
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT DEFAULT '',
+      project_id UUID,
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      ip_address TEXT DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_project ON audit_logs(project_id, created_at DESC);
+  `);
+
+  const existingAdmin = await pool.query("SELECT 1 FROM identity_users WHERE username = 'admin'");
+  if (!existingAdmin.rowCount && !ADMIN_BOOTSTRAP_PASSWORD) {
+    throw new Error("ADMIN_PASSWORD là bắt buộc khi khởi tạo tài khoản admin lần đầu.");
+  }
+  const existingSeedUsers = await pool.query("SELECT username FROM identity_users WHERE username = ANY($1::text[])", [seedUsers.map((user) => user.username)]);
+  if (existingSeedUsers.rowCount < seedUsers.length && !DEFAULT_USER_PASSWORD) {
+    throw new Error("DEFAULT_USER_PASSWORD là bắt buộc khi khởi tạo user mẫu lần đầu.");
+  }
+
+  for (const user of seedUsers) {
+    if (user.username !== "admin") user.password = DEFAULT_USER_PASSWORD;
+    const seededPassword = await hashPassword(user.password);
+    await pool.query(
+      `INSERT INTO identity_users (
+         id, username, password, employee_code, full_name, email, title, department, role_key, status
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active')
+       ON CONFLICT (username) DO NOTHING`,
+      [
+        randomUUID(),
+        user.username,
+        seededPassword,
+        user.employeeCode,
+        user.fullName,
+        user.email,
+        user.title,
+        user.department,
+        user.roleKey,
+      ],
+    );
+  }
+
+  // ── Một lần duy nhất: đưa mật khẩu của MỌI user (trừ admin) về mật khẩu
+  // mặc định và bắt buộc đổi ở lần đăng nhập kế tiếp. Được canh cờ bằng bảng
+  // schema_migrations nên chỉ chạy đúng một lần dù service khởi động lại nhiều
+  // lần; các mật khẩu user tự đặt sau đó sẽ KHÔNG bị ghi đè.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  const RESET_MARK = "identity-reset-default-password-20260702";
+  const alreadyReset = await pool.query("SELECT 1 FROM schema_migrations WHERE version = $1", [RESET_MARK]);
+  if (!alreadyReset.rowCount) {
+    const targets = await pool.query("SELECT id FROM identity_users WHERE username <> 'admin'");
+    for (const row of targets.rows) {
+      // Hash riêng cho từng user (salt khác nhau) thay vì dùng chung một hash.
+      const passwordHash = await hashPassword(DEFAULT_USER_PASSWORD);
+      await pool.query(
+        "UPDATE identity_users SET password = $2, must_change_password = TRUE, updated_at = NOW() WHERE id = $1",
+        [row.id, passwordHash],
+      );
+    }
+    // Huỷ mọi phiên đang mở của user non-admin để họ buộc phải đăng nhập lại
+    // (và bị chặn bởi bước bắt buộc đổi mật khẩu).
+    await pool.query(
+      "DELETE FROM identity_sessions WHERE user_id IN (SELECT id FROM identity_users WHERE username <> 'admin')",
+    );
+    await pool.query("INSERT INTO schema_migrations (version) VALUES ($1)", [RESET_MARK]);
+    console.log(`[identity-service] reset ${targets.rowCount} non-admin password(s) to default and flagged for change`);
+  }
+}
+
+async function initDatabaseWithRetry() {
+  for (let attempt = 1; attempt <= databaseRetryLimit; attempt += 1) {
+    try {
+      await initDatabase();
+      return;
+    } catch (error) {
+      if (attempt === databaseRetryLimit) throw error;
+      console.warn(`identity database is not ready, retrying ${attempt}/${databaseRetryLimit}: ${error.message}`);
+      await wait(databaseRetryDelayMs);
+    }
+  }
+}
+
+async function runMigrations() {
+  const migrationsDir = path.resolve(__dirname, "../../..", "platforms", "migrations");
+  if (!fs.existsSync(migrationsDir)) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query("SELECT pg_advisory_lock(76432026)");
+  try {
+    const files = fs.readdirSync(migrationsDir).filter((file) => file.endsWith(".sql")).sort();
+    for (const file of files) {
+      const version = file.replace(/\.sql$/, "");
+      const applied = await pool.query("SELECT 1 FROM schema_migrations WHERE version = $1", [version]);
+      if (applied.rowCount) continue;
+      const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+      await pool.query("BEGIN");
+      try {
+        await pool.query(sql);
+        await pool.query("INSERT INTO schema_migrations (version) VALUES ($1)", [version]);
+        await pool.query("COMMIT");
+      } catch (error) {
+        await pool.query("ROLLBACK");
+        throw error;
+      }
+    }
+  } finally {
+    await pool.query("SELECT pg_advisory_unlock(76432026)");
+  }
+}
+
+function publicUser(row) {
+  const role = roleGroups.find((item) => item.key === row.role_key);
+  return {
+    id: row.id,
+    username: row.username,
+    employeeCode: row.employee_code,
+    fullName: row.full_name,
+    email: row.email,
+    emailVerified: Boolean(row.recovery_verified_email && row.recovery_verified_email === row.email),
+    profileCompletedAt: row.profile_completed_at || null,
+    accountSetupRequired: Boolean(accountStartupStep(row)),
+    accountSetupStep: accountStartupStep(row),
+    title: row.title,
+    department: row.department,
+    roleKey: row.role_key,
+    role,
+    status: row.status,
+    phone: row.phone || "",
+    note: row.note || "",
+    mustChangePassword: row.must_change_password === true,
+    hasAvatar: Boolean(row.avatar_updated_at),
+    avatarUpdatedAt: row.avatar_updated_at || null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// ===== SESSION & AUTH HELPERS =====
+function getBearerToken(req) {
+  const header = req.headers["authorization"] || "";
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match ? match[1].trim() : "";
+}
+
+async function createSession(userId) {
+  const token = randomUUID();
+  await pool.query(
+    `INSERT INTO identity_sessions (token, user_id, expires_at)
+     VALUES ($1, $2, NOW() + ($3 || ' days')::interval)`,
+    [token, userId, String(SESSION_TTL_DAYS)],
+  );
+  return token;
+}
+
+async function getSessionUser(token) {
+  if (!token) return null;
+  const result = await pool.query(
+    `SELECT u.* FROM identity_sessions s
+     JOIN identity_users u ON u.id = s.user_id
+     WHERE s.token = $1 AND s.expires_at > NOW()`,
+    [token],
+  );
+  return result.rows[0] || null;
+}
+
+async function deleteSession(token) {
+  if (!token) return;
+  await pool.query("DELETE FROM identity_sessions WHERE token = $1", [token]);
+}
+
+async function logAudit({ actor, action, entityType, entityId = "", details = {}, req }) {
+  try {
+    await pool.query(
+      `INSERT INTO audit_logs (
+         id, actor_id, actor_name, actor_role, action, entity_type, entity_id, details, ip_address
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        randomUUID(),
+        actor?.id || "",
+        actor?.full_name || actor?.username || "",
+        actor?.role_key || "",
+        action,
+        entityType,
+        entityId || "",
+        details,
+        req?.headers?.["x-forwarded-for"] || req?.socket?.remoteAddress || "",
+      ],
+    );
+  } catch (error) {
+    console.warn(`[identity-service] audit log failed: ${error.message}`);
+  }
+}
+
+function isPrivileged(roleKey) {
+  return roleKey === "project-admin" || roleKey === "department-leadership";
+}
+
+function roleHasPermission(roleKey, permission) {
+  const role = roleGroups.find((item) => item.key === roleKey);
+  return Boolean(role?.permissions?.includes(permission));
+}
+
+// Vai mà người có quyền "user:manage:subordinate" (PM) được phép đụng tới.
+// Danh sách này là hàng rào chống leo thang quyền: PM không tự nâng mình hay
+// người khác lên Admin/Ban lãnh đạo được.
+const MANAGEABLE_BY_PM = ["project-leader", "project-support"];
+
+function canManageAnyUser(actor) {
+  return roleHasPermission(actor?.role_key, "user:manage");
+}
+
+function canManageSubordinateUsers(actor) {
+  return roleHasPermission(actor?.role_key, "user:manage:subordinate");
+}
+
+function canReadUsers(actor) {
+  return roleHasPermission(actor?.role_key, "user:read")
+    || canManageAnyUser(actor)
+    || canManageSubordinateUsers(actor);
+}
+
+function canManageUsers(actor) {
+  return canManageAnyUser(actor) || canManageSubordinateUsers(actor);
+}
+
+/**
+ * Người này có được đụng tới một bản ghi user cụ thể không.
+ *
+ * Phải soi CẢ vai hiện tại của user đích lẫn vai mới trong payload: chỉ chặn một
+ * đầu thì PM vẫn nâng được Support lên Admin (vai cũ hợp lệ) hoặc hạ Admin xuống
+ * Leader rồi chiếm tài khoản (vai mới hợp lệ).
+ */
+function canManageUserRecord(actor, ...roleKeys) {
+  if (canManageAnyUser(actor)) return true;
+  if (!canManageSubordinateUsers(actor)) return false;
+  return roleKeys.filter(Boolean).every((roleKey) => MANAGEABLE_BY_PM.includes(roleKey));
+}
+
+const MANAGE_USER_DENIED = "Bạn chỉ được quản trị tài khoản Leader và Support dự án.";
+
+function avatarPath(userId) {
+  return path.join(avatarDir, `${userId}.jpg`);
+}
+
+function validateUser(payload, { requirePassword = false } = {}) {
+  const required = [
+    ["username", "Vui lòng nhập username."],
+    ["employeeCode", "Vui lòng nhập mã nhân viên."],
+    ["fullName", "Vui lòng nhập họ và tên."],
+    ["email", "Vui lòng nhập email nhân viên."],
+    ["title", "Vui lòng nhập chức vụ."],
+    ["roleKey", "Vui lòng chọn role."],
+    ["status", "Vui lòng chọn trạng thái user."],
+  ];
+  for (const [field, message] of required) {
+    if (!payload[field] || String(payload[field]).trim() === "") return message;
+  }
+
+  if (requirePassword) {
+    const passwordError = passwordPolicyError(payload.password);
+    if (passwordError) return passwordError;
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) {
+    return "Email không hợp lệ";
+  }
+
+  if (!roleGroups.some((role) => role.key === payload.roleKey)) {
+    return "Role không hợp lệ";
+  }
+
+  if (!["active", "locked"].includes(payload.status)) {
+    return "Trạng thái user không hợp lệ";
+  }
+
+  return "";
+}
+
+// The personnel directory belongs to TKDA. Apply the same scope before count,
+// summaries, search and pagination; project membership remains independent.
+const TKDA_DIRECTORY_SCOPE = "lower(trim(department)) IN ('tkda', 'triển khai dự án số hóa')";
+
+async function listUsers(filters = {}) {
+  const params = [];
+  const where = [TKDA_DIRECTORY_SCOPE];
+  if (filters.roleKey && filters.roleKey !== "all") {
+    params.push(filters.roleKey);
+    where.push(`role_key = $${params.length}`);
+  }
+  // Hàng rào theo quyền của người gọi (PM chỉ thấy Leader/Support), tách hẳn khỏi
+  // bộ lọc vai mà người dùng tự chọn ở trên.
+  if (Array.isArray(filters.onlyRoleKeys) && filters.onlyRoleKeys.length) {
+    params.push(filters.onlyRoleKeys);
+    where.push(`role_key = ANY($${params.length})`);
+  }
+  if (filters.status && filters.status !== "all") {
+    params.push(filters.status);
+    where.push(`status = $${params.length}`);
+  }
+  if (filters.q) {
+    params.push(`%${String(filters.q).toLowerCase()}%`);
+    where.push(`LOWER(CONCAT_WS(' ', username, employee_code, full_name, email, title, department, phone)) LIKE $${params.length}`);
+  }
+  if (filters.attention) {
+    where.push(`(status = 'locked' OR must_change_password = TRUE)`);
+  }
+  const page = Math.max(Number(filters.page || 1), 1);
+  const pageSize = Math.min(Math.max(Number(filters.pageSize || 0), 0), 200);
+  const paginated = pageSize > 0;
+  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const countResult = paginated
+    ? await pool.query(`SELECT COUNT(*)::int AS total FROM identity_users ${whereSql}`, params)
+    : null;
+  const statusSummaryResult = paginated
+    ? await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'active')::int AS active,
+         COUNT(*) FILTER (WHERE status = 'locked')::int AS locked,
+         COUNT(*) FILTER (WHERE status = 'locked' OR must_change_password = TRUE)::int AS attention
+       FROM identity_users ${whereSql}`,
+      params,
+    )
+    : null;
+  const roleSummaryResult = paginated
+    ? await pool.query(
+      `SELECT
+         role_key,
+         COUNT(*)::int AS total_count,
+         COUNT(*) FILTER (WHERE status = 'active')::int AS active_count
+         FROM identity_users
+         ${whereSql}
+        GROUP BY role_key`,
+      params,
+    )
+    : null;
+  const queryParams = [...params];
+  const pageClause = paginated ? ` LIMIT $${queryParams.push(pageSize)} OFFSET $${queryParams.push((page - 1) * pageSize)}` : "";
+  const result = await pool.query(`SELECT * FROM identity_users ${whereSql} ORDER BY created_at DESC${pageClause}`, queryParams);
+  const rows = result.rows.map(publicUser);
+  return paginated ? {
+    rows,
+    total: Number(countResult?.rows[0]?.total || 0),
+    page,
+    pageSize,
+    summary: {
+      active: Number(statusSummaryResult?.rows[0]?.active || 0),
+      locked: Number(statusSummaryResult?.rows[0]?.locked || 0),
+      attention: Number(statusSummaryResult?.rows[0]?.attention || 0),
+      totalByRole: Object.fromEntries((roleSummaryResult?.rows || []).map((row) => [row.role_key, Number(row.total_count || 0)])),
+      activeByRole: Object.fromEntries((roleSummaryResult?.rows || []).map((row) => [row.role_key, Number(row.active_count || 0)])),
+    },
+  } : rows;
+}
+
+async function listDirectoryUsers(filters = {}) {
+  const params = [];
+  const where = ["status = 'active'", TKDA_DIRECTORY_SCOPE];
+  if (filters.roleKey && filters.roleKey !== "all") {
+    params.push(filters.roleKey);
+    where.push(`role_key = $${params.length}`);
+  }
+  if (filters.q) {
+    params.push(`%${String(filters.q).toLowerCase()}%`);
+    where.push(`LOWER(CONCAT_WS(' ', employee_code, full_name, email, title, department)) LIKE $${params.length}`);
+  }
+  const result = await pool.query(
+    `SELECT id, employee_code, full_name, email, title, department, role_key, status
+       FROM identity_users
+      WHERE ${where.join(" AND ")}
+      ORDER BY full_name, employee_code`,
+    params,
+  );
+  return result.rows.map((row) => {
+    const role = roleGroups.find((item) => item.key === row.role_key);
+    return {
+      id: row.id,
+      employeeCode: row.employee_code,
+      fullName: row.full_name,
+      email: row.email,
+      title: row.title,
+      department: row.department,
+      roleKey: row.role_key,
+      role,
+      status: row.status,
+    };
+  });
+}
+
+async function createUser(payload) {
+  const passwordHash = await hashPassword(payload.password.trim());
+  const result = await pool.query(
+    `INSERT INTO identity_users (
+       id, username, password, employee_code, full_name, email, title, department, role_key, status, phone, note,
+       must_change_password
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE)
+     RETURNING *`,
+    [
+      randomUUID(),
+      normalizeUsername(payload.username),
+      passwordHash,
+      payload.employeeCode.trim(),
+      payload.fullName.trim(),
+      payload.email.trim(),
+      payload.title.trim(),
+      payload.department?.trim() || "TKDA",
+      payload.roleKey,
+      payload.status,
+      payload.phone?.trim() || "",
+      payload.note?.trim() || "",
+    ],
+  );
+  return publicUser(result.rows[0]);
+}
+
+async function updateUser(id, payload) {
+  const current = await pool.query("SELECT password, status FROM identity_users WHERE id = $1", [id]);
+  if (!current.rowCount) return null;
+
+  // Admin đặt lại mật khẩu hộ người khác thì phải đối xử như một lần cấp mật khẩu
+  // tạm: bắt người đó đổi ở lần đăng nhập kế tiếp và huỷ mọi phiên đang mở của họ
+  // — giống hệt createUser và changePassword. Trước đây nhánh này bỏ qua cả hai,
+  // nên mật khẩu do admin đặt tồn tại vô thời hạn mà không ai buộc phải đổi.
+  const isPasswordReset = Boolean(payload.password?.trim());
+  const password = isPasswordReset
+    ? await hashPassword(payload.password.trim())
+    : current.rows[0].password;
+  const result = await pool.query(
+    `UPDATE identity_users
+     SET username = $2,
+         password = $3,
+         must_change_password = CASE WHEN $13::boolean THEN TRUE ELSE must_change_password END,
+         employee_code = $4,
+         full_name = $5,
+         email = $6,
+         title = $7,
+         department = $8,
+         role_key = $9,
+         status = $10,
+         phone = $11,
+         note = $12,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [
+      id,
+      normalizeUsername(payload.username),
+      password,
+      payload.employeeCode.trim(),
+      payload.fullName.trim(),
+      payload.email.trim(),
+      payload.title.trim(),
+      payload.department?.trim() || "TKDA",
+      payload.roleKey,
+      payload.status,
+      payload.phone?.trim() || "",
+      payload.note?.trim() || "",
+      isPasswordReset,
+    ],
+  );
+  if (isPasswordReset) {
+    await pool.query("DELETE FROM identity_sessions WHERE user_id = $1", [id]);
+  }
+  const user = publicUser(result.rows[0]);
+  user.previousStatus = current.rows[0].status;
+  return user;
+}
+
+async function deleteUser(id) {
+  const result = await pool.query("DELETE FROM identity_users WHERE id = $1 RETURNING *", [id]);
+  return result.rows[0] ? publicUser(result.rows[0]) : null;
+}
+
+// Cập nhật hồ sơ tự phục vụ: chỉ cho sửa họ tên, email, số điện thoại, ghi chú.
+async function updateProfile(id, payload, { self = false } = {}) {
+  const fullName = String(payload.fullName || "").trim();
+  const email = String(payload.email || "").trim();
+  const result = await pool.query(
+    `UPDATE identity_users
+     SET full_name = $2,
+         email = $3,
+         phone = $4,
+         note = $5,
+         profile_completed_at = CASE
+           WHEN $6::boolean AND recovery_verified_email = $3 AND length(trim($4)) > 0 THEN NOW()
+           WHEN email IS DISTINCT FROM $3 OR phone IS DISTINCT FROM $4 THEN NULL
+           ELSE profile_completed_at END,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [id, fullName, email, String(payload.phone || "").trim(), String(payload.note || "").trim(), self],
+  );
+  return result.rowCount ? publicUser(result.rows[0]) : null;
+}
+
+async function changePassword(id, payload, { requireCurrent = true, currentToken = "" } = {}) {
+  const next = String(payload.newPassword || "").trim();
+  const policyError = passwordPolicyError(next);
+  if (policyError) {
+    return { status: 400, body: { error: policyError } };
+  }
+  const current = await pool.query("SELECT password FROM identity_users WHERE id = $1", [id]);
+  if (!current.rowCount) {
+    return { status: 404, body: { error: "Không tìm thấy user" } };
+  }
+  if (requireCurrent && !(await verifyPassword(payload.currentPassword || "", current.rows[0].password))) {
+    return { status: 400, body: { error: "Mật khẩu hiện tại không đúng" } };
+  }
+  const passwordHash = await hashPassword(next);
+  await pool.query(
+    "UPDATE identity_users SET password = $2, must_change_password = FALSE, updated_at = NOW() WHERE id = $1",
+    [id, passwordHash],
+  );
+  if (currentToken) {
+    await pool.query("DELETE FROM identity_sessions WHERE user_id = $1 AND token <> $2", [id, currentToken]);
+  } else {
+    await pool.query("DELETE FROM identity_sessions WHERE user_id = $1", [id]);
+  }
+  return { status: 200, body: { status: "ok" } };
+}
+
+async function handleRequest(req, res) {
+  const clientRequestId = String(req.headers["x-client-request-id"] || "").replace(/[^a-zA-Z0-9._:-]/g, "").slice(0, 128);
+  if (clientRequestId) res.setHeader("x-client-request-id", clientRequestId);
+  res.setHeader("cache-control", "no-store, no-cache, must-revalidate");
+  res.setHeader("pragma", "no-cache");
+  res.setHeader("referrer-policy", "no-referrer");
+  res.setHeader("x-content-type-options", "nosniff");
+  try {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const parts = url.pathname.split("/").filter(Boolean);
+
+    if (req.method === "GET" && url.pathname === "/health") {
+      await pool.query("SELECT 1");
+      sendJson(res, 200, { status: "ok", service: "identity-service", database: "ok" });
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/roles") {
+      sendJson(res, 200, roleGroups);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/recovery/status") {
+      sendJson(res, 200, { enabled: recovery.available() }); return;
+    }
+    const recoveryRoutes = { "/recovery/request": ["request", "reset"], "/recovery/verify-request": ["request", "verify"],
+      "/recovery/reset": ["consume", "reset"], "/recovery/verify": ["consume", "verify"] };
+    if (req.method === "POST" && recoveryRoutes[url.pathname]) {
+      const [operation, kind] = recoveryRoutes[url.pathname];
+      try {
+        const payload = await readJson(req);
+        if (String(payload.password || "").length > 256 || String(payload.identifier || "").length > 160) {
+          sendJson(res, 400, { error: "Dữ liệu nhập quá dài." }); return;
+        }
+        const result = await recovery[operation](kind, payload, requestIp(req));
+        sendJson(res, result.status, result.body);
+      } catch (_) { sendJson(res, 503, { error: "Dịch vụ email tạm thời chưa sẵn sàng. Vui lòng thử lại sau hoặc liên hệ quản trị viên." }); }
+      return;
+    }
+
+    const bearerActor = await getSessionUser(getBearerToken(req));
+    if (bearerActor?.must_change_password === true) {
+      const selfPasswordChange = parts[0] === "users"
+        && parts[1] === bearerActor.id
+        && parts[2] === "password"
+        && req.method === "PUT";
+      const allowedWhileChangingPassword = selfPasswordChange
+        || (req.method === "GET" && url.pathname === "/me")
+        || (req.method === "POST" && ["/reauth", "/logout"].includes(url.pathname));
+      if (!allowedWhileChangingPassword) {
+        sendJson(res, 403, { error: "Bạn phải đổi mật khẩu trước khi tiếp tục." });
+        return;
+      }
+    }
+
+    if (bearerActor && accountStartupStep(bearerActor)) {
+      const selfProfile = parts[0] === "users" && parts[1] === bearerActor.id && ["profile", "password", "avatar"].includes(parts[2]);
+      const allowed = selfProfile || (req.method === "GET" && ["/me", "/capabilities", "/sessions/verify"].includes(url.pathname))
+        || (req.method === "POST" && ["/logout", "/reauth"].includes(url.pathname));
+      if (!allowed) { sendJson(res, 403, { code:"ACCOUNT_SETUP_REQUIRED", step:accountStartupStep(bearerActor), error:"Hoàn tất thiết lập tài khoản trước khi vào quản lý dự án." }); return; }
+    }
+
+    if (req.method === "GET" && url.pathname === "/capabilities") {
+      if (!bearerActor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      const role = roleGroups.find((item) => item.key === bearerActor.role_key);
+      sendJson(res, 200, {
+        ...permissionCatalog.roleCapabilities(bearerActor.role_key),
+        permissions: role?.permissions || [],
+      });
+      return;
+    }
+
+    if (parts[0] === "users" && !parts[1] && req.method === "GET") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (!canReadUsers(actor)) { sendJson(res, 403, { error: "Không có quyền xem danh sách user quản trị" }); return; }
+      sendJson(res, 200, await listUsers({
+        q: url.searchParams.get("q") || "",
+        roleKey: url.searchParams.get("role") || "",
+        // PM chỉ thấy đúng những vai mình quản trị được — không thì bảng đầy tài
+        // khoản bấm vào là ăn 403.
+        onlyRoleKeys: canManageAnyUser(actor) || roleHasPermission(actor?.role_key, "user:read") ? null : MANAGEABLE_BY_PM,
+        status: url.searchParams.get("status") || "",
+        attention: url.searchParams.get("attention") === "true",
+        page: url.searchParams.get("page") || "",
+        pageSize: url.searchParams.get("pageSize") || "",
+      }));
+      return;
+    }
+
+    if (parts[0] === "directory" && !parts[1] && req.method === "GET") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      sendJson(res, 200, await listDirectoryUsers({
+        q: url.searchParams.get("q") || "",
+        roleKey: url.searchParams.get("role") || "",
+      }));
+      return;
+    }
+
+    if (parts[0] === "users" && !parts[1] && req.method === "POST") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ Admin dự án được tạo user" }); return; }
+      const payload = await readJson(req);
+      if (!canManageUserRecord(actor, payload?.roleKey)) { sendJson(res, 403, { error: MANAGE_USER_DENIED }); return; }
+      const error = validateUser(payload, { requirePassword: true });
+      if (error) {
+        sendJson(res, 400, { error });
+        return;
+      }
+      const created = await createUser(payload);
+      await logAudit({ actor, action: "create", entityType: "identity_user", entityId: created.id, details: { username: created.username, roleKey: created.roleKey }, req });
+      sendJson(res, 201, created);
+      return;
+    }
+
+    if (parts[0] === "users" && parts[1] && !parts[2] && req.method === "PUT") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ Admin dự án được sửa user" }); return; }
+      const payload = await readJson(req);
+      const error = validateUser(payload);
+      if (error) {
+        sendJson(res, 400, { error });
+        return;
+      }
+      // validateUser bỏ qua mật khẩu ở luồng sửa (vì để trống = giữ nguyên), nên
+      // phải kiểm riêng khi admin thực sự đặt lại mật khẩu hộ. Thiếu bước này thì
+      // đây là đường vòng đặt được mật khẩu yếu tuỳ ý.
+      if (payload.password?.trim()) {
+        const passwordError = passwordPolicyError(payload.password);
+        if (passwordError) {
+          sendJson(res, 400, { error: passwordError });
+          return;
+        }
+      }
+      const previous = await pool.query("SELECT status, role_key FROM identity_users WHERE id = $1", [parts[1]]);
+      // Soi cả vai cũ lẫn vai mới — xem canManageUserRecord.
+      if (!canManageUserRecord(actor, previous.rows[0]?.role_key, payload?.roleKey)) { sendJson(res, 403, { error: MANAGE_USER_DENIED }); return; }
+      const statusChanged = previous.rowCount && previous.rows[0].status !== payload.status;
+      const reason = String(payload.reason || "").trim();
+      if (statusChanged && !reason) {
+        sendJson(res, 400, { error: "Vui lòng nhập lý do khóa/mở khóa user" });
+        return;
+      }
+      const user = await updateUser(parts[1], payload);
+      if (user) await logAudit({
+        actor,
+        action: statusChanged ? "status_change" : "update",
+        entityType: "identity_user",
+        entityId: user.id,
+        details: {
+          username: user.username,
+          roleKey: user.roleKey,
+          fromStatus: statusChanged ? previous.rows[0].status : undefined,
+          toStatus: statusChanged ? user.status : undefined,
+          reason: statusChanged ? reason : undefined,
+        },
+        req,
+      });
+      sendJson(res, user ? 200 : 404, user || { error: "Không tìm thấy user" });
+      return;
+    }
+
+    if (parts[0] === "users" && parts[1] && !parts[2] && req.method === "DELETE") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ Admin dự án được xóa user" }); return; }
+      const target = await pool.query("SELECT role_key FROM identity_users WHERE id = $1", [parts[1]]);
+      if (!canManageUserRecord(actor, target.rows[0]?.role_key)) { sendJson(res, 403, { error: MANAGE_USER_DENIED }); return; }
+      const payload = await readJson(req);
+      const reason = String(payload.reason || "").trim();
+      if (!reason) { sendJson(res, 400, { error: "Vui lòng nhập lý do xóa user" }); return; }
+      const deleted = await deleteUser(parts[1]);
+      if (deleted) {
+        await logAudit({
+          actor,
+          action: "delete",
+          entityType: "identity_user",
+          entityId: parts[1],
+          details: {
+            reason,
+            username: deleted.username,
+            employeeCode: deleted.employeeCode,
+            fullName: deleted.fullName,
+            roleKey: deleted.roleKey,
+            status: deleted.status,
+          },
+          req,
+        });
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      sendJson(res, 404, { error: "Không tìm thấy user" });
+      return;
+    }
+
+    // ===== Ảnh đại diện (avatar) =====
+    if (parts[0] === "users" && parts[1] && parts[2] === "avatar" && req.method === "GET") {
+      const file = avatarPath(parts[1]);
+      fs.stat(file, (statError, stat) => {
+        if (statError || !stat.isFile()) {
+          sendJson(res, 404, { error: "Chưa có ảnh đại diện" });
+          return;
+        }
+        res.writeHead(200, {
+          "content-type": "image/jpeg",
+          "content-length": stat.size,
+          "cache-control": "no-store",
+        });
+        fs.createReadStream(file).pipe(res);
+      });
+      return;
+    }
+
+    if (parts[0] === "users" && parts[1] && parts[2] === "avatar" && req.method === "POST") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (actor.id !== parts[1] && !isPrivileged(actor.role_key)) {
+        sendJson(res, 403, { error: "Không có quyền đổi ảnh đại diện người khác" });
+        return;
+      }
+      const payload = await readJson(req);
+      const dataUrl = String(payload.dataUrl || "");
+      const match = /^data:image\/(png|jpe?g|webp);base64,(.+)$/i.exec(dataUrl);
+      if (!match) { sendJson(res, 400, { error: "Ảnh không hợp lệ (cần base64 PNG/JPG/WEBP)" }); return; }
+      const buffer = Buffer.from(match[2], "base64");
+      if (buffer.length > 800 * 1024) { sendJson(res, 400, { error: "Ảnh quá lớn (tối đa 800KB)" }); return; }
+      const exists = await pool.query("SELECT 1 FROM identity_users WHERE id = $1", [parts[1]]);
+      if (!exists.rowCount) { sendJson(res, 404, { error: "Không tìm thấy user" }); return; }
+      await fs.promises.writeFile(avatarPath(parts[1]), buffer);
+      await pool.query("UPDATE identity_users SET avatar_updated_at = NOW(), updated_at = NOW() WHERE id = $1", [parts[1]]);
+      const updated = await pool.query("SELECT * FROM identity_users WHERE id = $1", [parts[1]]);
+      sendJson(res, 200, publicUser(updated.rows[0]));
+      return;
+    }
+
+    if (parts[0] === "users" && parts[1] && parts[2] === "avatar" && req.method === "DELETE") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (actor.id !== parts[1] && !isPrivileged(actor.role_key)) {
+        sendJson(res, 403, { error: "Không có quyền xóa ảnh đại diện người khác" });
+        return;
+      }
+      await fs.promises.rm(avatarPath(parts[1]), { force: true });
+      await pool.query("UPDATE identity_users SET avatar_updated_at = NULL, updated_at = NOW() WHERE id = $1", [parts[1]]);
+      sendJson(res, 200, { status: "ok" });
+      return;
+    }
+
+    // ===== Cập nhật hồ sơ cá nhân (tự phục vụ) =====
+    if (parts[0] === "users" && parts[1] && parts[2] === "profile" && req.method === "PUT") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      if (actor.id !== parts[1] && !isPrivileged(actor.role_key)) {
+        sendJson(res, 403, { error: "Không có quyền sửa hồ sơ người khác" });
+        return;
+      }
+      const payload = await readJson(req);
+      if (!String(payload.fullName || "").trim()) { sendJson(res, 400, { error: "Thiếu họ tên" }); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.email || "").trim())) { sendJson(res, 400, { error: "Email không hợp lệ" }); return; }
+      const user = await updateProfile(parts[1], payload, { self: actor.id === parts[1] });
+      sendJson(res, user ? 200 : 404, user || { error: "Không tìm thấy user" });
+      return;
+    }
+
+    // ===== Đổi mật khẩu (tự phục vụ) =====
+    if (parts[0] === "users" && parts[1] && parts[2] === "password" && req.method === "PUT") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      const isSelf = actor.id === parts[1];
+      if (!isSelf && !isPrivileged(actor.role_key)) {
+        sendJson(res, 403, { error: "Không có quyền đổi mật khẩu người khác" });
+        return;
+      }
+      const payload = await readJson(req);
+      const currentToken = getBearerToken(req);
+      const result = await changePassword(parts[1], payload, { requireCurrent: isSelf, currentToken: isSelf ? currentToken : "" });
+      if (result.status === 200) {
+        await logAudit({ actor, action: "change_password", entityType: "identity_user", entityId: parts[1], details: { self: isSelf, otherSessionsRevoked: true }, req });
+      }
+      sendJson(res, result.status, result.body);
+      return;
+    }
+
+    // ===== Thông tin phiên hiện tại =====
+    if (req.method === "GET" && url.pathname === "/me") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      sendJson(res, 200, publicUser(actor));
+      return;
+    }
+
+    // ===== Xác thực token (dùng nội bộ cho service khác) =====
+    if (req.method === "GET" && url.pathname === "/sessions/verify") {
+      const actor = await getSessionUser(url.searchParams.get("token") || getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "invalid" }); return; }
+      sendJson(res, 200, publicUser(actor));
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/login") {
+      // Form đăng nhập khai báo POST trực tiếp tới endpoint này để nếu JS chưa
+      // nạp xong thì mật khẩu không bị đẩy lên URL. Khi đó body là
+      // urlencoded chứ không phải JSON: trả về hướng dẫn tải lại trang thay vì
+      // lỗi "JSON không hợp lệ" gây hoang mang.
+      const contentType = String(req.headers["content-type"] || "");
+      if (!contentType.includes("application/json")) {
+        req.resume();
+        const message = "Trang đăng nhập chưa tải xong nên chưa gửi được yêu cầu. Vui lòng tải lại trang (Ctrl+F5) rồi đăng nhập lại.";
+        if (String(req.headers.accept || "").includes("text/html")) {
+          const body = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tải lại trang đăng nhập</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.5rem;line-height:1.6"><h1 style="font-size:1.25rem">Chưa gửi được yêu cầu đăng nhập</h1><p>${message}</p><p><a href="/">Về trang đăng nhập</a></p></body></html>`;
+          res.writeHead(400, {
+            "content-type": "text/html; charset=utf-8",
+            "content-length": Buffer.byteLength(body),
+          });
+          res.end(body);
+          return;
+        }
+        sendJson(res, 400, { error: message });
+        return;
+      }
+      const payload = await readJson(req);
+      const username = String(payload.username || "").trim();
+      if (isLoginRateLimited(req, username)) {
+        sendJson(res, 429, { error: "Đăng nhập sai quá nhiều lần, vui lòng thử lại sau." });
+        return;
+      }
+      // Username không phân biệt chữ hoa/thường: bàn phím điện thoại hay tự
+      // viết hoa chữ đầu, tài khoản vẫn phải đăng nhập được.
+      const result = await pool.query(
+        "SELECT * FROM identity_users WHERE LOWER(username) = LOWER($1)",
+        [username],
+      );
+      const user = result.rows[0];
+      // Mật khẩu được trim khi tạo/đổi, nên khi đăng nhập cũng phải trim để
+      // khoảng trắng do copy-paste không làm khoá luôn tài khoản.
+      const passwordOk = user ? await verifyPassword(String(payload.password || "").trim(), user.password) : false;
+
+      if (!user || user.status === "locked" || !passwordOk) {
+        recordLoginFailure(req, username);
+        sendJson(res, 401, { error: "Sai tài khoản, mật khẩu hoặc tài khoản đang bị khóa" });
+        return;
+      }
+      clearLoginFailures(req, username);
+      if (!isPasswordHash(user.password)) {
+        await pool.query("UPDATE identity_users SET password = $2, updated_at = NOW() WHERE id = $1", [
+          user.id,
+          await hashPassword(String(payload.password || "").trim()),
+        ]);
+      }
+
+      const token = await createSession(user.id);
+      await cleanupExpiredSessions();
+      await logAudit({ actor: user, action: "login", entityType: "identity_session", entityId: auditSessionId(token), req });
+      const publicProfile = publicUser(user);
+      sendJson(res, 200, {
+        token,
+        user: publicProfile,
+        mustChangePassword: publicProfile.mustChangePassword,
+      });
+      return;
+    }
+
+    if (url.pathname === "/login" && req.method !== "POST") {
+      res.setHeader("allow", "POST");
+      sendJson(res, 405, { error: "Đăng nhập chỉ chấp nhận POST; không gửi mật khẩu qua URL." });
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/reauth") {
+      const actor = await getSessionUser(getBearerToken(req));
+      if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      const payload = await readJson(req);
+      if (isLoginRateLimited(req, actor.username)) {
+        sendJson(res, 429, { error: "Xác thực sai quá nhiều lần, vui lòng thử lại sau." });
+        return;
+      }
+      if (!(await verifyPassword(String(payload.password || "").trim(), actor.password))) {
+        recordLoginFailure(req, actor.username);
+        sendJson(res, 401, { error: "Mật khẩu không đúng" });
+        return;
+      }
+      clearLoginFailures(req, actor.username);
+      await logAudit({ actor, action: "reauthenticate", entityType: "identity_session", entityId: auditSessionId(getBearerToken(req)), req });
+      sendJson(res, 200, { status: "ok" });
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/logout") {
+      const token = getBearerToken(req);
+      const actor = await getSessionUser(token);
+      await deleteSession(token);
+      if (actor) await logAudit({ actor, action: "logout", entityType: "identity_session", entityId: auditSessionId(token), req });
+      sendJson(res, 200, { status: "ok" });
+      return;
+    }
+
+    sendJson(res, 404, { error: "Not found" });
+  } catch (error) {
+    const isUniqueError = error.code === "23505";
+    sendJson(res, isUniqueError ? 409 : 500, {
+      error: isUniqueError ? "Username, mã nhân viên hoặc email đã tồn tại" : error.message,
+    });
+  }
+}
+
+const server = http.createServer(handleRequest);
+
+initDatabaseWithRetry()
+  .then(async () => {
+    await recovery.init();
+    recovery.start();
+    cleanupExpiredSessions();
+    setInterval(cleanupExpiredSessions, SESSION_CLEANUP_INTERVAL_MS);
+    server.listen(port, host, () => {
+      console.log(`identity-service listening on ${host}:${port}`);
+    });
+  })
+  .catch((error) => {
+    console.error("identity-service failed to initialize database", error);
+    process.exit(1);
+  });
+
+process.on("SIGTERM", async () => {
+  server.close();
+  await pool.end();
+  process.exit(0);
+});

@@ -1,0 +1,35 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.native/*password*
+.native/*credentials*
+SERVER-INFO*.txt
+*.log
+tmp/
+.DS_Store
+Thumbs.db
+
+# --- Secrets và dữ liệu production (không bao giờ commit) ---
+.env.server
+!.env.server.example
+.native/
+run/
+logs/
+storage/
+access/gateway/certs/*.key
+# --- Claude Code: cấu hình riêng máy và file mở khoá prod ---
+.claude/settings.local.json
+.claude/cho-phep-sua-prod
+# Gói triển khai: LAST_BACKUP là đường dẫn trên máy chủ
+livrables/trien-khai/*/LAST_BACKUP
+# --- Dữ liệu người dùng tải lên, bản dump, nén, cache ---
+access/uploads/
+*.dump
+*.tar.gz
+__pycache__/
+# --- Git worktree của các phiên Claude Code song song ---
+.claude/worktrees/
+.phien

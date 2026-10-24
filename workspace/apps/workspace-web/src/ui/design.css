@@ -1,0 +1,255 @@
+/* ===== Lớp hợp nhất giao diện (nạp sau cùng) =====
+   Các màn được viết dần theo từng đợt nên mỗi màn có họ nút/tab/ô nhập riêng (cr-, fd-, td-, wk-…).
+   File này đưa chúng về cùng một chuẩn: cùng chiều cao, cỡ chữ, bo góc và trạng thái hover/đang chọn.
+   Quy tắc nền dùng :where() (độ ưu tiên 0) để không đè style riêng có chủ đích của từng màn. */
+
+/* ---- Ô nhập/chọn gốc: chưa có style riêng thì vẫn đồng bộ ---- */
+:where(.content, .modal-backdrop, .bell-panel) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) {
+  min-height: var(--ws-control-h);
+  border: 1px solid var(--ws-line-strong);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  padding: 6px 10px;
+  font-size: var(--ws-fs-md);
+}
+:where(.content, .modal-backdrop) :where(textarea) {
+  line-height: 1.45;
+}
+:where(.content, .modal-backdrop) :where(input, select, textarea):hover:not(:disabled, :focus) {
+  border-color: color-mix(in srgb, var(--ws-primary) 40%, var(--ws-line-strong));
+}
+.content :is(input, select, textarea):focus,
+.modal-backdrop :is(input, select, textarea):focus {
+  border-color: var(--ws-primary);
+  box-shadow: 0 0 0 3px var(--ws-primary-ring);
+  outline: none;
+}
+:where(.content, .modal-backdrop) :where(input, select, textarea):disabled {
+  background: var(--ws-raised);
+  color: var(--ws-muted);
+}
+:where(.content, .modal-backdrop) :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--ws-primary);
+}
+:where(.content, .modal-backdrop) ::placeholder {
+  color: color-mix(in srgb, var(--ws-muted) 80%, transparent);
+}
+
+/* ---- Họ nút chính: cr-btn (chi phí, tài sản, tài khoản…), fd-btn (hiện trường), td-btn (hôm nay) ---- */
+.content :is(.cr-btn, .fd-btn, .td-btn),
+.modal-backdrop :is(.cr-btn, .fd-btn, .td-btn),
+:is(.cr-btn, .fd-btn, .td-btn) {
+  min-height: var(--ws-control-h);
+  padding: 0 14px;
+  border-radius: var(--ws-r-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--ws-fs-md);
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+:is(.cr-btn, .fd-btn, .td-btn):not(.ghost, .danger, .danger-text, .warn):hover:not(:disabled) {
+  background: var(--ws-primary-strong);
+  border-color: var(--ws-primary-strong);
+}
+:is(.cr-btn, .fd-btn, .td-btn).ghost {
+  border: 1px solid var(--ws-line-strong);
+  background: var(--ws-panel);
+  color: var(--ws-ink) !important;
+  font-weight: 500;
+}
+:is(.cr-btn, .fd-btn, .td-btn).ghost:hover:not(:disabled) {
+  background: var(--ws-raised);
+  border-color: var(--ws-line-strong);
+}
+.cr-btn.danger-text {
+  color: var(--ws-danger) !important;
+}
+:is(.cr-btn, .fd-btn, .td-btn).small {
+  min-height: var(--ws-control-h-sm);
+  padding: 0 10px;
+  font-size: var(--ws-fs-sm);
+}
+:is(.cr-btn, .fd-btn, .td-btn):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---- Bộ chuyển kiểu xem (segmented): fd-viewtabs, cr-chips, td-tabs ---- */
+.content :is(.fd-viewtabs, .cr-chips, .td-tabs) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-md);
+  background: var(--ws-raised);
+  justify-self: start;
+  align-self: flex-start;
+  flex: none;
+  min-height: min-content;
+  max-width: 100%;
+}
+.content :is(.fd-viewtabs, .cr-chips, .td-tabs) button {
+  border: 0;
+  border-bottom: 0;
+  background: transparent;
+  color: var(--ws-muted) !important;
+  border-radius: var(--ws-r-sm);
+  min-height: var(--ws-control-h-sm);
+  padding: 0 12px;
+  font: inherit;
+  font-size: var(--ws-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.content :is(.fd-viewtabs, .cr-chips, .td-tabs) button:hover:not(.is-on) {
+  color: var(--ws-ink) !important;
+  background: color-mix(in srgb, var(--ws-panel) 60%, transparent);
+}
+.content :is(.fd-viewtabs, .cr-chips, .td-tabs) button.is-on {
+  background: var(--ws-panel);
+  color: var(--ws-primary-ink) !important;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--ws-line);
+}
+
+/* ---- Tab gạch chân trong đầu khối (Việc của tôi, danh sách dự án) ---- */
+.content .wk-tabs button {
+  font-size: var(--ws-fs-md);
+  min-height: 38px;
+  color: var(--ws-muted) !important;
+}
+.content .wk-tabs button:hover:not(.is-on) {
+  color: var(--ws-ink) !important;
+}
+.content .wk-tabs button.is-on {
+  color: var(--ws-primary-ink) !important;
+  border-bottom-color: var(--ws-primary);
+}
+
+/* ---- Trang nghiệp vụ dùng hết bề ngang vùng làm việc (trước đây khóa 960px, lệch trái) ---- */
+.content .fd-page {
+  max-width: var(--ws-page-max);
+}
+
+/* ---- Tiêu đề khối/thẻ ---- */
+.content :where(h2) {
+  font-size: var(--ws-fs-xl);
+  letter-spacing: -0.01em;
+}
+.content :where(h3) {
+  font-size: var(--ws-fs-lg);
+}
+.content :where(h4) {
+  font-size: var(--ws-fs-md);
+}
+
+/* ---- Huy hiệu đếm ---- */
+.content :where(b[class*="badge"], .pj-badge) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bảng số liệu: số thẳng cột. */
+.content :where(table) {
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ---- Thao tác trong hàng (Sửa · Khóa · Xóa · Mở…): nút viền nhỏ thay cho chữ link sát nhau ---- */
+body .content :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions):not(td, th) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* Thao tác nằm ngay trên ô bảng (td.pl-actions): giữ ô bảng, chỉ xếp nút trên một hàng. */
+body .content td:is(.pl-actions, .tk-row-actions) {
+  white-space: nowrap;
+}
+body .content td:is(.pl-actions, .tk-row-actions) :is(button, a) {
+  margin-right: 3px;
+}
+body .content :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions) :is(button, a) {
+  min-height: var(--ws-control-h-sm);
+  padding: 0 10px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-r-sm);
+  background: var(--ws-panel);
+  color: var(--ws-primary-ink);
+  font-size: var(--ws-fs-sm);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+body .content :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions) :is(button, a):hover:not(:disabled) {
+  background: var(--ws-primary-soft);
+  border-color: color-mix(in srgb, var(--ws-primary) 35%, transparent);
+}
+body .content :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions) :is(button, a).danger {
+  color: var(--ws-danger);
+}
+body .content :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions) :is(button, a).danger:hover:not(:disabled) {
+  background: var(--ws-danger-soft);
+  border-color: color-mix(in srgb, var(--ws-danger) 35%, transparent);
+}
+
+/* Hàng lọc/công cụ: phần tử con co lại được, không đẩy tràn ngang. */
+.content :is(.cr-filters, .cr-actions, .fd-head, .as-head, .wk-filters, .tk-filters, .au-filters) {
+  min-width: 0;
+  max-width: 100%;
+}
+.content :is(.cr-filters, .cr-actions) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---- Điện thoại: ô nhập 16px để iOS không tự phóng to khi chạm ---- */
+@media (max-width: 640px) {
+  /* Trao đổi chiếm đúng phần giữa thanh đầu trang và thanh điều hướng dưới. */
+  .content .wc-chat,
+  .content .wc-chat.has-thread {
+    height: calc(100dvh - var(--ws-top-h) - 62px - 20px - env(safe-area-inset-bottom));
+  }
+  :where(.content, .modal-backdrop, .bell-panel) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+    font-size: 16px;
+  }
+  .content :is(.fd-viewtabs, .cr-chips, .td-tabs) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+/* Cảm ứng: nút trong hàng và nút nhỏ đủ 36px để bấm bằng ngón tay. */
+@media (pointer: coarse), (max-width: 760px) {
+  body .content :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions) :is(button, a),
+  :is(.cr-btn, .fd-btn, .td-btn).small {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .content :is(.fd-viewtabs, .cr-chips, .td-tabs) button {
+    min-height: 34px;
+  }
+}
+
+/* Thao tác trong ô bảng: một hàng ngang gọn, không xếp dọc làm hàng bảng cao gấp ba. */
+body .content td :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions):not(td) {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+body .content td :is(.eq-row-actions, .pl-actions, .tk-row-actions, .pj-staff-row-actions) :is(button, a) {
+  padding: 0 8px;
+  white-space: nowrap;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "web-admin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "nginx -g 'daemon off;'",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && node --check src/app.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "playwright": "^1.62.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.1"
+  }
+}
