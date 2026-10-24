@@ -2,6 +2,13 @@
 
 Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
 
+## GitHub và phiên làm việc
+
+- Repository: https://github.com/luuphan0806-bot/qlda — Private, remote `origin`, nhánh chính `main`.
+- Git và gh cài cho tài khoản fsi trong `~/.local/`; danh tính commit giữ `luupro1996` theo lựa chọn người dùng, tài khoản remote là `luuphan0806-bot`.
+- Branch protection chưa bật được: GitHub trả HTTP 403 yêu cầu Pro cho repository Private. Hooks cục bộ không thay thế bảo vệ trên GitHub.
+- Worktree `docs/git-setup` dùng để ghi nhận thiết lập; không triển khai production trong bước này.
+
 ## Môi trường
 
 | Thành phần | Giá trị |

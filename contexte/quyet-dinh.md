@@ -4,6 +4,14 @@ Quyết định mới thêm lên đầu. Ghi ngày, ai quyết, nội dung, lý 
 
 ---
 
+## 2026-10-24: Xác nhận repository GitHub Private
+- **Người quyết:** người dùng xác nhận dùng tài khoản CLI luuphan0806-bot và repository qlda.
+- **Kết quả:** tạo https://github.com/luuphan0806-bot/qlda ở chế độ Private, kiểm tra visibility trước push; main theo dõi origin/main.
+- **Kiểm chứng:** stage và lịch sử sạch theo bộ quét hiện có; worktree độc lập và hooks chặn commit/push main đã thử thành công; tạo phiên docs/git-setup bằng phien.sh thành công.
+- **Giới hạn:** API bảo vệ nhánh trả HTTP 403 yêu cầu GitHub Pro. Giữ Private; không đổi visibility. Hooks chỉ bảo vệ máy có cài hooks và có thể bị bỏ qua, không thay thế bảo vệ phía GitHub.
+- **Danh tính:** giữ tác giả commit luupro1996 và email noreply đã được chọn; tài khoản đẩy mã là luuphan0806-bot.
+- **Production:** không restart, deploy hoặc thay đổi mã ứng dụng. Tài liệu kết quả được đưa lên branch riêng để review qua PR.
+
 ## 2026-10-24: Thiết lập Git cục bộ và danh tính commit
 - **Người quyết:** người dùng yêu cầu tiếp tục tầng 3, chọn tên luupro1996 và email GitHub riêng tư 11484832+luupro1996@users.noreply.github.com.
 - **Cấu hình:** chỉ áp dụng cho repo QLDA; main, core.hooksPath=.githooks, pull.ff=only, fetch.prune=true, push.default=simple.
