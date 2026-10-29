@@ -3335,6 +3335,10 @@ const counters = {
 
 let projects = [];
 const projectProgressCache = new Map();
+// Tiến độ chưa làm tròn, dùng cho chip ở đầu trang chi tiết: chip phải khớp con số
+// renderTaskStats sẽ ghi (một chữ số thập phân) chứ không phải bản đã làm tròn của
+// danh sách dự án — nếu lệch, chip nhảy 6,0% → 5,9% ngay sau khi mở.
+const projectProgressExactCache = new Map();
 let projectTasks = [];
 // Hai luồng tách hẳn nhau: "normal" là WBS dự án (có khối lượng/tỉ trọng, tính vào %
 // tiến độ), "external" là việc ngoài (chỉ tên + mốc thời gian). Mọi màn hình nhập số
@@ -3410,6 +3414,10 @@ let attendanceReviews = [];
 let productionEntries = [];
 let dailyProductionAttendance = new Map();
 let projectControlRoom = null;
+// Trạng thái tải control-room của dự án đang mở: "idle" (vừa reset, chưa gọi),
+// "loading", "ready", "error". Dùng để phân biệt "chưa có số" với "số bằng 0".
+let projectControlRoomState = "idle";
+let overviewChartsDirty = false;
 let controlRoomCost = null;
 let controlRoomFilter = "all";
 let sCurveView = { projectId: "", mode: "progress", itemId: "", date: "", versionId: "" };
@@ -3886,6 +3894,7 @@ function resetProjectDetailData(projectId) {
   attendanceReviews = [];
   productionEntries = [];
   projectControlRoom = null;
+  projectControlRoomState = "idle";
   controlRoomCost = null;
   controlRoomFilter = "all";
   projectIntelligence = null;
@@ -4036,7 +4045,7 @@ async function loadProjectTabData(tab = "overview", { force = false } = {}) {
   dataCoordinator.setActiveResource({ key, staleMs: UI_DATA_STALE_MS, refresh: execute });
   try {
     const result = await execute({ force });
-    loadProjectStartupGuide();
+    loadProjectStartupGuide({ reuse: true });
     return result;
   } catch (error) {
     projectTabLoadStates.set(key, { status: "error", error, fetchedAt: projectTabLoadStates.get(key)?.fetchedAt || 0 });
@@ -4061,7 +4070,25 @@ async function openProjectDetail(projectId, updateRoute = true, preferredTab = "
       return;
     }
   }
-  const startup = await requestJson(`${API_BASE_URL}/${projectId}/startup`);
+  // /startup chạy song song với việc dựng khung: tên dự án, chip tiến độ (lấy từ
+  // danh sách dự án đã tải) và trạng thái "đang tải" hiện ngay, số của dự án
+  // trước bị xoá ngay — không còn đứng chờ một vòng request mới bắt đầu vẽ.
+  const startupPromise = fetchProjectStartup(projectId, { fresh: true });
+  const switchingProject = selectedProjectId !== projectId;
+  resetProjectDetailData(projectId);
+  selectedProjectId = projectId;
+  renderManagedProjectHeader();
+  paintProjectChipFromList(projectId);
+  if (switchingProject) renderControlRoom();
+  let startup;
+  try {
+    startup = await startupPromise;
+  } catch (error) {
+    if (selectedProjectId !== projectId) return;
+    throw error;
+  }
+  // Người dùng đã mở dự án khác trong lúc chờ: lượt mở đó tự lo phần còn lại.
+  if (selectedProjectId !== projectId) return;
   projectStartupGate = startup.ready ? null : startup;
   if (!startup.ready && !startup.canSetup) {
     switchView('management');
@@ -4075,17 +4102,6 @@ async function openProjectDetail(projectId, updateRoute = true, preferredTab = "
   const nextHash = projectDetailHash(projectId, activeTab);
   if (updateRoute && window.location.hash !== nextHash) {
     window.location.hash = nextHash;
-  }
-  resetProjectDetailData(projectId);
-  selectedProjectId = projectId;
-  renderManagedProjectHeader();
-  // Các tab dưới đây không tải danh sách công việc nên renderTaskStats không
-  // chạy: chip sẽ đứng ở "—" vừa reset dù dự án có tiến độ. Điền tiến độ tổng
-  // của chính dự án mới để chip không đọc thành "chưa có tiến độ".
-  if (["staff", "equipment", "audit", "config", "cost"].includes(activeTab)) {
-    const overviewProgress = clampProgressPercent(getProgress(projects.find((item) => item.id === projectId)));
-    if (taskProgressTotal) taskProgressTotal.textContent = formatChipPercent(overviewProgress);
-    managementHead?.style.setProperty("--project-progress", `${overviewProgress}%`);
   }
   setupInfoEditMode = false;
   resetTaskForm();
@@ -5230,12 +5246,21 @@ async function loadProduction(projectId = selectedProjectId) {
 async function loadControlRoom(projectId = selectedProjectId) {
   if (!projectId) {
     projectControlRoom = null;
+    projectControlRoomState = "idle";
     projectIntelligence = null;
     renderControlRoom();
     return;
   }
+  projectControlRoomState = "loading";
   const [controlRoom, intelligence, costSnapshot] = await Promise.all([
-    requestJson(`${API_BASE_URL}/${projectId}/control-room`),
+    requestJson(`${API_BASE_URL}/${projectId}/control-room`).catch((error) => {
+      // Thoát trạng thái "đang tải" để không treo "…" khi control-room lỗi.
+      if (selectedProjectId === projectId) {
+        projectControlRoomState = "error";
+        renderControlRoom();
+      }
+      throw error;
+    }),
     // Rolling-deploy fallback: Control Room vẫn hoạt động khi gateway đang trỏ
     // tới một project-service cũ chưa có intelligence endpoint.
     requestJson(`${API_BASE_URL}/${projectId}/intelligence`).catch(() => null),
@@ -5251,6 +5276,7 @@ async function loadControlRoom(projectId = selectedProjectId) {
   ]);
   assertActiveProjectLoad(projectId);
   projectControlRoom = controlRoom;
+  projectControlRoomState = controlRoom ? "ready" : "error";
   controlRoomCost = costSnapshot;
   projectIntelligence = intelligence;
   renderControlRoom();
@@ -8239,11 +8265,36 @@ function clampProgressPercent(value, fallback = 0) {
 
 function cacheProjectProgress(projectId, value) {
   if (!projectId) return 0;
-  const cached = Math.round(clampProgressPercent(value));
+  const exact = clampProgressPercent(value);
+  const cached = Math.round(exact);
   projectProgressCache.set(projectId, cached);
+  projectProgressExactCache.set(projectId, exact);
   const project = projects.find((item) => item.id === projectId);
   if (project) project.progress = cached;
   return cached;
+}
+
+// Tiến độ hiển thị trên chip khi vừa mở dự án, trước khi có dữ liệu công việc mới:
+// ưu tiên số chưa làm tròn của chính dự án đó (khớp renderTaskStats), rồi mới tới
+// trường progress từ danh sách dự án.
+function paintProjectChipFromList(projectId) {
+  // Chip ở đầu trang chi tiết có số ngay từ danh sách dự án đã tải (mọi tab);
+  // renderTaskStats ghi đè bằng số tính từ công việc khi dữ liệu đó về.
+  const project = projects.find((item) => item.id === projectId);
+  if (!project) return;
+  const value = getProjectChipProgress(project);
+  if (taskProgressTotal) taskProgressTotal.textContent = formatChipPercent(value);
+  managementHead?.style.setProperty("--project-progress", `${value}%`);
+}
+
+function getProjectChipProgress(project) {
+  if (!project) return 0;
+  const exact = projectProgressExactCache.get(project.id);
+  if (Number.isFinite(exact)) return clampProgressPercent(exact);
+  // API danh sách trả số lẻ (vd 1,7); getProgress làm tròn (2) nên không dùng ở đây.
+  const raw = Number(project.progress);
+  if (project.progress !== null && project.progress !== "" && Number.isFinite(raw)) return clampProgressPercent(raw);
+  return clampProgressPercent(getProgress(project));
 }
 
 // Một dự án có nhiều Leader (project_leaders, đồng bộ HCNS) — projects.leader chỉ
@@ -8440,7 +8491,8 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
   }
   renderMobileProjectHub();
   renderMobileNavigation();
-  loadProjectStartupGuide();
+  loadProjectStartupGuide({ reuse: true });
+  if (overviewChartsDirty && tab === "overview") renderSCurveChart();
   if (load) loadProjectTabData(tab).catch((error) => Toast.error(error.message));
 }
 
@@ -9024,6 +9076,15 @@ function renderOperationsTriage(diagnosis) {
     ${rows.length ? rows.slice(0, 5).map(renderRow).join("") + (rows.length > 5 ? `<details class="triage-more"><summary>Xem thêm ${rows.length - 5} vấn đề</summary>${rows.slice(5).map(renderRow).join("")}</details>` : "") : `<p class="empty-hint">Không phát hiện vấn đề trong nhóm này từ dữ liệu đã tải.</p>`}`;
 }
 
+// Chưa có dữ liệu control-room của dự án đang mở. Dùng để vẽ trạng thái "đang
+// tải" thay vì 0 / "Chưa có" — số 0 vừa sai vừa dễ bị đọc thành "dự án trống",
+// còn số cũ của dự án trước thì tuyệt đối không được giữ lại.
+function isProjectControlRoomLoading() {
+  return !projectControlRoom && projectControlRoomState !== "error";
+}
+
+const OVERVIEW_LOADING_META = "Đang tải dữ liệu dự án…";
+
 function getControlRoomHealthMeta() {
   const health = selectedProjectHealth || {};
   const control = projectControlRoom || {};
@@ -9474,6 +9535,19 @@ function renderQldaControlRoomOverview() {
   const truthGrid = document.querySelector("#controlRoomTruthGrid");
   const actionsHost = document.querySelector("#controlRoomNextActions");
   const causesHost = document.querySelector("#controlRoomRootCauses");
+  if (isProjectControlRoomLoading()) {
+    const project = getSelectedProject();
+    panel.className = "ops-panel qlda-control-room-panel control-room-loading";
+    if (title) title.textContent = project?.name ? `Điều hành · ${project.name}` : "Trung tâm điều hành dự án";
+    if (narrative) narrative.textContent = OVERVIEW_LOADING_META;
+    if (healthCard) healthCard.innerHTML = `<span>Tình trạng hiện tại</span><strong>…</strong><small>${escapeHtml(OVERVIEW_LOADING_META)}</small>`;
+    const triage = document.querySelector("#controlRoomTriage");
+    if (triage) triage.innerHTML = "";
+    if (truthGrid) truthGrid.innerHTML = `<p class="empty-hint" aria-live="polite">${escapeHtml(OVERVIEW_LOADING_META)}</p>`;
+    if (actionsHost) actionsHost.innerHTML = "";
+    if (causesHost) causesHost.innerHTML = "";
+    return;
+  }
   const truthCards = buildControlRoomTruthCards();
   const actions = buildControlRoomNextActions();
   const rootCauses = buildControlRoomRootCauses(meta);
@@ -9544,6 +9618,13 @@ function renderProductIntelligence() {
   const scenariosHost = document.querySelector("#productForecastScenarios");
   const issuesHost = document.querySelector("#productDataQualityIssues");
   const readiness = document.querySelector("#productReleaseReadiness");
+  if (!intelligence && isProjectControlRoomLoading()) {
+    if (readiness) readiness.textContent = "Đang tải…";
+    if (kpis) kpis.innerHTML = `<p class="empty-hint">${escapeHtml(OVERVIEW_LOADING_META)}</p>`;
+    if (scenariosHost) scenariosHost.innerHTML = "";
+    if (issuesHost) issuesHost.innerHTML = "";
+    return;
+  }
   if (!intelligence) {
     if (readiness) readiness.textContent = "Chưa có dữ liệu";
     if (kpis) kpis.innerHTML = `<p class="empty-hint">Phân tích dự án chưa sẵn sàng ở phiên máy chủ hiện tại.</p>`;
@@ -9595,6 +9676,18 @@ function renderProductIntelligence() {
 }
 
 function renderControlRoom() {
+  if (isProjectControlRoomLoading()) {
+    renderMetricCards(document.querySelector("#controlRoomKpis"), [
+      ["Theo kế hoạch", "…", OVERVIEW_LOADING_META],
+      ["Tiến độ dự án", "…", OVERVIEW_LOADING_META],
+      ["Lệch tiến độ", "…", OVERVIEW_LOADING_META],
+      ["Chờ nghiệm thu", "…", OVERVIEW_LOADING_META],
+    ]);
+    renderQldaControlRoomOverview();
+    renderProductIntelligence();
+    renderDeliveryMetrics();
+    return;
+  }
   const control = projectControlRoom || {};
   const milestone = control.milestoneProgress;
   renderMetricCards(document.querySelector("#controlRoomKpis"), [
@@ -9635,6 +9728,16 @@ function deliveryTone(value, { good = 100, warn = 80, invert = false } = {}) {
 function renderDeliveryMetrics() {
   const panel = document.querySelector("#deliveryMetricsPanel");
   if (!panel) return;
+  if (isProjectControlRoomLoading()) {
+    const rangeChip = document.querySelector("#deliveryMetricsRange");
+    if (rangeChip) rangeChip.textContent = "Đang tải…";
+    for (const id of ["#deliveryMetricGrid", "#sCurveChart", "#budgetVsActualTable", "#pipelineBalanceTable", "#stageForecastTable"]) {
+      const host = document.querySelector(id);
+      if (host) host.innerHTML = id === "#sCurveChart" ? `<p class="empty-hint">${escapeHtml(OVERVIEW_LOADING_META)}</p>` : "";
+    }
+    overviewChartsDirty = false;
+    return;
+  }
   const control = projectControlRoom || {};
   const metrics = control.deliveryMetrics;
   const source = control.sourceStatus?.deliveryMetrics;
@@ -9785,6 +9888,13 @@ function laborCostSourceLabel(source) {
 function renderSCurveChart() {
   const host = document.querySelector("#sCurveChart");
   if (!host) return;
+  // S-curve quét toàn bộ công việc × sản lượng × số ngày: chỉ tính khi tab Tổng
+  // quan đang hiển thị, còn không thì đánh dấu để vẽ lúc người dùng mở tab đó.
+  if (document.querySelector("#detailOverviewPanel")?.classList.contains("is-hidden")) {
+    overviewChartsDirty = true;
+    return;
+  }
+  overviewChartsDirty = false;
   if (sCurveView.projectId !== selectedProjectId) sCurveView = { projectId: selectedProjectId, mode: "progress", itemId: "", date: QldaSCurve.todayVN(), versionId: "" };
   const detail = projectControlRoom?.sCurveDetail;
   const mode = sCurveView.mode;
@@ -29092,14 +29202,31 @@ document.querySelector('#accountSetupForm')?.addEventListener('submit',async eve
   finally {button.disabled=false;}
 });
 
-async function loadProjectStartupGuide() {
+// Trạng thái thiết lập dự án: một lượt mở dự án trước đây gọi /startup 3 lần
+// (mở, chuyển tab, tải xong tab). Dùng lại kết quả trong 3 giây; các lời gọi sau
+// thao tác thiết lập (lưu bước, xác nhận, "Thử lại") luôn lấy mới (fresh).
+const PROJECT_STARTUP_REUSE_MS = 3000;
+let projectStartupFetch = null;
+function fetchProjectStartup(projectId, { fresh = false } = {}) {
+  const cached = projectStartupFetch;
+  if (!fresh && cached && cached.projectId === projectId && Date.now() - cached.at < PROJECT_STARTUP_REUSE_MS) return cached.promise;
+  const entry = { projectId, at: Date.now(), promise: null };
+  entry.promise = requestJson(`${API_BASE_URL}/${projectId}/startup`).catch((error) => {
+    if (projectStartupFetch === entry) projectStartupFetch = null;
+    throw error;
+  });
+  projectStartupFetch = entry;
+  return entry.promise;
+}
+
+async function loadProjectStartupGuide({ reuse = false } = {}) {
   const host=document.querySelector('#projectStartupGuide');
   const projectId=selectedProjectId;
   if (!host || !projectId) return;
   const sequence=(loadProjectStartupGuide.sequence || 0)+1;
   loadProjectStartupGuide.sequence=sequence;
   try {
-    const data=await requestJson(`${API_BASE_URL}/${projectId}/startup`);
+    const data=await fetchProjectStartup(projectId, { fresh: !reuse });
     if (selectedProjectId!==projectId || loadProjectStartupGuide.sequence!==sequence) return;
     if (!data.canSetup) { host.classList.add('is-hidden'); return; }
     const previous=projectStartupGate?.next?.key;
