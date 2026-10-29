@@ -607,6 +607,12 @@ function createOperationalWorkService({
       params.push(actorId(actor), managedProjectIds);
       clauses.push(`(wi.assigner_id = $${params.length - 1} OR EXISTS (SELECT 1 FROM operational_work_assignees visible WHERE visible.work_item_id = wi.id AND visible.user_id = $${params.length - 1}) OR wi.project_id = ANY($${params.length}::uuid[]))`);
     }
+    // projectStatus=active: chỉ việc của dự án đang thực hiện (và việc nội bộ
+    // không thuộc dự án). Trang Việc & duyệt dùng; tab việc trong chi tiết dự án
+    // không truyền nên vẫn xem được việc của dự án đã tạm dừng/hoàn thành.
+    if (filters.projectStatus === "active") {
+      clauses.push("(wi.project_id IS NULL OR (COALESCE(NULLIF(p.status, ''), 'active') = 'active' AND NOT COALESCE(p.completed, FALSE)))");
+    }
     if (filters.projectId === "internal") clauses.push("wi.project_id IS NULL");
     else if (filters.projectId) add("wi.project_id = ?", filters.projectId);
     if (filters.status && filters.status !== "all") add("wi.status = ?", filters.status);
