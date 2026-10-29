@@ -2806,13 +2806,14 @@ function navigateMobileHash(hash) {
   }
 }
 
-function navigateMobileProjectTab(tab = "overview") {
-  const projectId = selectedProjectId || projects[0]?.id || "";
+function navigateMobileProjectTab(tab = "overview", extra = {}) {
+  // gd-W1a: dùng chung hàm chọn dự án với thẻ "Hôm nay của tôi" thay vì projects[0].
+  const projectId = selectedProjectId || getMyTodayProjectId() || "";
   if (!projectId) {
     Toast.info("Chưa có dự án trong phạm vi được giao.");
     return;
   }
-  navigateMobileHash(projectDetailHash(projectId, tab));
+  navigateMobileHash(projectDetailHash(projectId, tab, extra));
 }
 
 async function openMobileAssetLookup() {
@@ -2865,7 +2866,7 @@ async function handleMobileAction(action = "") {
     return;
   }
   if (action === "production") return navigateMobileProjectTab("production");
-  if (action === "attendance") return navigateMobileProjectTab("attendance");
+  if (action === "attendance") return navigateMobileProjectTab("attendance", ["project-leader", "project-support"].includes(summaryRoleKey()) ? { action: "new" } : {});
   if (action === "risk") return navigateMobileProjectTab("risk");
   if (action === "acceptance") return navigateMobileProjectTab("acceptance");
   if (action === "asset-scan") return openMobileAssetLookup();
@@ -4785,6 +4786,9 @@ async function applyRoute() {
   }
   if (route.section === "qlda" && route.id) {
     await openProjectDetail(route.id, false, route.params.get("tab") || "overview");
+    if (route.params.get("action") === "new" && route.params.get("tab") === "attendance") {
+      await openAttendanceCreateFromRoute(route);
+    }
     // Link chia sẻ hoặc F5 vẫn quay lại đúng chế độ sửa kế hoạch có chỉ dẫn.
     if (route.params.get("fix") === "plan-wbs") await openPlanFixMode().catch((error) => Toast.error(error.message));
     return;
@@ -6903,6 +6907,160 @@ function renderDashboard() {
   renderPmChart();
   renderCommandCenter(attentionProjects);
   renderOperationsToday();
+  applySummaryRoleLayout();
+}
+
+/* gd-W1a — Trang "Hôm nay" xếp lại theo vai trò và thẻ "Hôm nay của tôi". */
+const MY_TODAY_PROJECT_KEY = "tkda.myToday.projectId";
+const summaryLayoutBaseline = new Map();
+
+function summaryRoleKey() {
+  return session?.user?.roleKey || "";
+}
+
+function captureSummaryLayoutBaseline() {
+  [
+    "#qldaCommandCenter",
+    "#mobileTodayBrief",
+    "#operationsTodayPanel",
+    "#summaryView .panel-priority",
+    "#summaryView .panel-health",
+  ].forEach((selector) => {
+    const node = document.querySelector(selector);
+    if (!node || !node.id || summaryLayoutBaseline.has(node.id)) return;
+    summaryLayoutBaseline.set(node.id, { parent: node.parentElement, next: node.nextElementSibling });
+  });
+}
+
+function restoreSummaryLayoutBaseline() {
+  summaryLayoutBaseline.forEach((base, id) => {
+    const node = document.getElementById(id);
+    if (!node || !base?.parent) return;
+    const ref = base.next && base.next.parentElement === base.parent ? base.next : null;
+    base.parent.insertBefore(node, ref);
+  });
+}
+
+// Dự án mặc định cho lối tắt Leader/Support: lựa chọn đã lưu, rồi dự án
+// người dùng là Leader, rồi dự án đang thực hiện, cuối cùng là dự án đầu tiên.
+function getMyTodayProjectId() {
+  const list = (projects || []).filter((project) => project?.id);
+  if (!list.length) return "";
+  const saved = localStorage.getItem(MY_TODAY_PROJECT_KEY) || "";
+  const picked = list.find((project) => String(project.id) === saved)
+    || list.find((project) => isCurrentUserProjectLeader(project))
+    || list.find((project) => project.status === "active")
+    || list[0];
+  return String(picked?.id || "");
+}
+
+function onMyTodayCardChange(event) {
+  const select = event.target.closest("#myTodayProjectSelect");
+  if (!select) return;
+  localStorage.setItem(MY_TODAY_PROJECT_KEY, select.value);
+  renderMyTodayCard();
+}
+
+function onMyTodayCardClick(event) {
+  const button = event.target.closest("[data-mytoday-action]");
+  if (!button) return;
+  const action = button.dataset.mytodayAction;
+  if (action === "work") {
+    navigateMobileHash("#/work-items");
+    return;
+  }
+  const projectId = getMyTodayProjectId();
+  if (!projectId) {
+    Toast.info("Chưa có dự án trong phạm vi được giao.");
+    return;
+  }
+  if (action === "attendance") {
+    navigateMobileHash(projectDetailHash(projectId, "attendance", { action: "new" }));
+    return;
+  }
+  if (action === "production") {
+    navigateMobileHash(projectDetailHash(projectId, "production"));
+  }
+}
+
+function renderMyTodayCard() {
+  const host = document.querySelector("#summaryView");
+  if (!host) return null;
+  let card = document.querySelector("#myTodayCard");
+  if (!card) {
+    card = document.createElement("section");
+    card.id = "myTodayCard";
+    card.className = "my-today-card";
+    card.setAttribute("aria-label", "Hôm nay của tôi");
+    card.addEventListener("click", onMyTodayCardClick);
+    card.addEventListener("change", onMyTodayCardChange);
+  }
+  if (card.parentElement !== host) host.insertBefore(card, host.firstElementChild);
+  const list = (projects || []).filter((project) => project?.id);
+  const projectId = getMyTodayProjectId();
+  const project = list.find((item) => String(item.id) === projectId);
+  const projectControl = list.length > 1
+    ? `<label class="my-today-project"><span>Dự án đang phụ trách</span><select id="myTodayProjectSelect">${list.map((item) => `<option value="${escapeHtml(String(item.id))}"${String(item.id) === projectId ? " selected" : ""}>${escapeHtml(item.name || item.code || String(item.id))}</option>`).join("")}</select></label>`
+    : `<div class="my-today-project"><span>Dự án đang phụ trách</span><strong>${escapeHtml(project?.name || "Chưa có dự án trong phạm vi được giao")}</strong></div>`;
+  card.innerHTML = `
+    <div class="my-today-head">
+      <p class="eyebrow">Việc hằng ngày</p>
+      <h3>Hôm nay của tôi</h3>
+      ${projectControl}
+    </div>
+    <div class="my-today-actions">
+      <button type="button" class="my-today-action is-primary" data-mytoday-action="attendance">${iconSvg("calendar")}<span>+ Chấm công ngày</span></button>
+      <button type="button" class="my-today-action" data-mytoday-action="production">${iconSvg("chart")}<span>Cập nhật sản lượng</span></button>
+      <button type="button" class="my-today-action" data-mytoday-action="work">${iconSvg("tasks")}<span>Việc của tôi</span></button>
+    </div>
+  `;
+  return card;
+}
+
+function applySummaryRoleLayout() {
+  const host = document.querySelector("#summaryView");
+  if (!host) return;
+  const role = summaryRoleKey();
+  host.dataset.roleHome = role;
+  captureSummaryLayoutBaseline();
+  restoreSummaryLayoutBaseline();
+  const priority = host.querySelector(".panel-priority");
+  const health = host.querySelector(".panel-health");
+  const operations = document.querySelector("#operationsTodayPanel");
+  const isPeopleLeader = ["project-leader", "project-support"].includes(role);
+  const existingCard = document.querySelector("#myTodayCard");
+  if (isPeopleLeader) {
+    const card = renderMyTodayCard();
+    if (card) host.insertBefore(card, host.firstElementChild);
+  } else if (existingCard) {
+    existingCard.remove();
+  }
+  if (["department-leadership", "project-admin"].includes(role)) {
+    // Ưu tiên việc cần chú ý và sức khỏe danh mục lên trước, biểu đồ xuống cuối.
+    if (health) host.insertBefore(health, host.firstElementChild);
+    if (priority) host.insertBefore(priority, host.firstElementChild);
+    return;
+  }
+  if (role === "project-manager") {
+    if (operations) host.insertBefore(operations, host.firstElementChild);
+    if (priority) host.insertBefore(priority, operations ? operations.nextElementSibling : host.firstElementChild);
+  }
+}
+
+async function openAttendanceCreateFromRoute(route) {
+  const projectId = route?.id;
+  if (!projectId) return;
+  // openProjectDetail đã chờ loadAttendance của tab; vẫn chờ form xuất hiện để
+  // chắc chắn thao tác mở form không rơi vào lúc DOM còn đang dựng.
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < 3000 && !document.querySelector("#attendanceForm")) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (String(selectedProjectId) !== String(projectId)) return;
+  if (!document.querySelector("#attendanceForm")) return;
+  resetAttendanceForm();
+  showAttendanceForm();
+  history.replaceState(null, "", projectDetailHash(projectId, "attendance"));
 }
 
 function renderOperationsToday() {
@@ -25585,6 +25743,7 @@ function switchView(view) {
   if (view === "summary") {
     pageEyebrow.textContent = "Điều hành theo vai trò";
     pageTitle.textContent = "Hôm nay";
+    applySummaryRoleLayout();
     loadOperationsToday().catch((error) => Toast.info(`Lỗi tải điều hành: ${error.message}`));
   } else if (view === "management") {
     pageEyebrow.textContent = "Điều phối";
@@ -28447,14 +28606,31 @@ async function filterProjectsForCurrentUser(allProjects = []) {
   return checks.filter((item) => item.allowed).map((item) => item.project);
 }
 
+function roleHomeLabel(user) {
+  const key = user?.roleKey || "";
+  return roleHomeProfiles.find((item) => item.key === key)?.title || user?.role?.name || "Người dùng";
+}
+
 function renderSessionUser() {
   const u = session?.user;
   if (!u) return;
-  const roleLine = `${u.title || ""}${u.role?.name ? " · " + u.role.name : ""}`;
-  if (sessionName) sessionName.textContent = u.fullName;
-  if (sessionRole) sessionRole.textContent = roleLine;
+  // Nhãn chuẩn lấy theo roleKey; chức danh riêng (u.title) chỉ nằm trong tooltip
+  // để chip người dùng không hiển thị trùng nghĩa ("Leader · Quản lý dự án").
+  const roleLine = roleHomeLabel(u);
+  const roleTooltip = [u.title, u.role?.name].filter(Boolean).join(" · ");
+  if (sessionName) {
+    sessionName.textContent = u.fullName;
+    sessionName.title = u.title ? `${u.fullName} · ${u.title}` : u.fullName;
+  }
+  if (sessionRole) {
+    sessionRole.textContent = roleLine;
+    if (roleTooltip) sessionRole.title = roleTooltip;
+  }
   if (menuName) menuName.textContent = u.fullName;
-  if (menuRole) menuRole.textContent = roleLine;
+  if (menuRole) {
+    menuRole.textContent = roleLine;
+    if (roleTooltip) menuRole.title = roleTooltip;
+  }
   paintAvatar(topAvatar, u);
   paintAvatar(menuAvatar, u);
   openComposeBtn?.classList.toggle("is-hidden", !canSendNotifications(u));
