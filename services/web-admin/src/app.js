@@ -568,6 +568,18 @@ const sessionName = document.querySelector("#sessionName");
 const sessionRole = document.querySelector("#sessionRole");
 const pageEyebrow = document.querySelector("#pageEyebrow");
 const pageTitle = document.querySelector("#pageTitle");
+// Tiêu đề tab trình duyệt phản ánh đúng màn hình đang xem mà không cần đụng tới focus.
+// Chỉ theo dõi text của #pageTitle nên không can thiệp vào vòng đời render/router.
+const APP_TITLE_BASE = "Quản lý dự án TKDA";
+function syncDocumentTitle() {
+  const label = (pageTitle?.textContent || "").replace(/\s+/g, " ").trim();
+  const nextTitle = label && label !== APP_TITLE_BASE ? `${label} — ${APP_TITLE_BASE}` : APP_TITLE_BASE;
+  if (document.title !== nextTitle) document.title = nextTitle;
+}
+if (pageTitle) {
+  new MutationObserver(syncDocumentTitle).observe(pageTitle, { childList: true, characterData: true, subtree: true });
+  syncDocumentTitle();
+}
 const projectsView = document.querySelector("#projectsView");
 const summaryView = document.querySelector("#summaryView");
 const managementView = document.querySelector("#managementView");
@@ -1256,7 +1268,7 @@ function bootstrapOperationalUi() {
 
         <div class="work-inbox-layout">
           <section class="work-list-pane">
-            <div class="work-list-meta" id="workListMeta">0 đầu việc</div>
+            <div class="work-list-meta" id="workListMeta" role="status" aria-live="polite" aria-atomic="true">0 đầu việc</div>
             <div class="work-item-list" id="workItemList"></div>
           </section>
           <aside class="work-detail-pane" id="workDetailPane">
@@ -3073,6 +3085,49 @@ const mobileTableObserver = new MutationObserver(() => {
 });
 mobileTableObserver.observe(document.querySelector("#managementView"), { subtree: true, childList: true });
 
+// Vùng bảng cuộn được: cho bàn phím dừng lại và đọc được tên bảng, thay vì bắt
+// người dùng Tab xuyên qua toàn bộ ô. Chỉ xử lý node mới được chèn (không quét lại
+// cả document mỗi mutation) và đánh dấu data-a11y-scroll-region để chạy đúng một lần.
+function nearestTableRegionLabel(wrap) {
+  for (let el = wrap.parentElement, depth = 0; el && depth < 5; el = el.parentElement, depth += 1) {
+    const heading = [...el.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((node) => !wrap.contains(node) && !node.closest("table"));
+    const text = (heading?.textContent || "").replace(/\s+/g, " ").trim();
+    if (text) return text;
+  }
+  const caption = wrap.querySelector("caption")?.textContent?.replace(/\s+/g, " ").trim();
+  return caption || "Bảng dữ liệu có thể cuộn ngang";
+}
+
+function markTableHeaderScopes(wrap) {
+  wrap.querySelectorAll("table thead th").forEach((cell) => {
+    if (!cell.hasAttribute("scope") && !cell.hasAttribute("aria-sort")) cell.setAttribute("scope", "col");
+  });
+}
+
+function enhanceTableScrollRegions(root) {
+  if (!root?.querySelectorAll) return;
+  // Header được thêm riêng vào bảng có sẵn cũng cần scope (không chỉ khi
+  // cả .table-wrap được tạo lại). Không quét lại document mỗi mutation.
+  const headers = [...root.querySelectorAll("table thead th, thead th")];
+  if (root.matches?.("thead th")) headers.push(root);
+  headers.forEach((cell) => {
+    if (!cell.hasAttribute("scope")) cell.setAttribute("scope", "col");
+  });
+  const wraps = [];
+  if (root.matches?.(".table-wrap, .delivery-table-wrap")) wraps.push(root);
+  wraps.push(...root.querySelectorAll(".table-wrap, .delivery-table-wrap"));
+  wraps.forEach((wrap) => {
+    if (wrap.dataset.a11yScrollRegion !== "true") {
+      wrap.dataset.a11yScrollRegion = "true";
+      if (!wrap.hasAttribute("tabindex")) wrap.setAttribute("tabindex", "0");
+      if (!wrap.hasAttribute("role")) wrap.setAttribute("role", "region");
+      if (!wrap.hasAttribute("aria-label")) wrap.setAttribute("aria-label", nearestTableRegionLabel(wrap));
+    }
+    markTableHeaderScopes(wrap);
+  });
+}
+enhanceTableScrollRegions(document.body);
+
 const navItems = document.querySelectorAll(".nav-item");
 const assetRoomView = document.querySelector("#assetRoomView");
 const workInboxView = document.querySelector("#workInboxView");
@@ -3709,20 +3764,58 @@ document.addEventListener("click", (event) => {
   }
   if (rowActionPortal && !event.target.closest(".row-action-portal")) closeRowActionMenu();
 });
+// Ghi nhớ nút gọi popup để sau khi đóng bằng X, backdrop hoặc Escape,
+// bàn phím quay lại đúng vị trí thay vì rơi về <body>.
+const popupOpeners = new Map();
+function rememberPopupOpener(id, fallback = null) {
+  const active = document.activeElement;
+  popupOpeners.set(id, active && active !== document.body && !active.closest(".app-modal-overlay, .project-form, .task-form") ? active : fallback);
+}
+function restorePopupOpener(id) {
+  const opener = popupOpeners.get(id);
+  popupOpeners.delete(id);
+  if (opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
+}
+
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    // Chỉ đóng popup trên cùng. Không để handler backdrop/form phía dưới đóng tiếp.
+    const visible = ["workItemModal", "workActionModal", "handbookDocumentModal", "deliveryOutputConfigModal", "contractInfoModal", "contractAppendixModal"]
+      .map((id) => document.getElementById(id))
+      .filter((el) => el && !el.classList.contains("is-hidden") && el.getClientRects().length)
+      .sort((a, b) => Number.parseInt(getComputedStyle(a).zIndex, 10) - Number.parseInt(getComputedStyle(b).zIndex, 10));
+    const top = visible.at(-1);
+    if (top) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (top.id === "workItemModal") closeWorkItemModal();
+      else if (top.id === "workActionModal") closeWorkActionModal();
+      else if (top.id === "handbookDocumentModal") closeHandbookDocumentModal();
+      else if (top.id === "deliveryOutputConfigModal") closeDeliveryOutputConfig();
+      else closeContractModal(top.id === "contractAppendixModal" ? "appendix" : "info");
+      return;
+    }
+  }
   if (event.key === "Escape" && rowActionPortal) {
     event.preventDefault();
     closeRowActionMenu({ restoreFocus: true });
     return;
   }
   if (event.key === "Tab") {
-    const visibleModal = [...document.querySelectorAll(".app-modal-overlay:not(.is-hidden) .app-modal-card, body > form.project-form:not(.is-hidden), body > form.task-form:not(.is-hidden), body > form.user-form:not(.is-hidden)")].at(-1);
+    const visibleModal = [...document.querySelectorAll(".app-modal-overlay:not(.is-hidden) .app-modal-card, #deliveryOutputConfigModal:not(.is-hidden) .modal-card, body > form.project-form:not(.is-hidden), body > form.task-form:not(.is-hidden), body > form.user-form:not(.is-hidden)")].at(-1);
     if (!visibleModal) return;
     const focusable = [...visibleModal.querySelectorAll("button:not([disabled]), input:not([disabled]):not([type='hidden']), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")]
       .filter((item) => item.offsetParent !== null);
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable.at(-1);
+    // Popup vừa mở (hoặc focus bị đẩy ra ngoài sau khi render lại): kéo focus vào
+    // trong thay vì để Tab chạy tiếp ở lớp nền phía sau.
+    if (!visibleModal.contains(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus({ preventScroll: true });
+      return;
+    }
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
@@ -3739,6 +3832,7 @@ new MutationObserver((records) => {
     if (node.nodeType === Node.ELEMENT_NODE) {
       if (node.matches?.(".row-actions, .user-row-actions, .project-task-actions")) enhanceRowActionContainer(node);
       enhanceRowActionMenus(node);
+      enhanceTableScrollRegions(node);
     }
   }));
 }).observe(document.body, { childList: true, subtree: true });
@@ -5653,12 +5747,17 @@ function openContractModal(kind = "info") {
     return;
   }
   const modal = document.querySelector(kind === "appendix" ? "#contractAppendixModal" : "#contractInfoModal");
-  if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
-  modal?.classList.remove("is-hidden");
+  if (!modal) return;
+  rememberPopupOpener(modal.id);
+  if (modal.parentElement !== document.body) document.body.appendChild(modal);
+  modal.classList.remove("is-hidden");
+  modal.querySelector('input:not([type="hidden"]):not([disabled])')?.focus();
 }
 
 function closeContractModal(kind = "info") {
-  document.querySelector(kind === "appendix" ? "#contractAppendixModal" : "#contractInfoModal")?.classList.add("is-hidden");
+  const id = kind === "appendix" ? "contractAppendixModal" : "contractInfoModal";
+  document.getElementById(id)?.classList.add("is-hidden");
+  restorePopupOpener(id);
 }
 
 async function saveProjectContractAppendix() {
@@ -7544,6 +7643,7 @@ async function openWorkItemModal(item = null) {
   const modal = document.querySelector("#workItemModal");
   const form = document.querySelector("#workItemForm");
   if (!modal || !form) return;
+  rememberPopupOpener("workItemModal", document.querySelector("#newWorkItemBtn"));
   await loadDirectoryUsers();
   form.reset();
   document.querySelector("#workItemFormError").textContent = "";
@@ -7580,6 +7680,7 @@ async function openWorkItemModal(item = null) {
 function closeWorkItemModal() {
   document.querySelector("#workItemModal")?.classList.add("is-hidden");
   document.querySelector("#workItemForm")?.reset();
+  restorePopupOpener("workItemModal");
 }
 
 async function uploadOperationalWorkFile(file, workItem, purpose = "source") {
@@ -7652,6 +7753,7 @@ function closeWorkActionModal() {
   document.querySelector("#workActionModal")?.classList.add("is-hidden");
   activeWorkAction = "";
   activeReportForm = null;
+  restorePopupOpener("workActionModal");
 }
 
 function reportSourceKind(field) {
@@ -7847,6 +7949,7 @@ async function openWorkActionModal(action, item) {
     openWorkItemModal(item);
     return;
   }
+  rememberPopupOpener("workActionModal");
   activeWorkAction = action;
   const modal = document.querySelector("#workActionModal");
   const title = document.querySelector("#workActionModalTitle");
@@ -13122,6 +13225,7 @@ function openHandbookDocumentModal({ scope = "handbook", category = "", projectI
     return;
   }
   if (modal.parentElement !== document.body) document.body.appendChild(modal);
+  rememberPopupOpener("handbookDocumentModal");
   document.querySelector("#handbookDocumentModalScope").textContent = getHandbookScopeLabel(activeScope);
   document.querySelector("#handbookDocumentModalTitle").textContent = doc ? "Sửa tài liệu" : "Thêm tài liệu";
   document.querySelector("#handbookDocumentScope").value = activeScope;
@@ -13155,6 +13259,7 @@ function openHandbookDocumentModal({ scope = "handbook", category = "", projectI
 
 function closeHandbookDocumentModal() {
   document.querySelector("#handbookDocumentModal")?.classList.add("is-hidden");
+  restorePopupOpener("handbookDocumentModal");
 }
 
 function renderHandbookCategoryPanels({ loading = false, error = "" } = {}) {
@@ -22686,6 +22791,7 @@ function setTaskFormKind(kind = "normal") {
  * tham số là Event chứ không phải chuỗi.
  */
 function resetTaskForm(kind = getSelectedTaskKind()) {
+  const wasOpen = !taskForm.classList.contains("is-hidden");
   taskPlanSource = null;
   taskWorkType.readOnly=false;
   if(taskExternalName) taskExternalName.readOnly=false;
@@ -22707,6 +22813,7 @@ function resetTaskForm(kind = getSelectedTaskKind()) {
   taskForm.classList.add("is-hidden");
   restoreTaskFormPlacement();
   modalBackdrop.classList.add("is-hidden");
+  if (wasOpen) restorePopupOpener("taskForm");
 }
 
 function restoreTaskFormPlacement() {
@@ -22717,6 +22824,7 @@ function restoreTaskFormPlacement() {
 }
 
 async function showTaskForm() {
+  if (!popupOpeners.has("taskForm")) rememberPopupOpener("taskForm", document.querySelector("#newTaskBtn"));
   await loadDirectoryUsers();
   renderProjectAssigneeOptions();
   hideAllForms();
@@ -22724,6 +22832,7 @@ async function showTaskForm() {
   taskForm.classList.remove("is-hidden");
   modalBackdrop.classList.remove("is-hidden");
   Anim.modalIn(taskForm);
+  taskForm.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled])')?.focus();
 }
 
 function validateTaskDates() {
@@ -26130,6 +26239,7 @@ function applyHcnsProjectRequest(indexValue = "") {
 }
 
 function resetForm() {
+  const wasOpen = !form.classList.contains("is-hidden");
   form.reset();
   projectId.value = "";
   selectedHcnsProjectRequest = null;
@@ -26154,9 +26264,11 @@ function resetForm() {
     projectsView.classList.add("is-hidden");
   }
   projectFormOpenedFromDetail = false;
+  if (wasOpen) restorePopupOpener("projectForm");
 }
 
 async function showProjectForm() {
+  if (!popupOpeners.has("projectForm")) rememberPopupOpener("projectForm", document.querySelector("#newProjectBtn"));
   await loadDirectoryUsers();
   renderProjectAssigneeOptions();
   hideAllForms();
@@ -26171,6 +26283,7 @@ async function showProjectForm() {
   form.classList.remove("is-hidden");
   modalBackdrop.classList.remove("is-hidden");
   Anim.modalIn(form);
+  form.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled])')?.focus();
 }
 
 function validateDates() {
@@ -26716,6 +26829,7 @@ newProjectBtn.addEventListener("click", () => {
     Toast.warn("Chỉ PM/Admin/Ban lãnh đạo được tạo dự án.");
     return;
   }
+  rememberPopupOpener("projectForm", newProjectBtn);
   resetForm();
   switchView("management");
   showProjectForm();
@@ -26727,6 +26841,7 @@ newTaskBtn.addEventListener("click", () => {
     Toast.info('Lập kế hoạch trước, sau đó chọn “Thêm công việc từ kế hoạch” trên dòng chi tiết.');
     return;
   }
+  rememberPopupOpener("taskForm", newTaskBtn);
   resetTaskForm(taskKindFlow);
   showTaskForm();
   taskForm.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -26773,6 +26888,7 @@ async function openDeliveryOutputConfig() {
   const body = document.querySelector("#deliveryOutputConfigBody");
   const errorHost = document.querySelector("#deliveryOutputConfigError");
   if (!modal || !body) return;
+  rememberPopupOpener("deliveryOutputConfigModal", document.querySelector("#deliveryOutputConfigBtn"));
   if (errorHost) errorHost.textContent = "";
   try {
     const data = await requestJson(`${API_BASE_URL}/${selectedProjectId}/delivery-output-config`);
@@ -26784,11 +26900,13 @@ async function openDeliveryOutputConfig() {
         </tr>`).join("")
       : `<tr><td colspan="3">Dự án chưa có đầu việc WBS nào để cấu hình.</td></tr>`;
     modal.classList.remove("is-hidden");
+    modal.querySelector('[data-delivery-output-close]')?.focus();
   } catch (error) { Toast.error(error.message); }
 }
 
 function closeDeliveryOutputConfig() {
   document.querySelector("#deliveryOutputConfigModal")?.classList.add("is-hidden");
+  restorePopupOpener("deliveryOutputConfigModal");
 }
 
 document.querySelector("#deliveryOutputConfigBtn")?.addEventListener("click", openDeliveryOutputConfig);

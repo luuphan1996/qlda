@@ -2,7 +2,12 @@
    Keep mobile rules and print layout in styles.css authoritative below 1041px. */
 @media screen and (min-width: 1041px) {
   :root {
-    --content-pad: clamp(16px, 1.25vw, 40px);
+    /* 24px là giá trị --content-pad của styles.css ở 621–1040px, nên công thức
+       phải *bắt đầu* từ 24px: clamp(16px, 1.25vw, 40px) cũ trả 16px tại 1041px
+       (1.25vw = 13px) và làm lề nhảy 24 → 16 đúng lúc màn hình rộng ra.
+       calc(13px + 1.05vw): 1041px → 23.9px (≈24), 1280 → 26.4px,
+       1920 → 33.2px, 2560 → 39.9px, ≥2688px → 40px. Liên tục, không bậc. */
+    --content-pad: clamp(24px, calc(13px + 1.05vw), 40px);
     --desktop-content-max: 2800px;
   }
 
