@@ -474,7 +474,7 @@ async function getSessionUser(token) {
   const result = await pool.query(
     `SELECT u.* FROM identity_sessions s
      JOIN identity_users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.expires_at > NOW()`,
+     WHERE s.token = $1 AND s.expires_at > NOW() AND u.status = 'active'`,
     [token],
   );
   return result.rows[0] || null;
@@ -776,7 +776,8 @@ async function updateUser(id, payload) {
       isPasswordReset,
     ],
   );
-  if (isPasswordReset) {
+  // Khóa tài khoản phải cắt phiên ngay, không đợi phiên hết hạn (tối đa 1 ngày).
+  if (isPasswordReset || payload.status === "locked") {
     await pool.query("DELETE FROM identity_sessions WHERE user_id = $1", [id]);
   }
   const user = publicUser(result.rows[0]);
@@ -1262,6 +1263,11 @@ initDatabaseWithRetry()
     console.error("identity-service failed to initialize database", error);
     process.exit(1);
   });
+
+// Promise bị bỏ quên không được kéo sập dịch vụ đăng nhập: ghi log rồi tiếp tục.
+process.on("unhandledRejection", (reason) => {
+  console.error("[identity-service] unhandledRejection:", reason instanceof Error ? reason.stack : reason);
+});
 
 process.on("SIGTERM", async () => {
   server.close();
