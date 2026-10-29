@@ -18176,6 +18176,7 @@ async function handleRequest(req, res) {
         sendJson(res, 200, await operationalWork.listWorkItems(actor, {
           view: url.searchParams.get("view") || "mine",
           projectId: url.searchParams.get("projectId") || "",
+          projectStatus: url.searchParams.get("projectStatus") || "",
           status: url.searchParams.get("status") || "",
           priority: url.searchParams.get("priority") || "",
           search: url.searchParams.get("q") || "",

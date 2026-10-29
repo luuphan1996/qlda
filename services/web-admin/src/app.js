@@ -5025,7 +5025,8 @@ async function loadOperationsToday({ force = false, background = false } = {}) {
 }
 
 async function loadWorkInbox(preferredId = "", { force = false, background = false } = {}) {
-  const query = new URLSearchParams({ view: activeWorkInboxView });
+  // Việc & duyệt chỉ tính dự án đang thực hiện (cùng việc nội bộ phòng).
+  const query = new URLSearchParams({ view: activeWorkInboxView, projectStatus: "active" });
   const projectId = document.querySelector("#workProjectFilter")?.value || "";
   const status = document.querySelector("#workStatusFilter")?.value || "all";
   const priority = document.querySelector("#workPriorityFilter")?.value || "all";
@@ -7253,9 +7254,9 @@ const OPERATIONAL_WORK_CLOSED_STATUSES = ["completed", "approved", "cancelled"];
  */
 function getActionCenterSummary() {
   const operationsLoaded = Boolean(operationsTodayLoaded);
-  const queues = operationsToday?.totals?.queues || {};
   // null = /operations/today chưa về, khác hẳn "0 hồ sơ chờ duyệt".
-  const awaitingApproval = operationsLoaded ? Number(queues.awaitingApproval || 0) : null;
+  // Đếm theo đúng danh sách khu Chờ duyệt (chỉ dự án đang thực hiện).
+  const awaitingApproval = operationsLoaded ? getWorkApprovalRows().length : null;
   const alerts = operationsLoaded ? Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0) : 0;
   const inboxLoaded = workInboxMineOpenCount !== null;
   const workItems = inboxLoaded
@@ -7293,10 +7294,18 @@ function renderActionCenterBadges() {
   return summary;
 }
 
+// Việc & duyệt chỉ tính dự án đang thực hiện. Khi danh sách dự án chưa tải thì
+// chưa biết trạng thái: giữ nguyên để không giấu hồ sơ nhầm.
+function isWorkActionProject(projectId) {
+  if (!projectId || !projects.length) return true;
+  const project = projects.find((item) => item.id === projectId);
+  return Boolean(project) && getProjectStatus(project) === "active";
+}
+
 function getWorkApprovalRows() {
   const items = Array.isArray(operationsToday?.items) ? operationsToday.items : [];
   return items
-    .filter((item) => item.queue === "awaitingApproval")
+    .filter((item) => item.queue === "awaitingApproval" && isWorkActionProject(item.projectId))
     .map((item) => {
       // Backend chỉ trả số lượng nằm trong title ("12 hồ sơ chi phí chờ PM duyệt"),
       // không có trường count riêng.
@@ -7346,7 +7355,9 @@ function renderWorkInbox() {
   if (projectFilter) {
     const selected = projectFilter.value;
     projectFilter.innerHTML = '<option value="">Tất cả</option><option value="internal">Nội bộ phòng</option>';
-    projects.forEach((project) => projectFilter.append(new Option(project.name, project.id)));
+    projects
+      .filter((project) => getProjectStatus(project) === "active")
+      .forEach((project) => projectFilter.append(new Option(project.name, project.id)));
     projectFilter.value = [...projectFilter.options].some((option) => option.value === selected) ? selected : "";
   }
   document.querySelectorAll("[data-work-view]").forEach((button) => button.classList.toggle("active", button.dataset.workView === activeWorkInboxView));
