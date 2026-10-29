@@ -1328,7 +1328,7 @@ function bootstrapOperationalUi() {
         <div class="command-actions">
           <button class="primary-button" type="button" data-command-action="operations">Xem việc vận hành hôm nay</button>
           <button class="ghost-button" type="button" data-command-action="projects">Xem danh mục dự án</button>
-          <button class="ghost-button" type="button" data-command-action="work">Mở Hộp việc đã giao</button>
+          <button class="ghost-button" type="button" data-command-action="work">Mở Việc &amp; duyệt</button>
         </div>
       </div>
       <div class="command-metrics" id="commandCenterMetrics"></div>
@@ -2511,7 +2511,7 @@ function bootstrapMobileUi() {
     document.body.insertAdjacentHTML("beforeend", `
       <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Điều hướng mobile">
         <a href="#/summary" data-mobile-nav="summary">${iconSvg("chart")}<span>Hôm nay</span></a>
-        <a href="#/work-items" data-mobile-nav="work-items">${iconSvg("tasks")}<span>Hộp việc</span><b class="is-hidden" id="mobileWorkBadge">0</b></a>
+        <a href="#/work-items" data-mobile-nav="work-items">${iconSvg("tasks")}<span>Việc &amp; duyệt</span><b class="is-hidden" id="mobileWorkBadge">0</b></a>
         <a href="#/qlda" data-mobile-nav="management">${iconSvg("project")}<span>Dự án</span></a>
         <button type="button" data-mobile-sheet-open="actions">${iconSvg("plus")}<span>Tác vụ</span></button>
         <button type="button" data-mobile-sheet-open="more">${iconSvg("more")}<span>Thêm</span></button>
@@ -2713,13 +2713,13 @@ function renderMobileTodayBrief() {
   const roleTitle = roleHomeProfiles.find((item) => item.key === role)?.title || session?.user?.role?.name || "Người dùng";
   const attentionProjects = projects.filter((project) => ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)).length;
   const operationTotal = Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0);
-  const workAttention = Number(operationsToday?.totals?.byCategory?.["work-items"] || 0);
+  const workAttention = getActionCenterSummary().total;
   host.innerHTML = `
     <div class="mobile-today-copy"><span>${escapeHtml(roleTitle)}</span><h3>Hôm nay cần xử lý gì?</h3><p>${escapeHtml(mobileRoleFocus[role] || "Theo dõi công việc và dự án trong phạm vi được giao")}</p></div>
     <div class="mobile-today-metrics">
       <button type="button" data-mobile-today="operations"><span>Cần xử lý</span><strong>${operationTotal}</strong></button>
       <button type="button" data-mobile-today="projects"><span>Dự án chú ý</span><strong>${attentionProjects}</strong></button>
-      <button type="button" data-mobile-today="work"><span>Hộp việc</span><strong>${workAttention}</strong></button>
+      <button type="button" data-mobile-today="work"><span>Việc &amp; duyệt</span><strong>${workAttention}</strong></button>
     </div>
   `;
 }
@@ -2790,13 +2790,7 @@ function renderMobileNavigation() {
   const route = typeof getRoute === "function" ? getRoute() : { section: "" };
   const activeKey = activeView === "projectDetail" ? "management" : route.section === "qlda" ? "management" : route.section;
   nav.querySelectorAll("[data-mobile-nav]").forEach((item) => item.classList.toggle("active", item.dataset.mobileNav === activeKey));
-  const attention = Number(operationalWorkSummary?.overdue || 0) + Number(operationalWorkSummary?.blocked || 0);
-  const badge = document.querySelector("#mobileWorkBadge");
-  if (badge) {
-    badge.textContent = attention > 99 ? "99+" : String(attention);
-    badge.classList.toggle("is-hidden", attention === 0);
-  }
-  renderMobileTodayBrief();
+  renderActionCenterBadges();
 }
 
 function syncMobileWorkInboxState() {
@@ -3377,6 +3371,12 @@ let projectCompanyAssets = [];
 let projectExternalEquipment = [];
 let projectPendingShipments = [];
 let operationsToday = { items: [], totals: {} };
+// Đánh dấu /operations/today đã về ít nhất một lần. Trước đó `operationsToday`
+// vẫn là object rỗng nên không phân biệt được "0 việc" với "chưa tải".
+let operationsTodayLoaded = false;
+// Số đầu việc đang mở của tôi, lấy từ snapshot /work-items?view=mine. null =
+// chưa có snapshot dùng được (badge phải ẩn, không được đoán là 0).
+let workInboxMineOpenCount = null;
 let operationsCategoryFilter = localStorage.getItem("tkda.operationsCategoryFilter") || "all";
 let operationsQueueFilter = localStorage.getItem("tkda.operationsQueueFilter") || "all";
 let operationalWorkItems = [];
@@ -3910,6 +3910,11 @@ function resetProjectDetailData(projectId) {
   projectContractsState = { contracts: [], summary: {} };
   loadedCostStoreProjectId = "";
   clearCostModuleDisplay();
+  // Chip tiến độ ở đầu trang thuộc về dự án trước đó. Xoá về "—" ngay khi đổi
+  // dự án; nếu tab mới không tải công việc thì openProjectDetail sẽ điền tiến
+  // độ tổng của dự án mới, còn tab có tải thì renderTaskStats ghi đè.
+  taskProgressTotal && (taskProgressTotal.textContent = "—");
+  managementHead?.style.setProperty("--project-progress", "0%");
 }
 
 async function loadProjectShellData(projectId = selectedProjectId) {
@@ -4074,6 +4079,14 @@ async function openProjectDetail(projectId, updateRoute = true, preferredTab = "
   resetProjectDetailData(projectId);
   selectedProjectId = projectId;
   renderManagedProjectHeader();
+  // Các tab dưới đây không tải danh sách công việc nên renderTaskStats không
+  // chạy: chip sẽ đứng ở "—" vừa reset dù dự án có tiến độ. Điền tiến độ tổng
+  // của chính dự án mới để chip không đọc thành "chưa có tiến độ".
+  if (["staff", "equipment", "audit", "config", "cost"].includes(activeTab)) {
+    const overviewProgress = clampProgressPercent(getProgress(projects.find((item) => item.id === projectId)));
+    if (taskProgressTotal) taskProgressTotal.textContent = formatChipPercent(overviewProgress);
+    managementHead?.style.setProperty("--project-progress", `${overviewProgress}%`);
+  }
   setupInfoEditMode = false;
   resetTaskForm();
   projectsView.classList.add("is-hidden");
@@ -4773,6 +4786,7 @@ async function applyRoute() {
   }
   if (route.section === "work-items") {
     switchView("work-items");
+    if (!operationsTodayLoaded) loadOperationsToday().then(() => { renderWorkApprovalQueue(); renderActionCenterBadges(); }).catch(() => {});
     const requestedView = route.params.get("view");
     if (["mine", "created", "all"].includes(requestedView)) activeWorkInboxView = requestedView;
     const requestedProjectId = route.params.get("projectId") || "";
@@ -4972,6 +4986,7 @@ async function loadOperationsToday({ force = false, background = false } = {}) {
   const key = `view:operations:${query.toString()}`;
   const commitOperations = (data) => {
     operationsToday = data || { items: [], totals: {} };
+    operationsTodayLoaded = true;
     renderOperationsToday();
   };
   const execute = ({ force: retryForce = force, background: retryBackground = background } = {}) => dataCoordinator.run({
@@ -5007,6 +5022,10 @@ async function loadWorkInbox(preferredId = "", { force = false, background = fal
   const commitSnapshot = (snapshot) => {
     operationalWorkItems = snapshot.rows;
     operationalWorkSummary = snapshot.summary;
+    // Nguồn đếm chung chỉ lấy từ "Việc của tôi" không lọc, để badge không đổi theo bộ lọc.
+    if (query.get("view") === "mine" && !projectId && status === "all" && priority === "all" && !search) {
+      workInboxMineOpenCount = (snapshot.rows || []).filter((row) => !["completed", "approved", "cancelled", "done", "closed"].includes(String(row.status || "").toLowerCase())).length;
+    }
     renderWorkInbox();
   };
   const execute = ({ force: retryForce = force, background: retryBackground = background } = {}) => dataCoordinator.run({
@@ -5015,7 +5034,7 @@ async function loadWorkInbox(preferredId = "", { force = false, background = fal
     force: retryForce,
     background: retryBackground || operationalWorkItems.length > 0,
     staleMs: UI_DATA_STALE_MS,
-    label: "Hộp việc",
+    label: "Việc & duyệt",
     host: "#workInboxView",
     retry: execute,
     onFresh: (entry) => entry.value && commitSnapshot(entry.value),
@@ -7083,7 +7102,7 @@ function renderOperationsToday() {
     attendance: "Chấm công",
     handbook: "Tài liệu phòng",
     cost: "Chi phí",
-    "work-items": "Hộp việc",
+    "work-items": "Việc & duyệt",
     general: "Khác",
   };
   const queueLabels = {
@@ -7098,7 +7117,8 @@ function renderOperationsToday() {
     if (count) count.textContent = "0 việc";
     list.innerHTML = `<div class="empty-state inline-empty"><strong>Chưa có việc cần xử lý</strong><p>Health engine chưa phát hiện rủi ro vận hành trong danh mục hiện tại.</p></div>`;
     renderCommandCenter([...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).filter((project) => ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)));
-    renderMobileTodayBrief();
+    renderWorkApprovalQueue();
+    renderActionCenterBadges();
     return;
   }
   const byCategory = operationsToday?.totals?.byCategory || {};
@@ -7135,9 +7155,10 @@ function renderOperationsToday() {
       ${item.dueAt ? `<time>Hạn xử lý: ${escapeHtml(formatDateTime(item.dueAt))}</time>` : ""}
       <em><span>${escapeHtml(item.primaryAction?.label || item.actionLabel || "Mở xử lý")}</span>${item.evidence ? ` · ${escapeHtml(item.evidence)}` : ""}</em>
     </button>
-  `).join("") : `<div class="empty-state inline-empty"><strong>Không có việc trong nhóm này</strong><p>Chọn nhóm khác để xem danh sách điều hành hôm nay.</p></div>`}${hiddenCount ? `<button class="operation-show-more" type="button" data-operation-category="${escapeHtml(activeCategory)}">Còn ${hiddenCount} việc khác · lọc nhóm hoặc mở Hộp việc để xử lý tiếp</button>` : ""}`;
+  `).join("") : `<div class="empty-state inline-empty"><strong>Không có việc trong nhóm này</strong><p>Chọn nhóm khác để xem danh sách điều hành hôm nay.</p></div>`}${hiddenCount ? `<button class="operation-show-more" type="button" data-operation-category="${escapeHtml(activeCategory)}">Còn ${hiddenCount} việc khác · lọc nhóm hoặc mở Việc &amp; duyệt để xử lý tiếp</button>` : ""}`;
   renderCommandCenter([...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).filter((project) => ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)));
-  renderMobileTodayBrief();
+  renderWorkApprovalQueue();
+  renderActionCenterBadges();
 }
 
 const operationalWorkStatusLabels = {
@@ -7197,6 +7218,101 @@ function getVisibleOperationalWorkItems() {
   return operationalWorkItems;
 }
 
+const OPERATIONAL_WORK_CLOSED_STATUSES = ["completed", "approved", "cancelled"];
+
+/**
+ * Một nguồn số duy nhất cho mọi chỗ hiển thị "cần xử lý": nav Việc & duyệt,
+ * badge bottom nav, brief mobile và khu Chờ duyệt. Trước đây mỗi nơi tự đếm
+ * một kiểu (cảnh báo vận hành, việc quá hạn...) nên cùng lúc hiện nhiều số khác nhau.
+ */
+function getActionCenterSummary() {
+  const operationsLoaded = Boolean(operationsTodayLoaded);
+  const queues = operationsToday?.totals?.queues || {};
+  // null = /operations/today chưa về, khác hẳn "0 hồ sơ chờ duyệt".
+  const awaitingApproval = operationsLoaded ? Number(queues.awaitingApproval || 0) : null;
+  const alerts = operationsLoaded ? Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0) : 0;
+  const inboxLoaded = workInboxMineOpenCount !== null;
+  const workItems = inboxLoaded
+    ? Number(workInboxMineOpenCount)
+    : Number(operationalWorkSummary?.overdue || 0) + Number(operationalWorkSummary?.blocked || 0);
+  return {
+    workItems,
+    awaitingApproval,
+    alerts,
+    // Badge chỉ hiện khi đã có ít nhất một nguồn số thật.
+    loaded: operationsLoaded || inboxLoaded,
+    total: workItems + Number(awaitingApproval || 0),
+  };
+}
+
+function formatActionBadgeCount(value) {
+  const count = Number(value || 0);
+  return count > 99 ? "99+" : String(count);
+}
+
+function renderActionCenterBadges() {
+  const summary = getActionCenterSummary();
+  // Các node này được tạo động trong nav/mobile nav nên phải query lại mỗi lần.
+  const navCount = document.querySelector("#workInboxNavCount");
+  if (navCount) {
+    navCount.textContent = formatActionBadgeCount(summary.total);
+    navCount.classList.toggle("is-hidden", summary.total === 0);
+  }
+  const mobileBadge = document.querySelector("#mobileWorkBadge");
+  if (mobileBadge) {
+    mobileBadge.textContent = formatActionBadgeCount(summary.total);
+    mobileBadge.classList.toggle("is-hidden", !summary.loaded || summary.total === 0);
+  }
+  renderMobileTodayBrief();
+  return summary;
+}
+
+function getWorkApprovalRows() {
+  const items = Array.isArray(operationsToday?.items) ? operationsToday.items : [];
+  return items
+    .filter((item) => item.queue === "awaitingApproval")
+    .map((item) => {
+      // Backend chỉ trả số lượng nằm trong title ("12 hồ sơ chi phí chờ PM duyệt"),
+      // không có trường count riêng.
+      const match = String(item.title || "").match(/(\d+)\s+(hồ sơ chi phí|dòng chấm công)/);
+      return {
+        id: item.id || `${item.projectId || ""}:${item.category || ""}`,
+        projectId: item.projectId || "",
+        projectName: item.projectName || "Dự án",
+        typeLabel: ({ cost: "Chi phí", attendance: "Chấm công", equipment: "Thiết bị", "work-items": "Công việc" })[item.category] || "Hồ sơ",
+        itemCount: match ? Number(match[1]) : null,
+        waitingDays: Number(item.waitingDays || 0),
+        tab: item.actionTab || ({ cost: "cost", attendance: "attendance", equipment: "equipment" })[item.category] || "overview",
+      };
+    });
+}
+
+function renderWorkApprovalQueue() {
+  const section = document.querySelector("#workApprovalQueue");
+  const list = document.querySelector("#workApprovalList");
+  if (!section || !list) return;
+  const rows = getWorkApprovalRows();
+  const counter = document.querySelector("#workApprovalQueueCount");
+  if (counter) counter.textContent = String(rows.length);
+  section.classList.toggle("is-hidden", rows.length === 0);
+  if (!rows.length) {
+    list.innerHTML = "";
+    return;
+  }
+  list.innerHTML = rows.map((row) => `
+    <div class="work-approval-row">
+      <div class="work-approval-main">
+        <strong>${escapeHtml(row.projectName)}</strong>
+        <span class="work-approval-meta">
+          <span class="work-approval-type">${escapeHtml(row.typeLabel)}</span>
+          ${row.itemCount !== null ? `<span>${escapeHtml(String(row.itemCount))} mục</span>` : ""}
+          <span>${row.waitingDays > 0 ? `chờ ${escapeHtml(String(row.waitingDays))} ngày` : "chờ duyệt hôm nay"}</span>
+        </span>
+      </div>
+      <a class="ghost-button work-approval-open" href="${escapeHtml(projectDetailHash(row.projectId, row.tab))}" data-work-approval-open="${escapeHtml(row.id)}">Mở</a>
+    </div>`).join("");
+}
+
 function renderWorkInbox() {
   const list = document.querySelector("#workItemList");
   if (!list) return;
@@ -7223,20 +7339,19 @@ function renderWorkInbox() {
     const element = document.querySelector(selector);
     if (element) element.textContent = value;
   });
-  const navCount = document.querySelector("#workInboxNavCount");
-  const attentionCount = Number(operationalWorkSummary.overdue || 0) + Number(operationalWorkSummary.blocked || 0);
-  if (navCount) {
-    navCount.textContent = attentionCount > 99 ? "99+" : String(attentionCount);
-    navCount.classList.toggle("is-hidden", attentionCount === 0);
-  }
+  renderActionCenterBadges();
   const rows = getVisibleOperationalWorkItems();
   const meta = document.querySelector("#workListMeta");
   if (meta) meta.textContent = `${rows.length}/${operationalWorkItems.length} đầu việc`;
   if (!rows.length) {
-    const opTotal = Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0);
-    const hasOnlyMineEmpty = activeWorkInboxView === "mine" && workSummaryFilter === "all" && !operationalWorkItems.length && opTotal > 0;
+    const summary = getActionCenterSummary();
+    const hasOnlyMineEmpty = activeWorkInboxView === "mine" && workSummaryFilter === "all" && !operationalWorkItems.length;
     list.innerHTML = hasOnlyMineEmpty
-      ? `<div class="empty-state inline-empty"><strong>Hộp việc đã giao đang trống</strong><p>Hiện có ${escapeHtml(String(opTotal))} cảnh báo vận hành trong Trung tâm điều hành. Dùng cảnh báo để phân luồng trước khi giao thành đầu việc thật.</p><button class="ghost-button" type="button" data-work-empty-action="operations">Xem cảnh báo vận hành</button>${canCreateOperationalRootWork() ? '<button class="primary-button" type="button" data-work-empty-action="create">Giao việc từ cảnh báo</button>' : ''}</div>`
+      ? `<div class="empty-state inline-empty">
+          <strong>Bạn không có đầu việc nào đang mở.</strong>
+          ${summary.awaitingApproval > 0 ? `<p>Có ${escapeHtml(String(summary.awaitingApproval))} hồ sơ chờ bạn duyệt — xem mục Chờ duyệt ở trên.</p>` : "<p>Việc được giao cho bạn sẽ xuất hiện ở đây.</p>"}
+          <div class="empty-state-actions"><a class="ghost-button" href="#/summary">Xem cảnh báo dự án</a>${canCreateOperationalRootWork() ? '<button class="primary-button" type="button" data-work-empty-action="create">Giao việc mới</button>' : ""}</div>
+        </div>`
       : '<div class="empty-state inline-empty"><strong>Không có đầu việc phù hợp</strong><p>Điều chỉnh phạm vi hoặc bộ lọc để xem dữ liệu khác.</p></div>';
     syncMobileWorkInboxState();
     return;
@@ -7324,7 +7439,7 @@ function renderOperationalWorkDetail() {
   }
   const latest = item.latestSubmission;
   pane.innerHTML = `
-    <button class="mobile-work-back" type="button" data-mobile-work-back>${iconSvg("arrow-l")}<span>Danh sách Hộp việc</span></button>
+    <button class="mobile-work-back" type="button" data-mobile-work-back>${iconSvg("arrow-l")}<span>Danh sách Việc &amp; duyệt</span></button>
     <header class="work-detail-head">
       <div><span class="work-status work-status-${escapeHtml(item.status)}">${escapeHtml(knownUiLabel(operationalWorkStatusLabels, item.status))}</span><span class="work-priority work-priority-${escapeHtml(item.priority)}">${escapeHtml(knownUiLabel(operationalWorkPriorityLabels, item.priority))}</span></div>
       <strong>${escapeHtml(item.code)}</strong>
@@ -8108,6 +8223,14 @@ function formatProgressPercent(value) {
   return formatPercent(number);
 }
 
+// Nhãn chip tiến độ ở đầu trang chi tiết dự án: luôn một chữ số thập phân
+// (vi-VN dùng dấu phẩy) để chip không nhảy độ rộng giữa các dự án.
+function formatChipPercent(value) {
+  const number = Number(value);
+  const safe = Number.isFinite(number) ? number : 0;
+  return `${safe.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
 function clampProgressPercent(value, fallback = 0) {
   const number = Number(value);
   const safe = Number.isFinite(number) ? number : fallback;
@@ -8437,7 +8560,7 @@ function renderTaskStats() {
   const progress = taskDataMatchesSelectedProject
     ? getTaskProgressPercent({ rounded: false })
     : getProgress(getSelectedProject());
-  const progressText = formatProgressPercent(progress);
+  const progressText = formatChipPercent(progress);
 
   // Only cache when task data belongs to the selected project.
   if (taskDataMatchesSelectedProject) {
@@ -25769,7 +25892,7 @@ function switchView(view) {
     });
   } else if (view === "work-items") {
     pageEyebrow.textContent = "Điều hành hằng ngày";
-    pageTitle.textContent = "Hộp việc";
+    pageTitle.textContent = "Việc & duyệt";
   } else if (view === "handbook") {
     pageEyebrow.textContent = "Kho tri thức TKDA";
     pageTitle.textContent = "Tài liệu phòng TKDA";
@@ -28788,7 +28911,7 @@ function stopNotifications() {
 }
 function setBadge(count) {
   if (!notifBadge) return;
-  notifBadge.textContent = count > 99 ? "99+" : String(count);
+  notifBadge.textContent = count > 9 ? "9+" : String(count);
   notifBadge.classList.toggle("is-hidden", !count);
 }
 async function refreshUnread() {
@@ -29365,7 +29488,10 @@ function setInformationFocus(enabled, { persist = true } = {}) {
   }
 }
 
-setInformationFocus(readInformationFocusPreference(), { persist: false });
+// Chế độ "Tập trung điều hành" cũ che mất phần lớn giao diện và không còn
+// nút thoát rõ ràng trên mobile — luôn khởi động ở trạng thái tắt, không ghi
+// đè lựa chọn người dùng đã lưu để họ vẫn bật lại được bằng tay.
+setInformationFocus(false, { persist: false });
 informationFocusBtn?.addEventListener("click", () => {
   const enabled = !document.body.classList.contains("operations-focus-mode");
   setInformationFocus(enabled);

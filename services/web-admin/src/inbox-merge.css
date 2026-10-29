@@ -1,1 +1,71 @@
-/* gd-W1b — Việc & duyệt: khu Chờ duyệt (bổ sung ở attempt 2). */
+/* gd-W1b — Việc & duyệt: khu "Chờ duyệt" (dữ liệu từ /operations/today, hàng chờ awaitingApproval).
+   Màu chữ đạt AA: #0f172a / #475569 / #0e7490 trên nền trắng. */
+.work-approval-queue {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #0e7490;
+  border-radius: 12px;
+  background: #fff;
+}
+.work-approval-queue.is-hidden { display: none; }
+.work-approval-queue > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #0f172a;
+}
+.work-approval-count {
+  display: inline-flex;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #0e7490;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+#workApprovalList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.work-approval-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.work-approval-main { flex: 1 1 auto; min-width: 0; }
+.work-approval-main strong {
+  display: block;
+  overflow: hidden;
+  color: #0f172a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-approval-meta { color: #475569; font-size: 13px; }
+.work-approval-type {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0e7490;
+  font-size: 12px;
+  font-weight: 600;
+}
+.work-approval-open { flex: 0 0 auto; min-height: 40px; }
+[data-theme="dark"] .work-approval-queue { border-color: #334155; border-left-color: #22d3ee; background: #0f172a; }
+[data-theme="dark"] .work-approval-queue > div:first-child,
+[data-theme="dark"] .work-approval-main strong { color: #f1f5f9; }
+[data-theme="dark"] .work-approval-row { background: #1e293b; }
+[data-theme="dark"] .work-approval-meta { color: #a4b1c4; }
+[data-theme="dark"] .work-approval-type { background: #164e63; color: #cffafe; }
+@media (max-width: 620px) {
+  .work-approval-row { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .work-approval-open { align-self: stretch; }
+}
