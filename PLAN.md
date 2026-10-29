@@ -3,6 +3,11 @@
 Người đọc: Dev / AI agent, Phó bộ phận. Cập nhật: 2026-10-24.
 Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định · ✅ xong. Làm xong việc nào thì sửa trạng thái việc đó ngay. Quyết định phát sinh thì ghi vào `contexte/quyet-dinh.md`.
 
+## Vận hành tạm — 2026-10-29
+
+- ✅ Theo duyệt của người dùng: chuyển chứng từ/tệp xuất/events mới sang `/home/fsi/QLDA-local-data`, giữ PostgreSQL hiện tại, backup local 21:00.
+- ⬜ Khi NAS mở lại: đối chiếu và sao chép dữ liệu local lên NAS, xác minh backup rồi mới chuyển về; hướng dẫn tại `/home/fsi/QLDA-local-data/operations/HUONG-DAN.md`.
+
 ## A. Bảo mật và vận hành (ưu tiên cao)
 
 | # | Việc | Trạng thái | Ghi chú |
@@ -45,6 +50,31 @@ Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định ·
 | D6 | Khi luồng PR chạy ổn: bỏ dần quy trình gói `livrables/trien-khai/` | ⬜ |
 | D7 | Cho Codex làm việc trong worktree riêng, không sửa thẳng prod | ⏸ |
 | D4 | Chuyển 6 tài liệu trong `docs/` sang `livrables/` | ⏸ |
+
+## F. Chức năng mới: gói 1, Bảng điều hành và cảnh báo sớm
+
+BRD: `livrables/brd-phuong-an/brd-bang-dieu-hanh-canh-bao-som-2026-10-24.md`
+
+| # | Việc | Trạng thái | Ghi chú |
+|---|---|---|---|
+| F0 | Duyệt BRD và chốt các điểm D1–D6 | ⏸ | Người dùng |
+| F1 | Đợt 1: `portfolio-health.js`, chi phí thực, API đọc, bảng danh mục và chi tiết đèn | ⬜ | Khoảng 4 ngày công |
+| F2 | Đợt 2: ngưỡng cấu hình được, ảnh chụp hằng ngày, xu hướng, cảnh báo trong hệ thống | ⬜ | Khoảng 2 ngày công |
+| F3 | Đợt 3: Telegram (liên kết tài khoản, tóm tắt 08:00, tin đỏ ngay, nhắc Leader 16:30) | ⬜ | Khoảng 2 ngày công |
+| F4 | Gói 2–4: kế hoạch so với thực tế, giảm thao tác, báo cáo tự sinh, Zalo OA | ⬜ | Sau gói 1 |
+
+## G. Rà soát tổng thể giao diện và logic (24/10)
+
+Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
+
+| # | Việc | Trạng thái | Ghi chú |
+|---|---|---|---|
+| G0 | P0: gate "Thiết lập dự án bắt buộc" chặn chấm công / chi phí ở 10/12 dự án đang chạy từ 23/10 14:08 | ⏸ | Chờ người dùng chọn cách xử lý |
+| G1 | L1–L7: quá hạn giả, dự án hoàn thành vẫn nhận công, 3 số tiến độ, dự báo 500 FTE, KPI "Đang thực hiện", dữ liệu thử, PM trùng Leader | ⏸ | Chờ chốt nghiệp vụ |
+| G2 | U1–U8: quá tải tín hiệu, 4 chỗ thông báo, Hôm nay theo vai trò, header/tab, điện thoại, CSS | ⏸ | Sau G0–G1 |
+| G3 | UAT giao diện thực tế 29/10 (bộ skill RampStack) và phương án tối ưu 4 đợt | ✅ 29/10 | `livrables/bao-cao/phuong-an-toi-uu-giao-dien-uat-2026-10-29.md`. Gate vẫn chặn 10/13 dự án trên prod |
+| G4 | Đợt 0: merge và deploy `fix/toi-uu-dot-1` (tắt gate), sau đó UAT vòng 2 các form chấm công và chi phí | ⏸ | Chờ người dùng duyệt |
+| G5 | Đợt 1–3: Hôm nay theo vai trò, điều hướng và điện thoại, design token | ⏸ | Chờ chốt 5 câu hỏi ở mục 6 của báo cáo |
 
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 

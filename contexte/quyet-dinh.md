@@ -1,8 +1,34 @@
 # Nhật ký quyết định
 
+## 2026-10-29: Lưu cục bộ tạm khi chủ động tắt NAS
+- **Người quyết:** người dùng yêu cầu lưu ở máy hiện tại, xác nhận “rồi nhé” sau phương án và tạo chốt cho phép production.
+- **Phạm vi:** cấu hình vận hành ngoài mã ứng dụng, kho `/home/fsi/QLDA-local-data`, backup local 21:00; giữ nguyên DB `.native/pgdata` và dữ liệu NAS. Không sửa .env.server.
+- **Trở lại NAS:** không tự chuyển; sao chép và đối chiếu tệp, giữ log sự kiện riêng, backup NAS và xác minh trước khi hoàn nguyên. Hướng dẫn: `/home/fsi/QLDA-local-data/operations/HUONG-DAN.md`.
+
 Quyết định mới thêm lên đầu. Ghi ngày, ai quyết, nội dung, lý do. Quyết định bị thay thế thì không xóa mà ghi "Thay bởi …".
 
 ---
+
+## 2026-10-24: Rà soát tổng thể, vòng 1 (gate thiết lập, quá hạn giả, dự án hoàn thành, nguồn tiến độ)
+- **Người quyết:** người dùng (trả lời 4 câu hỏi sau rà soát)
+- **Nội dung:**
+  - Gate "Thiết lập dự án bắt buộc" (`project-startup.js`): **tắt tạm thời** để vận hành lại ngay. Sau đó thiết kế lại luồng thiết lập.
+  - Dự án có ngày giữ chỗ (ngày bắt đầu = ngày kết thúc) hoặc chưa có PM: chuyển sang trạng thái hiển thị **"Chưa lập kế hoạch"**, không tính quá hạn, đưa vào nhóm riêng "Cần PM nhận và đặt ngày".
+  - Dự án hoàn thành: **giữ như hiện tại**, vẫn cho nhập công. Chỉ ẩn các việc chờ của dự án hoàn thành khỏi màn BLĐ.
+  - Tiến độ chính thức: **sản lượng theo trọng số WBS**, hiển thị một số duy nhất. Các số khác chỉ nằm trong phần chi tiết.
+- **Báo cáo:** `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
+- **Lý do:** từ 23/10 14:08, gate chặn chấm công và chi phí ở 10/12 dự án đang chạy. Cảnh báo giả và việc có nhiều số tiến độ làm BLĐ hiểu sai tình hình.
+
+## 2026-10-24: Chương trình chức năng mới, gói 1 là Bảng điều hành và cảnh báo sớm
+- **Người quyết:** người dùng (hỏi đáp 4 vòng)
+- **Nội dung:**
+  - Làm cả 4 nhóm (điều hành, giảm thao tác, kế hoạch so với thực tế, chi phí). Gói đầu là bảng điều hành và cảnh báo sớm.
+  - Backend dùng chung, giao diện làm trên QLDA trước. Quy trình: BRD → duyệt → code từng gói.
+  - Đèn tổng lấy đèn xấu nhất. Chi phí so với dự toán. BLĐ/Admin thấy tất cả, PM thấy dự án mình.
+  - Dự án quá hạn mà vẫn active thì đỏ. Chi phí thiết bị `pending` tính là chi phí thật.
+  - Kênh gửi: trong hệ thống và Telegram (Zalo sau). Báo cáo tự sinh để giai đoạn sau.
+- **Tài liệu:** `livrables/brd-phuong-an/brd-bang-dieu-hanh-canh-bao-som-2026-10-24.md`
+- **Lý do:** BLĐ phải mở từng dự án mới biết tình hình; chưa có tín hiệu về chi phí và xu hướng.
 
 ## 2026-10-24: Thiết lập Git cục bộ và danh tính commit
 - **Người quyết:** người dùng yêu cầu tiếp tục tầng 3, chọn tên luupro1996 và email GitHub riêng tư 11484832+luupro1996@users.noreply.github.com.

@@ -152,7 +152,12 @@ function proxy(req, res, target, rewritePath) {
 }
 
 function serveFile(req, res) {
-  const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  let requestUrl;
+  try {
+    requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  } catch (_) {
+    return send(res, 400, "Bad request");
+  }
   const safeRequest = sanitizeRequestUrl(requestUrl);
   if (safeRequest.changed) {
     const search = safeRequest.sanitized.searchParams.toString();
@@ -185,7 +190,13 @@ function serveFile(req, res) {
     return proxy(req, res, identityTarget, requestUrl.pathname.replace(/^\/api\/identity/, "") + requestUrl.search);
   }
 
-  const relative = decodeURIComponent(requestUrl.pathname === "/" ? "/index.html" : requestUrl.pathname);
+  let relative;
+  try {
+    relative = decodeURIComponent(requestUrl.pathname === "/" ? "/index.html" : requestUrl.pathname);
+  } catch (_) {
+    return send(res, 400, "Bad request");
+  }
+  if (relative.includes("\0")) return send(res, 400, "Bad request");
   const filePath = path.normalize(path.join(webRoot, relative));
   if (filePath !== webRoot && !filePath.startsWith(`${webRoot}${path.sep}`)) {
     return send(res, 403, "Forbidden");
@@ -257,7 +268,12 @@ function redirectToHttps(req, res, requestUrl) {
 }
 
 http.createServer((req, res) => {
-  const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  let requestUrl;
+  try {
+    requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  } catch (_) {
+    return send(res, 400, "Bad request");
+  }
   if (redirectHttpToHttps && requestUrl.pathname !== "/health") return redirectToHttps(req, res, requestUrl);
   return serveFile(req, res);
 }).listen(httpPort, "0.0.0.0", () => {
