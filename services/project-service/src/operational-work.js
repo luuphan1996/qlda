@@ -592,12 +592,18 @@ function createOperationalWorkService({
     else if (view === "created") add("wi.assigner_id = ?", actorId(actor));
     else if (view === "approval") clauses.push("FALSE");
     else if (!isPrivileged(actor)) {
-      const projectResult = await pool.query("SELECT id FROM projects");
-      const managedProjectIds = [];
-      for (const project of projectResult.rows) {
-        const access = await getProjectAccess(project.id, actor);
-        if (access.role === "manager") managedProjectIds.push(project.id);
-      }
+      // Khi đã lọc theo một dự án, chỉ cần quyền của đúng dự án đó: điều kiện
+      // `wi.project_id = <projectId>` bên dưới đã loại mọi dự án khác khỏi
+      // `ANY(managed)`, nên kết quả giống hệt việc kiểm quyền toàn bộ dự án
+      // (trước đây 5 truy vấn × mọi dự án, tuần tự — 450–700 ms mỗi lần mở dự án).
+      const scopedProjectId = filters.projectId && filters.projectId !== "internal" ? String(filters.projectId) : "";
+      const projectRows = scopedProjectId
+        ? [{ id: scopedProjectId }]
+        : (await pool.query("SELECT id FROM projects")).rows;
+      const accessList = await Promise.all(projectRows.map((project) => getProjectAccess(project.id, actor)));
+      const managedProjectIds = projectRows
+        .filter((project, index) => accessList[index]?.role === "manager")
+        .map((project) => project.id);
       params.push(actorId(actor), managedProjectIds);
       clauses.push(`(wi.assigner_id = $${params.length - 1} OR EXISTS (SELECT 1 FROM operational_work_assignees visible WHERE visible.work_item_id = wi.id AND visible.user_id = $${params.length - 1}) OR wi.project_id = ANY($${params.length}::uuid[]))`);
     }

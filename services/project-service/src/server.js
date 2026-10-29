@@ -2722,7 +2722,42 @@ async function removeProjectLeader(projectId, leaderId) {
   return Boolean(result.rowCount);
 }
 
+// Memo quyền dự án TRONG PHẠM VI MỘT REQUEST.
+//
+// authorizeRequest kiểm quyền ở đầu request, rồi handler lại gọi
+// getProjectAccess cho đúng dự án đó (mở dự án, /intelligence, /startup, staff…)
+// → 2 lần × 5 truy vấn cho mỗi request của user thường. Khoá là chính đối tượng
+// actor do getSessionUser tạo ra (mỗi request một object mới), nên entry sống
+// đúng vòng đời request và bị GC cùng actor: KHÔNG có TTL liên request, thu hồi
+// quyền vẫn có hiệu lực ngay ở request kế tiếp.
+//
+// Chỉ bật cho GET (xem enableProjectAccessMemo): request ghi có thể thay đổi
+// thành viên/quyền (thêm–xóa staff, leader, PM) nên không được dùng lại kết quả
+// đã tính trước thao tác ghi.
+const requestProjectAccessMemo = new WeakMap();
+
+function enableProjectAccessMemo(actor) {
+  if (!actor || typeof actor !== "object") return;
+  if (!requestProjectAccessMemo.has(actor)) requestProjectAccessMemo.set(actor, new Map());
+}
+
 async function getProjectAccess(projectId, actor = {}) {
+  const memo = actor && typeof actor === "object" ? requestProjectAccessMemo.get(actor) : null;
+  if (!memo) return computeProjectAccess(projectId, actor);
+  const key = String(projectId);
+  if (memo.has(key)) return memo.get(key);
+  const pending = computeProjectAccess(projectId, actor);
+  memo.set(key, pending);
+  try {
+    return await pending;
+  } catch (error) {
+    // Không giữ lại lần tính lỗi, để lần gọi sau trong cùng request thử lại.
+    memo.delete(key);
+    throw error;
+  }
+}
+
+async function computeProjectAccess(projectId, actor = {}) {
   if (!isUuid(projectId)) return { exists: false, view: false, manage: false, attendance: false, cost: false, role: "" };
   if (isCostAdmin(actor)) {
     const exists = await pool.query("SELECT 1 FROM projects WHERE id = $1", [projectId]);
@@ -17951,6 +17986,10 @@ async function handleRequest(req, res) {
       sendJson(res, 403, { code:"ACCOUNT_SETUP_REQUIRED", step:accountStartupStep(actor), error:"Hoàn tất xác minh email và thông tin cá nhân trước khi vào quản lý dự án." }); return;
     }
 
+    // Memo quyền dự án chỉ cho request đọc: request ghi có thể đổi thành viên
+    // (staff/leader/PM) nên phải kiểm lại quyền sau thao tác.
+    if (req.method === "GET") enableProjectAccessMemo(actor);
+
     // Realtime change stream: mọi người dùng đã đăng nhập được nhận thông báo
     // "có thay đổi" (chỉ id/loại thực thể, không kèm nội dung). Đặt trước
     // authorizeRequest vì stream không gắn với một tài nguyên cụ thể nào.
@@ -19659,7 +19698,11 @@ async function handleRequest(req, res) {
         return;
       }
       const project = toApiProject(projectRow);
-      project.access = await getProjectAccess(project.id, await getSessionUser(getBearerToken(req)));
+      // Dùng lại actor đã xác thực ở đầu request thay vì gọi getSessionUser lần
+      // nữa: cùng token → cùng người dùng, nhưng nhờ vậy getProjectAccess bên
+      // dưới dùng lại được kết quả authorizeRequest đã tính (memo trong request),
+      // bỏ 1 truy vấn session + 5 truy vấn quyền cho mỗi lần mở dự án.
+      project.access = await getProjectAccess(project.id, actor);
       const withSummary = ["1", "true"].includes(String(url.searchParams.get("summary") || "").toLowerCase());
       sendJson(res, 200, withSummary ? await withProjectLightSummary(project) : project);
       return;
