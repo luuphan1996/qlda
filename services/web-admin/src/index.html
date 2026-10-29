@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="plan-builder.css?v=20261014-pb1">
   <link rel="stylesheet" href="desktop-layout.css?v=20261023-plan-actions-v7">
   <link rel="stylesheet" href="theme-contrast.css?v=20261029-giao-dien-w3">
+  <link rel="stylesheet" href="inbox-merge.css?v=20261029-giao-dien-w1b">
+  <link rel="stylesheet" href="mobile-compact.css?v=20261029-giao-dien-w2c">
 </head>
 <body>
   <main class="login-screen" id="loginScreen">
@@ -169,7 +171,7 @@
         <div class="topbar-actions">
           <button class="ghost-button is-hidden" id="backToProjectsBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span class="btn-label"> Danh sách</span></button>
           <button class="ghost-button icon-only-btn" id="themeToggleBtn" type="button" title="Sáng/Tối (T)" aria-label="Chuyển giao diện sáng/tối">☽</button>
-          <button class="ghost-button information-focus-btn" id="informationFocusBtn" type="button" aria-pressed="true" title="Chỉ hiện thông tin phục vụ điều hành">
+          <button class="ghost-button information-focus-btn is-hidden" id="informationFocusBtn" type="button" aria-pressed="true" hidden title="Chỉ hiện thông tin phục vụ điều hành">
             <span aria-hidden="true">◎</span><span class="btn-label"> Tập trung điều hành</span>
           </button>
 
@@ -2071,7 +2073,7 @@
   </div>
   <div class="modal-backdrop is-hidden" id="modalBackdrop"></div>
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
-  <script src="ui-catalog.js?v=20260811-close-btn-v1"></script>
+  <script src="ui-catalog.js?v=20261029-giao-dien-3nhom"></script>
   <script src="vendor/qrcode.js?v=1.4.4"></script>
   <script src="data-coordinator.js?v=20260811-close-btn-v1"></script>
   <script src="plan-cpm.js?v=20260811-close-btn-v1"></script>
@@ -2081,7 +2083,7 @@
   <script src="operations-cockpit.js?v=20260919"></script>
   <script src="form-a11y.js?v=20261029-giao-dien-w3"></script>
   <script src="a11y-tabs.js?v=20261029-giao-dien-w3"></script>
-  <script src="app.js?v=20261029-giao-dien-w1a"></script>
+  <script src="app.js?v=20261029-giao-dien-w1b"></script>
   <script src="plan-wizard-model.js?v=20261023-2"></script>
   <script src="plan-phase-wizard.js?v=20261023-display-v4"></script>
   <script src="plan-builder-ui.js?v=20261014-pb1"></script>

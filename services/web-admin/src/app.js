@@ -1203,8 +1203,8 @@ function bootstrapOperationalUi() {
     item.className = "nav-item";
     item.href = "#/work-items";
     item.dataset.view = "work-items";
-    item.dataset.tooltip = "Hộp việc";
-    item.innerHTML = `<span class="nav-icon" aria-hidden="true">${iconSvg("tasks")}</span><span class="nav-label">Hộp việc</span><span class="nav-count is-hidden" id="workInboxNavCount">0</span>`;
+    item.dataset.tooltip = "Việc & duyệt";
+    item.innerHTML = `<span class="nav-icon" aria-hidden="true">${iconSvg("tasks")}</span><span class="nav-label">Việc & duyệt</span><span class="nav-count is-hidden" id="workInboxNavCount">0</span>`;
     navList.insertBefore(item, navList.querySelector('[data-view="assets"]') || navList.querySelector('[data-view="users"]'));
   }
 
@@ -1217,7 +1217,7 @@ function bootstrapOperationalUi() {
         <header class="work-inbox-head">
           <div>
             <p class="eyebrow">Điều hành hằng ngày</p>
-            <h3>Hộp việc</h3>
+            <h3>Việc &amp; duyệt</h3>
           </div>
           <div class="work-inbox-head-actions">
             <button class="icon-button" id="refreshWorkInboxBtn" type="button" title="Tải lại" aria-label="Tải lại">${iconSvg("history")}</button>
@@ -1225,7 +1225,7 @@ function bootstrapOperationalUi() {
           </div>
         </header>
 
-        <section class="work-summary-strip" aria-label="Tổng hợp Hộp việc">
+        <section class="work-summary-strip" aria-label="Tổng hợp Việc &amp; duyệt">
           <button type="button" data-work-summary-filter="all"><span>Tổng việc</span><strong id="workSummaryTotal">0</strong></button>
           <button type="button" data-work-summary-filter="due-today"><span>Đến hạn hôm nay</span><strong id="workSummaryDueToday">0</strong></button>
           <button type="button" data-work-summary-filter="overdue"><span>Quá hạn</span><strong id="workSummaryOverdue">0</strong></button>
@@ -1233,7 +1233,15 @@ function bootstrapOperationalUi() {
           <button type="button" data-work-summary-filter="completed"><span>Hoàn thành</span><strong id="workSummaryCompleted">0</strong></button>
         </section>
 
-        <nav class="work-inbox-tabs" role="tablist" aria-label="Phạm vi Hộp việc">
+        <section class="work-approval-queue" id="workApprovalQueue" aria-label="Hàng chờ duyệt của tôi">
+          <div class="work-approval-head">
+            <div><strong>Chờ duyệt</strong> <span class="work-approval-count" id="workApprovalQueueCount">0</span></div>
+            <small>Chấm công và chi phí đang chờ bạn duyệt</small>
+          </div>
+          <div class="work-approval-list" id="workApprovalList"></div>
+        </section>
+
+        <nav class="work-inbox-tabs" role="tablist" aria-label="Phạm vi Việc &amp; duyệt">
           <button class="active" type="button" data-work-view="mine">Việc của tôi</button>
           <button type="button" data-work-view="created">Đã giao</button>
           <button type="button" data-work-view="all">Tất cả</button>
