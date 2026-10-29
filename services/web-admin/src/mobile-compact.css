@@ -2,7 +2,9 @@
    mobile-compact.css — Thu gọn phần đầu trang chi tiết dự án trên điện thoại
    --------------------------------------------------------------------------
    Nạp SAU theme-contrast.css (tức sau styles.css + desktop-layout.css).
-   Phạm vi: CHỈ @media (max-width: 620px) — desktop/laptop không đổi.
+   Phạm vi: @media (max-width: 932px) cho kỷ luật container/bảng cuộn riêng,
+   và @media (max-width: 620px) cho phần đầu trang chi tiết dự án + Tài liệu.
+   Desktop (>932px) không đổi.
 
    Mục tiêu: nội dung tab đầu tiên bắt đầu ≤ 300px trên màn 390×844
    (trước đây 456px với 1 dòng tiêu đề, 481px khi tiêu đề xuống 2 dòng).
@@ -304,4 +306,144 @@
   .management-detail > .management-head .management-head-actions button {
     transition: none;
   }
+}
+
+/* ==========================================================================
+   4. TABLET + MOBILE (≤932px) — KỶ LUẬT CONTAINER, BẢNG RỘNG CUỘN RIÊNG
+   --------------------------------------------------------------------------
+   Đo trên 390×844: #handbook .handbook-hero / .handbook-tabs / .handbook-panel
+   có mép phải 720px trong khi documentWidth chỉ 390px (bị body cắt, không
+   cuộn được) và #detailTasksPanel scrollWidth 702 / clientWidth 341.
+
+   Nguyên nhân gốc là container, không phải nội dung:
+   - Grid/flex item mặc định `min-width: auto` → cột của .handbook-shell lấy
+     min-content của con rộng nhất (toolbar tài liệu) và phình lên 720px.
+   - `.construction-plan-table-wrap` chỉ có `max-height`, KHÔNG có `overflow`
+     (styles.css, khối construction), nên bảng kế hoạch min-width 680–900px
+     đẩy thẳng ra panel thay vì cuộn trong khung.
+
+   Vì vậy ở đây chỉ ghim bề rộng khối và bật cuộn cho *khung bảng*; bảng vẫn
+   giữ nguyên min-width và đủ cột (không shrink, không ẩn cột).
+   ========================================================================== */
+@media (max-width: 932px) {
+  /* Cột grid luôn bằng khung; con rộng tự cuộn bên trong. */
+  .handbook-shell { grid-template-columns: minmax(0, 1fr); }
+
+  .handbook-shell > *,
+  .handbook-panel > *,
+  .handbook-section,
+  .handbook-section-body,
+  .handbook-project-grid,
+  .detail-tab-panel,
+  .task-workspace,
+  .task-list-panel,
+  .ops-panel,
+  .project-plan-page,
+  .project-plan-page > [data-plan-subpanel],
+  .table-wrap,
+  .construction-plan-table-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Bảng kế hoạch / Gantt rộng có chủ đích → cuộn trong khung của nó. */
+  .construction-plan-table-wrap,
+  .construction-gantt {
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Gợi ý cuộn: chip dính mép trái của khung cuộn, luôn nằm trong tầm mắt
+     kể cả khi đã cuộn sang phải. Chỉ đặt cho khung bảng kế hoạch (khung duy
+     nhất đã đo là tràn); không thêm vào mọi .table-wrap để tránh nhiễu. */
+  .construction-plan-table-wrap::before {
+    content: "Vuốt ngang để xem thêm cột";
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    display: block;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    margin: 0 0 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Thanh cuộn mảnh nhưng luôn có màu bấm được (mặc định Firefox ẩn). */
+  .construction-plan-table-wrap,
+  .construction-gantt,
+  .table-wrap {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--primary) 45%, var(--line)) transparent;
+  }
+}
+
+/* ==========================================================================
+   5. MOBILE HẸP (≤620px) — TÀI LIỆU: TIÊU ĐỀ THOÁNG, BỘ LỌC XẾP DỌC
+   --------------------------------------------------------------------------
+   .handbook-toolbar là flex-wrap với input 240px + select 220px + nhãn
+   nowrap: ở 390px các mục chen nhau, nhãn checkbox bị cắt. Xếp dọc 1 cột,
+   mỗi ô full width, vùng chạm ≥44px. Heading giữ 19px (≥12px) và có khoảng
+   thở rõ hơn — không thu nhỏ chữ để nhồi.
+   ========================================================================== */
+@media (max-width: 620px) {
+  .handbook-hero {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .handbook-hero h3,
+  .handbook-panel-head h3 {
+    font-size: 19px;
+    line-height: 1.35;
+  }
+
+  .handbook-hero p:not(.eyebrow),
+  .handbook-panel-head p:not(.eyebrow) {
+    margin-top: 6px;
+    line-height: 1.55;
+  }
+
+  .handbook-panel { padding: 14px; }
+
+  /* Dải tab: cuộn ngang có chủ đích, giữ nguyên padding/viền gốc. */
+  .handbook-tabs,
+  .handbook-subtabs {
+    gap: 6px;
+    scroll-padding-inline: 6px;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Bộ lọc xếp dọc: 1 cột, ô full width, nhãn xuống dòng thay vì bị cắt. */
+  .handbook-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .handbook-toolbar input[type="search"],
+  .handbook-toolbar select,
+  .handbook-toolbar .handbook-toolbar-check {
+    flex: none;
+    width: 100%;
+    max-width: none;
+  }
+
+  .handbook-toolbar-check {
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .handbook-lock-form input { flex: 1 1 100%; }
+  .handbook-project-grid { grid-template-columns: minmax(0, 1fr); }
 }

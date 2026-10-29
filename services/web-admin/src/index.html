@@ -11,12 +11,12 @@
   <link rel="shortcut icon" href="assets/favicon.png?v=2" type="image/png">
   <link rel="apple-touch-icon" href="assets/favicon.png?v=2">
   <link rel="stylesheet" href="vendor/inter.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=20261029-giao-dien-w1a">
+  <link rel="stylesheet" href="styles.css?v=20261029-popup-1">
   <link rel="stylesheet" href="plan-builder.css?v=20261014-pb1">
-  <link rel="stylesheet" href="desktop-layout.css?v=20261023-plan-actions-v7">
+  <link rel="stylesheet" href="desktop-layout.css?v=20261029-refresh-1">
   <link rel="stylesheet" href="theme-contrast.css?v=20261029-giao-dien-w3">
   <link rel="stylesheet" href="inbox-merge.css?v=20261029-menu5">
-  <link rel="stylesheet" href="mobile-compact.css?v=20261029-giao-dien-w2c">
+  <link rel="stylesheet" href="mobile-compact.css?v=20261029-refresh-1">
 </head>
 <body>
   <main class="login-screen" id="loginScreen">
@@ -481,7 +481,7 @@
                    bong bóng lỗi trên ô rỗng của loại mới — người dùng chỉ thấy "bấm Cập nhật
                    không có gì xảy ra". Toàn bộ kiểm tra chuyển sang handleTaskSubmit để lỗi
                    luôn hiện ra ở #taskFormError kèm nút xử lý nhanh. -->
-              <form class="task-form is-hidden" id="taskForm" autocomplete="off" novalidate>
+              <form class="task-form is-hidden" id="taskForm" autocomplete="off" novalidate role="dialog" aria-modal="true" aria-labelledby="taskFormTitle">
                 <div class="panel-heading">
                   <div>
                     <p class="eyebrow">Công việc</p>
@@ -1350,7 +1350,7 @@
 
       <section class="view-panel" id="projectsView">
         <section class="content-grid">
-          <form class="project-form is-hidden" id="projectForm" autocomplete="off">
+          <form class="project-form is-hidden" id="projectForm" autocomplete="off" role="dialog" aria-modal="true" aria-labelledby="formTitle">
             <div class="panel-heading">
               <div>
                 <p class="eyebrow">Thông tin</p>
@@ -2047,11 +2047,11 @@
   </div>
 
   <div class="modal-backdrop is-hidden" id="deliveryOutputConfigModal">
-    <section class="modal-card delivery-output-modal">
+    <section class="modal-card delivery-output-modal" role="dialog" aria-modal="true" aria-labelledby="deliveryOutputConfigTitle">
       <div class="modal-heading">
         <div>
           <p class="eyebrow">Giao hàng</p>
-          <h3>Cấu hình đầu ra giao hàng</h3>
+          <h3 id="deliveryOutputConfigTitle">Cấu hình đầu ra giao hàng</h3>
           <p class="panel-description">Hệ số quy đổi khối lượng từng đầu việc sang đơn vị đầu ra khi giao hàng. Scan A4 = 1, A3 = 2; công đoạn sau đặt 0 để không cộng lặp.</p>
         </div>
         <button class="icon-round-btn" type="button" title="Đóng" aria-label="Đóng popup" data-delivery-output-close><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -2083,7 +2083,7 @@
   <script src="operations-cockpit.js?v=20260919"></script>
   <script src="form-a11y.js?v=20261029-giao-dien-w3"></script>
   <script src="a11y-tabs.js?v=20261029-giao-dien-w3"></script>
-  <script src="app.js?v=20261029-viec-duyet-1"></script>
+  <script src="app.js?v=20261029-popup-1"></script>
   <script src="nav-groups.js?v=20261029-menu5"></script>
   <script src="plan-wizard-model.js?v=20261023-2"></script>
   <script src="plan-phase-wizard.js?v=20261023-display-v4"></script>
