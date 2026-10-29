@@ -100,6 +100,7 @@ const hrPayrollApiKey = String(process.env.HR_PAYROLL_API_KEY || "");
 const hrPayrollRequireHttps = String(process.env.HR_PAYROLL_REQUIRE_HTTPS || "true").toLowerCase() !== "false";
 const internalWorkerToken = String(process.env.INTERNAL_WORKER_TOKEN || "");
 if (!internalWorkerToken) throw new Error("INTERNAL_WORKER_TOKEN là bắt buộc.");
+const projectSetupGateEnabled = String(process.env.PROJECT_SETUP_GATE || "").trim().toLowerCase() === "on";
 const execFileAsync = promisify(execFile);
 const applicationRoot = process.env.APP_ROOT || path.resolve(__dirname, "../../..");
 const backupDataRoot = process.env.QLDA_DATA_ROOT || storageRoot;
@@ -2572,7 +2573,10 @@ function getBearerToken(req) {
 }
 
 function isInternalWorkerRequest(req) {
-  return String(req.headers["x-worker-token"] || "") === internalWorkerToken;
+  // So khớp thời gian hằng: băm hai phía về cùng độ dài rồi timingSafeEqual.
+  const provided = createHash("sha256").update(String(req.headers["x-worker-token"] || "")).digest();
+  const expected = createHash("sha256").update(internalWorkerToken).digest();
+  return timingSafeEqual(provided, expected);
 }
 
 // Xác thực token qua bảng session dùng chung (identity-service ghi vào cùng DB).
@@ -2583,7 +2587,7 @@ async function getSessionUser(token) {
             u.must_change_password, u.account_setup_required, u.recovery_verified_email, u.profile_completed_at, u.phone
        FROM identity_sessions s
        JOIN identity_users u ON u.id = s.user_id
-      WHERE s.token = $1 AND s.expires_at > NOW()`,
+      WHERE s.token = $1 AND s.expires_at > NOW() AND u.status = 'active'`,
     [token],
   );
   return result.rows[0] || null;
@@ -17773,7 +17777,9 @@ async function handleRequest(req, res) {
   if (clientRequestId) res.setHeader("x-client-request-id", clientRequestId);
   res.on("finish", () => {
     const elapsedMs = Date.now() - startedAt;
-    const requestPath = new URL(req.url, `http://${req.headers.host || "localhost"}`).pathname;
+    // Không dựng lại URL từ header host ở đây: host/URL lỗi sẽ ném ngoại lệ trong
+    // listener "finish" (ngoài try/catch) và làm sập cả tiến trình.
+    const requestPath = String(req.url || "").split("?")[0];
     // Kết nối SSE cố ý mở lâu — không tính là "slow-api".
     if (elapsedMs >= slowRequestMs && !requestPath.endsWith("/events")) {
       console.warn(`[project-service] slow-api ${req.method} ${requestPath} ${elapsedMs}ms status=${res.statusCode}${clientRequestId ? ` requestId=${clientRequestId}` : ""}`);
@@ -17789,25 +17795,9 @@ async function handleRequest(req, res) {
       parts.shift();
     }
 
-    if (req.method === "GET" && url.pathname === "/projects/integrations/hcns/project-requests") {
-      const integrationActor = await getSessionUser(getBearerToken(req));
-      if (!integrationActor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (!["project-admin", "department-leadership", "project-manager"].includes(integrationActor.role_key)) {
-        sendJson(res, 403, { error: "Bạn không có quyền đọc danh sách request dự án HCNS." });
-        return;
-      }
-      const data = await fetchHcnsProjectRequests(url.searchParams);
-      await logAudit({
-        actor: integrationActor,
-        action: "read",
-        entityType: "hcns_project_request_integration",
-        entityId: data.query.requestId || data.query.projectCode || data.query.keyword || "list",
-        details: { query: data.query, rows: data.rows.length },
-        req,
-      });
-      sendJson(res, 200, data);
-      return;
-    }
+    // Danh sách request dự án HCNS đi qua cổng xác thực chung bên dưới (route
+    // `integrations/hcns/project-requests` sau authorizeRequest), để áp đủ kiểm
+    // tra đổi mật khẩu / xác minh tài khoản như mọi API dự án khác.
 
     if (req.method === "GET" && url.pathname === "/health") {
       await pool.query("SELECT 1");
@@ -17975,7 +17965,10 @@ async function handleRequest(req, res) {
       return;
     }
 
-    const setupProjectId = projectIdFromRoute(parts);
+    // Gate "Thiết lập dự án bắt buộc": TẮT TẠM theo quyết định 2026-10-24
+    // (contexte/quyet-dinh.md) vì chặn chấm công/chi phí ở dự án đang chạy.
+    // Bật lại bằng PROJECT_SETUP_GATE=on khi luồng thiết lập được thiết kế lại.
+    const setupProjectId = projectSetupGateEnabled ? projectIdFromRoute(parts) : "";
     const isProjectStatusChange = parts[0] === "projects" && parts.length === 3
       && parts[2] === "status" && req.method === "PATCH";
     if (setupProjectId && parts[2] !== "startup" && !isProjectStatusChange) {
@@ -19071,7 +19064,13 @@ async function handleRequest(req, res) {
         await pool.query("UPDATE projects SET startup_staff_confirmed=TRUE WHERE id=$1",[parts[1]]);
         await logAudit({actor,action:"update",entityType:"project_startup",entityId:parts[1],projectId:parts[1],details:{confirmStaff:true},req});
       } else if (req.method !== "GET") { sendJson(res,405,{error:"Phương thức không được hỗ trợ"}); return; }
-      const startup = await getProjectStartup(pool, parts[1]);
+      const rawStartup = await getProjectStartup(pool, parts[1]);
+      // Gate tắt: giao diện coi dự án đã sẵn sàng (không ép chế độ thiết lập,
+      // vẫn tải dữ liệu dự án). Trạng thái thật của các bước vẫn trả kèm để tham khảo.
+      const startup = projectSetupGateEnabled ? rawStartup : {
+        ...rawStartup, ready: true, next: null, gateEnabled: false,
+        setupComplete: rawStartup.ready, pendingStep: rawStartup.next,
+      };
       sendJson(res,200,canSetup?{...startup,canSetup}: {projectId:parts[1],ready:startup.ready,next:startup.next?{key:startup.next.key,title:startup.next.title}:null,steps:[],canSetup:false});
       return;
     }
@@ -20936,6 +20935,12 @@ initDatabaseWithRetry()
     console.error("project-service failed to initialize database", error);
     process.exit(1);
   });
+
+// Một promise bị bỏ quên (vd lịch quét chạy nền) không được kéo sập toàn bộ API:
+// ghi log để còn điều tra, tiến trình tiếp tục phục vụ.
+process.on("unhandledRejection", (reason) => {
+  console.error("[project-service] unhandledRejection:", reason instanceof Error ? reason.stack : reason);
+});
 
 process.on("SIGTERM", async () => {
   server.close();
