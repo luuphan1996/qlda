@@ -2,6 +2,10 @@
 
 Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
 
+## Vận hành tạm khi NAS tắt — 2026-10-29
+
+Kho tệp mới: `/home/fsi/QLDA-local-data`; DB vẫn `.native/pgdata`. Unit override `~/.config/systemd/user/qlda.service.d/zz-local-storage.conf` dùng launcher cục bộ; cron 21:00 sao lưu cục bộ. Chi tiết và quy trình trở lại NAS: `/home/fsi/QLDA-local-data/operations/HUONG-DAN.md`. Chưa đồng bộ lại NAS.
+
 ## Môi trường
 
 | Thành phần | Giá trị |
@@ -39,7 +43,9 @@ QLDA/
 ├── contexte/              Kiến thức và quyết định
 │   └── quyet-dinh.md      Nhật ký quyết định (mới nhất ở trên)
 ├── livrables/             Sản phẩm đầu ra (BRD, hướng dẫn, gói triển khai, báo cáo)
-│   └── huong-dan/git-github-worktree-2026-10-24.md   Cài git, GitHub Private, phiên song song, PR, deploy
+│   ├── brd-phuong-an/brd-bang-dieu-hanh-canh-bao-som-2026-10-24.md   Gói 1: bảng điều hành, 4 đèn, cảnh báo, Telegram
+│   ├── huong-dan/git-github-worktree-2026-10-24.md   Cài git, GitHub Private, phiên song song, PR, deploy
+│   └── bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md   Rà soát UX/UI + logic: P0 gate thiết lập, L1–L7, U1–U8
 ├── docs/                  Tài liệu có từ trước khi lập cấu trúc này
 │   ├── brd-lap-ke-hoach-du-an-2026-10-23.md
 │   ├── brd-tao-lap-cong-viec-ke-hoach-2026-10-23.md

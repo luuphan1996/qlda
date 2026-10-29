@@ -33,3 +33,4 @@ __pycache__/
 # --- Git worktree của các phiên Claude Code song song ---
 .claude/worktrees/
 .phien
+.worktrees/
