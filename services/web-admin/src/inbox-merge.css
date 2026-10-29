@@ -69,3 +69,15 @@
   .work-approval-row { align-items: flex-start; flex-direction: column; gap: 8px; }
   .work-approval-open { align-self: stretch; }
 }
+
+/* Đợt 2 — menu 5 mục (nav-groups.js) */
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group.is-hidden { display: none; }
+.nav-item.nav-sub { padding-left: 30px; font-size: 12.5px; }
+.nav-group-toggle { cursor: pointer; font: inherit; font-size: 13px; }
+.nav-group-caret { margin-left: auto; transition: transform var(--dur-fast, .15s); }
+.nav-group-toggle[aria-expanded="true"] .nav-group-caret { transform: rotate(180deg); }
+.nav-group-toggle.has-active-child { color: var(--sidebar-ink); font-weight: 600; }
+.app-shell.sidebar-collapsed .nav-item.nav-sub { padding-left: 10px; }
+.app-shell.sidebar-collapsed .nav-group-caret { display: none; }
+@media (prefers-reduced-motion: reduce) { .nav-group-caret { transition: none; } }
