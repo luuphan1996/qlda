@@ -1,0 +1,307 @@
+/* ==========================================================================
+   mobile-compact.css — Thu gọn phần đầu trang chi tiết dự án trên điện thoại
+   --------------------------------------------------------------------------
+   Nạp SAU theme-contrast.css (tức sau styles.css + desktop-layout.css).
+   Phạm vi: CHỈ @media (max-width: 620px) — desktop/laptop không đổi.
+
+   Mục tiêu: nội dung tab đầu tiên bắt đầu ≤ 300px trên màn 390×844
+   (trước đây 456px với 1 dòng tiêu đề, 481px khi tiêu đề xuống 2 dòng).
+
+   Cách làm:
+   1) .management-head: bỏ eyebrow + #managedProjectMeta, tiêu đề 1 dòng
+      ellipsis, hàng nút (trước/tiếp/tiến độ/đóng) và chip % tiến độ gộp
+      chung 1 hàng; bỏ border-top full-width của .task-summary.
+   2) #mobileProjectHub: bỏ cột head 132px, nhóm nút 1 hàng cuộn ngang
+      (cao 40px), dải chức năng 1 hàng cuộn ngang (chip cao 36px) + mask
+      mờ mép phải để báo còn mục.
+
+   KHÔNG dùng !important ở đây: mọi rule đều thắng bằng specificity cao hơn
+   rule gốc, hoặc bằng thứ tự nạp (file này nạp cuối). Rule gốc duy nhất
+   trong vùng này có !important là viền accent của nhóm:
+   `#mobileProjectHub [data-mobile-project-group]{border-inline-start:…!important}`
+   — cố ý giữ nguyên, không đụng tới.
+
+   Chạy đúng với 3 hoặc 4 nhóm (catalog sẽ đổi thành 3 nhóm: Tổng quan,
+   Thực hiện, Nguồn lực & chi phí): grid/flex đều không phụ thuộc số nhóm.
+   ========================================================================== */
+
+@media (max-width: 620px) {
+  /* ======================================================================
+     1. HEAD DỰ ÁN — 1 dòng tiêu đề + 1 hàng nút/chip
+     ====================================================================== */
+  .management-detail > .management-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 6px;
+    padding: 8px 12px;
+  }
+
+  /* Bỏ eyebrow "Kế hoạch công việc" và dòng meta (PM · chủ đầu tư · thời gian):
+     tiết kiệm ~56px và đẩy tiêu đề lên đầu khối. */
+  .management-detail > .management-head .managed-project-title-copy > .eyebrow,
+  .management-detail > .management-head #managedProjectMeta {
+    display: none;
+  }
+
+  /* Trải phẳng hàng tiêu đề: title-copy / actions / task-summary trở thành
+     grid item trực tiếp của .management-head để nút và chip chung 1 hàng. */
+  .management-detail > .management-head .managed-project-title-row {
+    display: contents;
+  }
+
+  .management-detail > .management-head .managed-project-title-copy {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .management-detail > .management-head #managedProjectTitle {
+    display: block;
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    font-size: 17px;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Hàng nút: luôn 1 hàng, không wrap, không tràn. */
+  .management-detail > .management-head .management-head-actions {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: auto;
+    min-width: 0;
+    overflow: visible;
+  }
+
+  .management-detail > .management-head .management-head-actions .project-control-button {
+    position: relative;
+    flex: 0 0 40px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    border-radius: 11px;
+  }
+
+  /* Nút 40px nhưng vùng chạm 44×44 (nới mỗi bên 2px; gap 8px nên không chồng). */
+  .management-detail > .management-head .management-head-actions .project-control-button::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: 13px;
+  }
+
+  .management-detail > .management-head .management-head-actions .project-progress-control {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 40px;
+    min-height: 40px;
+    padding-inline: 10px;
+    font-size: 12.5px;
+    border-radius: 11px;
+  }
+
+  /* Chip % tiến độ: gọn như một pill cạnh cụm nút, bỏ border-top full-width. */
+  .management-detail > .management-head > .task-summary {
+    position: static;
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 11px;
+    border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--line));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary-light) 55%, var(--panel));
+    white-space: nowrap;
+  }
+
+  /* Tương phản chữ chip ≥ 4.5:1 trên nền pill (sáng: #0e7490, tối: cyan-300). */
+  .management-detail > .management-head > .task-summary > strong {
+    color: var(--primary-dark);
+    font-size: 14px;
+    font-weight: 750;
+    line-height: 1;
+  }
+
+  [data-theme="dark"] .management-detail > .management-head > .task-summary > strong {
+    color: #67e8f9;
+  }
+
+  /* ======================================================================
+     2. PROJECT HUB — bỏ cột head, 1 hàng nhóm + 1 hàng chức năng
+     ====================================================================== */
+  #mobileProjectHub.project-hub:not(.is-hidden) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: stretch;
+    gap: 5px;
+    padding: 8px 12px 10px;
+  }
+
+  /* Bỏ hẳn cột head 132px (nhãn "MỤC DỰ ÁN" + tên mục đang chọn). */
+  #mobileProjectHub .project-hub__head,
+  .mobile-device .mobile-project-hub-head {
+    display: none;
+  }
+
+  /* Hai dải cuộn ngang: 1 hàng, nowrap, snap, ẩn scrollbar, mờ mép phải. */
+  #mobileProjectHub .project-hub__groups,
+  #mobileProjectHub .project-hub__sections {
+    grid-column: 1;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    min-width: 0;
+    gap: 7px;
+    padding-block: 5px;
+    padding-inline: 5px;
+    margin-inline: -5px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    /* Mép phải mờ dần = còn mục để cuộn; padding-inline-end đủ rộng (>22px)
+       để chip cuối không bị mờ khi đã cuộn hết. */
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent 100%);
+  }
+
+  #mobileProjectHub .project-hub__groups {
+    grid-row: 1;
+    padding-inline-end: 26px;
+  }
+
+  #mobileProjectHub .project-hub__sections {
+    grid-row: 2;
+    padding-inline-end: 26px;
+    border-block-start: 0;
+  }
+
+  #mobileProjectHub .project-hub__groups::-webkit-scrollbar,
+  #mobileProjectHub .project-hub__sections::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+
+  /* Nhóm: nút cao 40px, rộng tối thiểu 92px — 3 hay 4 nhóm đều cuộn ngang. */
+  .mobile-device #mobileProjectHub .mobile-project-groups button,
+  #mobileProjectHub.project-hub .project-hub__groups button {
+    flex: 0 0 auto;
+    min-width: 92px;
+    min-height: 40px;
+    height: 40px;
+    padding: 6px 10px;
+    font-size: 13px;
+    scroll-snap-align: start;
+  }
+
+  /* Chức năng: chip cao 36px, 1 hàng, chữ 1 dòng (cắt ellipsis, không wrap). */
+  .mobile-device #mobileProjectHub .mobile-project-sections button,
+  #mobileProjectHub.project-hub .project-hub__sections button {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 36px;
+    height: 36px;
+    padding: 4px 12px;
+    font-size: 12.5px;
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+
+  .mobile-device #mobileProjectHub .mobile-project-sections span,
+  #mobileProjectHub.project-hub .project-hub__sections button > span {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12.5px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-device #mobileProjectHub .mobile-project-sections svg,
+  #mobileProjectHub.project-hub .project-hub__sections button > svg {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 15px;
+  }
+
+  /* Màu chữ chip đạt ≥ 4.5:1 ở cả 2 theme. */
+  .mobile-device #mobileProjectHub .mobile-project-groups button,
+  .mobile-device #mobileProjectHub .mobile-project-sections button {
+    color: #475569;
+  }
+
+  [data-theme="dark"].mobile-device #mobileProjectHub .mobile-project-groups button,
+  [data-theme="dark"].mobile-device #mobileProjectHub .mobile-project-sections button {
+    color: #cbd5e1;
+  }
+
+  .mobile-device #mobileProjectHub .mobile-project-groups button.active,
+  .mobile-device #mobileProjectHub .mobile-project-sections button.active {
+    color: var(--primary-dark);
+  }
+
+  [data-theme="dark"].mobile-device #mobileProjectHub .mobile-project-groups button.active,
+  [data-theme="dark"].mobile-device #mobileProjectHub .mobile-project-sections button.active {
+    color: #67e8f9;
+  }
+
+  /* ======================================================================
+     3. FOCUS RING — luôn nhìn thấy (kể cả trong dải cuộn ngang)
+     ====================================================================== */
+  .management-detail > .management-head .management-head-actions button:focus-visible,
+  #mobileProjectHub.project-hub button[role="tab"]:focus-visible {
+    position: relative;
+    z-index: 3;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+
+  [data-theme="dark"] #mobileProjectHub.project-hub button[role="tab"]:focus-visible,
+  [data-theme="dark"] .management-detail > .management-head .management-head-actions button:focus-visible {
+    outline-color: #38bdf8;
+  }
+}
+
+/* ==========================================================================
+   prefers-reduced-motion: không smooth-scroll, không snap, không transition
+   ========================================================================== */
+@media (max-width: 620px) and (prefers-reduced-motion: reduce) {
+  #mobileProjectHub .project-hub__groups,
+  #mobileProjectHub .project-hub__sections {
+    scroll-behavior: auto;
+    scroll-snap-type: none;
+    -webkit-overflow-scrolling: auto;
+  }
+
+  #mobileProjectHub.project-hub button[role="tab"],
+  .management-detail > .management-head .management-head-actions button {
+    transition: none;
+  }
+}

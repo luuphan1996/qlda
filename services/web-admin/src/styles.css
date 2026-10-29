@@ -19313,3 +19313,125 @@ body::before,
 .scurve-detail-table table { min-width:950px; }
 .scurve-detail-table td small { display:block; }
 #sCurveChart { min-width:0; }
+
+/* gd-W1a — trang "Hôm nay" theo vai trò: thẻ "Hôm nay của tôi" + khối xếp lại */
+#summaryView > .dashboard-panel {
+  margin: 0 0 16px;
+}
+
+#myTodayCard {
+  margin: 4px 0 16px;
+  padding: clamp(16px, 2vw, 22px);
+  border: 1px solid color-mix(in srgb, var(--primary-dark) 28%, var(--line));
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 6% 0%, rgba(8,145,178,.12), transparent 16rem),
+    linear-gradient(135deg, var(--panel) 0%, var(--primary-light) 100%);
+  box-shadow: 0 12px 32px rgba(15,23,42,.08);
+  color: var(--ink);
+}
+
+#myTodayCard .my-today-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+
+#myTodayCard .my-today-head h3 {
+  margin: 2px 0 0;
+  font-size: clamp(18px, 2vw, 22px);
+  color: var(--ink);
+}
+
+#myTodayCard .my-today-project {
+  display: grid;
+  gap: 4px;
+  min-width: min(320px, 100%);
+  font-size: 13px;
+}
+
+#myTodayCard .my-today-project > span {
+  color: #475569;
+  font-weight: 600;
+}
+
+#myTodayCard .my-today-project strong {
+  color: #0e7490;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+#myTodayCard .my-today-project select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+#myTodayCard .my-today-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#myTodayCard .my-today-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--panel);
+  color: #0e7490;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+#myTodayCard .my-today-action svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+
+#myTodayCard .my-today-action:hover {
+  background: var(--primary-light);
+  border-color: var(--primary-dark);
+}
+
+#myTodayCard .my-today-action:focus-visible {
+  outline: 3px solid var(--glow-focus);
+  outline-offset: 2px;
+}
+
+#myTodayCard .my-today-action.is-primary {
+  background: #0e7490;
+  border-color: #0e7490;
+  color: #ffffff;
+}
+
+#myTodayCard .my-today-action.is-primary:hover {
+  background: #155e75;
+  border-color: #155e75;
+}
+
+@media (max-width: 720px) {
+  #myTodayCard .my-today-actions {
+    grid-template-columns: 1fr;
+  }
+  #myTodayCard .my-today-head {
+    align-items: stretch;
+  }
+}
