@@ -18,7 +18,7 @@
       { key: "equipment", group: "resources", label: "Thiết bị", icon: "tool", panelId: "detailEquipmentPanel" },
       { key: "cost", group: "resources", label: "Chi phí", icon: "dollar", panelId: "detailPayrollPanel" },
       { key: "config", group: "overview", label: "Cấu hình", icon: "settings", panelId: "detailSetupPanel", roles: ["department-leadership", "project-admin", "project-manager"] },
-      { key: "audit", group: "overview", label: "Nhật ký", icon: "history", panelId: "detailAuditPanel" },
+      { key: "audit", group: "overview", label: "Nhật ký", icon: "history", panelId: "detailAuditPanel", roles: ["department-leadership", "project-admin"] },
     ],
     projectRouteAliases: { schedule: "timeline", governance: "timeline" },
     terms: {

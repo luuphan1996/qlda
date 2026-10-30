@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="mobile-compact.css?v=20261029-refresh-1">
   <link rel="stylesheet" data-ui="new" href="ui-v2.css?v=20261030-v2-1">
   <link rel="stylesheet" data-ui="new" href="ui-v3.css?v=20261030-bocuc-1">
-  <link rel="stylesheet" data-ui="new" href="ui-v3-projects.css?v=20261030-dongnhat-1">
+  <link rel="stylesheet" data-ui="new" href="ui-v3-projects.css?v=20261030-progress-header">
   <link rel="stylesheet" data-ui="new" href="ui-v3-admin.css?v=20261030-v3-6">
   <link rel="stylesheet" data-ui="new" href="ui-v3-mobile.css?v=20261030-v3-6">
   <link rel="stylesheet" href="ui-mode.css?v=20261030-ui-1">
@@ -405,7 +405,8 @@
                   </button>
                   <button class="project-progress-control is-hidden" id="currentProgressBtn" type="button">
                     <span class="tech-pulse" aria-hidden="true"></span>
-                    Tiến độ hiện tại
+                    <span class="progress-label progress-label--classic">Tiến độ hiện tại</span>
+                    <span class="progress-label progress-label--update" hidden>Cập nhật tiến độ</span>
                   </button>
                   <button class="project-control-button project-close-button" id="closeProjectDetailBtn" type="button" title="Đóng chi tiết" aria-label="Đóng chi tiết">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -413,7 +414,9 @@
                 </div>
               </div>
               <div class="task-summary" aria-label="Tổng hợp công việc">
+                <span class="task-progress-caption" hidden>Tiến độ hiện tại</span>
                 <strong id="taskProgressTotal">—</strong>
+                <span class="task-progress-track" hidden aria-hidden="true"><span class="task-progress-fill"></span></span>
               </div>
             </div>
 
@@ -753,16 +756,54 @@
                 <div class="panel-heading">
                   <div>
                     <p class="eyebrow">Nhật ký thao tác</p>
-                    <h3>Ai làm gì, ảnh hưởng thế nào</h3>
+                    <h3>Ai làm gì, lúc nào, ảnh hưởng thế nào</h3>
+                    <p class="panel-subcopy">Nhật ký đọc từ máy chủ trên toàn bộ dự án; bộ lọc và phân trang chạy phía máy chủ nên không bỏ sót thao tác cũ.</p>
                   </div>
                   <button class="ghost-button" id="refreshAuditLogsBtn" type="button">Làm mới</button>
                 </div>
-                <div class="audit-log-filters" id="auditLogFilters"></div>
+                <form class="audit-log-filters" id="auditLogFilters" role="search" aria-label="Lọc nhật ký dự án">
+                  <label class="audit-filter-field">
+                    <span>Từ ngày</span>
+                    <input type="date" name="fromDate" data-audit-filter="fromDate" autocomplete="off">
+                  </label>
+                  <label class="audit-filter-field">
+                    <span>Đến ngày</span>
+                    <input type="date" name="toDate" data-audit-filter="toDate" autocomplete="off">
+                  </label>
+                  <label class="audit-filter-field">
+                    <span>Người thực hiện</span>
+                    <select name="actorId" data-audit-filter="actorId" data-audit-options="actorId">
+                      <option value="">Tất cả</option>
+                    </select>
+                  </label>
+                  <label class="audit-filter-field">
+                    <span>Thao tác</span>
+                    <select name="action" data-audit-filter="action" data-audit-options="action">
+                      <option value="">Tất cả</option>
+                    </select>
+                  </label>
+                  <label class="audit-filter-field">
+                    <span>Đối tượng</span>
+                    <select name="entityType" data-audit-filter="entityType" data-audit-options="entityType">
+                      <option value="">Tất cả</option>
+                    </select>
+                  </label>
+                  <div class="audit-filter-actions">
+                    <button class="primary-button" type="submit" data-audit-apply>Áp dụng</button>
+                    <button class="ghost-button" type="button" data-audit-reset>Đặt lại</button>
+                  </div>
+                </form>
+                <p class="audit-log-status" id="auditLogStatus" role="status" aria-live="polite"></p>
                 <div class="audit-log-list" id="auditLogList"></div>
                 <div class="empty-state" id="auditLogEmptyState">
                   <strong>Chưa có nhật ký</strong>
                   <p>Các thao tác import, sửa, xóa, nạp tiến độ sẽ được ghi tại đây.</p>
                 </div>
+                <nav class="audit-log-pager" id="auditLogPager" aria-label="Phân trang nhật ký" hidden>
+                  <button class="ghost-button" type="button" data-audit-page="prev">← Trang trước</button>
+                  <span class="audit-pager-range" data-audit-range></span>
+                  <button class="ghost-button" type="button" data-audit-page="next">Trang sau →</button>
+                </nav>
               </section>
             </section>
 
@@ -2082,7 +2123,7 @@
   </div>
   <div class="modal-backdrop is-hidden" id="modalBackdrop"></div>
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
-  <script src="ui-catalog.js?v=20261030-an-3-tab"></script>
+  <script src="ui-catalog.js?v=20261030-nhatky-2"></script>
   <script src="vendor/qrcode.js?v=1.4.4"></script>
   <script src="data-coordinator.js?v=20260811-close-btn-v1"></script>
   <script src="plan-cpm.js?v=20260811-close-btn-v1"></script>
@@ -2092,7 +2133,7 @@
   <script src="operations-cockpit.js?v=20260919"></script>
   <script src="form-a11y.js?v=20261029-giao-dien-w3"></script>
   <script src="a11y-tabs.js?v=20261029-giao-dien-w3"></script>
-  <script src="app.js?v=20261030-dongnhat-1"></script>
+  <script src="app.js?v=20261031-v3-audit-release"></script>
   <script src="nav-groups.js?v=20261030-bocuc-1"></script>
   <script src="shell-v3.js?v=20261030-bocuc-1"></script>
   <script src="project-hub-v3.js?v=20261030-bocuc-1"></script>

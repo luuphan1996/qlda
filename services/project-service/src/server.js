@@ -2899,7 +2899,12 @@ function projectIdFromRoute(parts = []) {
 
 async function authorizeRequest(actor, method, parts) {
   if (parts[0] === "notifications") return "";
-  if (parts[0] === "audit-logs") return isCostAdmin(actor) ? "" : "Bạn không có quyền xem audit log.";
+  // Nhật ký hệ thống: canonical là Admin dự án | Ban lãnh đạo phòng, áp dụng
+  // như nhau cho cả /audit-logs và /projects/audit-logs (trước đây route
+  // /projects/audit-logs mở cho mọi project operator — đã đóng lại).
+  if (parts[0] === "audit-logs" || (parts[0] === "projects" && parts[1] === "audit-logs")) {
+    return isCostAdmin(actor) ? "" : "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xem nhật ký.";
+  }
   if (parts[0] === "projects" && parts[1] === "system" && parts[2] === "backup") {
     if (parts[3] === "restore") {
       return actor?.role_key === "project-admin" ? "" : "Chỉ Admin dự án được khôi phục dữ liệu production.";
@@ -2931,7 +2936,7 @@ async function authorizeRequest(actor, method, parts) {
     // handbookWritePermissionError xử lý trong handler (cần đọc body mới biết scope).
     return isProjectOperator(actor) ? "" : "Bạn không có quyền cập nhật tài liệu phòng.";
   }
-  if (parts[0] === "projects" && ["operations", "workbook", "audit-logs"].includes(parts[1] || "")) {
+  if (parts[0] === "projects" && ["operations", "workbook"].includes(parts[1] || "")) {
     if (method === "GET") return "";
     return isCostAdmin(actor) ? "" : "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được thao tác mục này.";
   }
@@ -3332,19 +3337,142 @@ function requireReason(payload = {}, label = "thao tác") {
   return reason;
 }
 
-async function listAuditLogs({ projectId = "", limit = 200 } = {}) {
-  const params = [];
-  let where = "";
-  if (projectId) {
-    params.push(projectId);
-    where = "WHERE project_id = $1";
+const AUDIT_LIST_DEFAULT_LIMIT = 200; // giữ nguyên page size mặc định cũ cho client hiện tại
+const AUDIT_LIST_MAX_LIMIT = 500;
+const AUDIT_LIST_MAX_OFFSET = 100000;
+const AUDIT_ENTITY_NAME_FIELDS = ["title", "name", "code", "fullName", "employeeCode", "projectCode", "label"];
+
+function auditBadRequest(message) {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
+}
+
+/**
+ * Chuẩn hoá tham số ngày của bộ lọc nhật ký. Nhận `YYYY-MM-DD` hoặc chuỗi ISO
+ * datetime (phần giờ bị bỏ, lọc theo NGÀY trọn vẹn ở múi giờ Việt Nam).
+ */
+function auditFilterDate(value, label) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+  if (!match) throw auditBadRequest(`Tham số ${label} phải có dạng YYYY-MM-DD.`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
+    throw auditBadRequest(`Tham số ${label} không phải ngày hợp lệ.`);
   }
-  params.push(Math.min(Math.max(Number(limit || 200), 1), 500));
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+function auditLimitValue(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return AUDIT_LIST_DEFAULT_LIMIT;
+  const parsed = Number(String(value).trim());
+  if (!Number.isInteger(parsed)) throw auditBadRequest("Tham số limit phải là số nguyên.");
+  return Math.min(Math.max(parsed, 1), AUDIT_LIST_MAX_LIMIT);
+}
+
+function auditOffsetValue(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return 0;
+  const parsed = Number(String(value).trim());
+  if (!Number.isInteger(parsed) || parsed < 0) throw auditBadRequest("Tham số offset phải là số nguyên không âm.");
+  return Math.min(parsed, AUDIT_LIST_MAX_OFFSET);
+}
+
+/**
+ * Tên đối tượng hiển thị trong nhật ký — CHỈ đọc từ `details` đã lưu tại thời
+ * điểm ghi. Không truy vấn bảng nghiệp vụ để "đoán" lại tên hiện tại (dữ liệu
+ * có thể đã đổi/xóa, sẽ làm sai lịch sử).
+ */
+function auditEntityName(details) {
+  if (!details || typeof details !== "object" || Array.isArray(details)) return "";
+  const pick = (source) => {
+    if (!source || typeof source !== "object" || Array.isArray(source)) return "";
+    for (const field of AUDIT_ENTITY_NAME_FIELDS) {
+      const value = source[field];
+      if (typeof value === "string" && value.trim()) return value.trim();
+      if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    }
+    return "";
+  };
+  return pick(details)
+    || pick(details.after)
+    || pick(details.before)
+    || pick(details.task)
+    || pick(details.item)
+    || pick(details.staff)
+    || pick(details.project)
+    || "";
+}
+
+function buildAuditWhere(filters = {}, { skipActorId = false } = {}) {
+  const params = [];
+  const conditions = [];
+  const add = (sql, value) => {
+    params.push(value);
+    conditions.push(typeof sql === "function" ? sql(params.length) : sql);
+  };
+  if (filters.projectId) add((index) => `project_id = $${index}`, filters.projectId);
+  // Ngày lọc là ngày lịch Việt Nam (UTC+7) nên biên ngày phải quy đổi qua timezone.
+  if (filters.fromDate) add((index) => `created_at >= ($${index}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`, filters.fromDate);
+  if (filters.toDate) add((index) => `created_at < ((($${index}::date + 1)::timestamp) AT TIME ZONE 'Asia/Ho_Chi_Minh')`, filters.toDate);
+  if (filters.actorId && !skipActorId) add((index) => `actor_id = $${index}`, filters.actorId);
+  if (filters.action) add((index) => `action = $${index}`, filters.action);
+  if (filters.entityType) add((index) => `entity_type = $${index}`, filters.entityType);
+  return { where: conditions.length ? `WHERE ${conditions.join(" AND ")}` : "", params, conditions };
+}
+
+function normalizeAuditFilters({ projectId = "", fromDate = "", toDate = "", actorId = "", action = "", entityType = "" } = {}) {
+  const filters = {
+    projectId: String(projectId ?? "").trim(),
+    fromDate: auditFilterDate(fromDate, "fromDate"),
+    toDate: auditFilterDate(toDate, "toDate"),
+    actorId: String(actorId ?? "").trim(),
+    action: String(action ?? "").trim(),
+    entityType: String(entityType ?? "").trim(),
+  };
+  if (filters.projectId && !isUuid(filters.projectId)) {
+    throw auditBadRequest("Tham số projectId phải là UUID hợp lệ.");
+  }
+  ["actorId", "action", "entityType"].forEach((field) => {
+    if (filters[field].length > 120) throw auditBadRequest(`Tham số ${field} quá dài (tối đa 120 ký tự).`);
+  });
+  if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+    throw auditBadRequest("fromDate phải nhỏ hơn hoặc bằng toDate.");
+  }
+  return filters;
+}
+
+/**
+ * Danh sách nhật ký có lọc + phân trang server-side.
+ * Trả về object đầy đủ; route quyết định shape JSON để giữ tương thích client cũ.
+ */
+async function listAuditLogs({
+  projectId = "",
+  fromDate = "",
+  toDate = "",
+  actorId = "",
+  action = "",
+  entityType = "",
+  limit = null,
+  offset = null,
+  withActorOptions = false,
+} = {}) {
+  const filters = normalizeAuditFilters({ projectId, fromDate, toDate, actorId, action, entityType });
+  const limitValue = auditLimitValue(limit);
+  const offsetValue = auditOffsetValue(offset);
+  const { where, params } = buildAuditWhere(filters);
+  const countResult = await pool.query(`SELECT COUNT(*)::int AS total FROM audit_logs ${where}`, params);
+  const total = Number(countResult.rows[0]?.total || 0);
   const result = await pool.query(
-    `SELECT * FROM audit_logs ${where} ORDER BY created_at DESC LIMIT $${params.length}`,
-    params,
+    `SELECT * FROM audit_logs ${where}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, limitValue, offsetValue],
   );
-  return result.rows.map((row) => ({
+  const items = result.rows.map((row) => ({
     id: row.id,
     actorId: row.actor_id,
     actorName: row.actor_name,
@@ -3352,11 +3480,38 @@ async function listAuditLogs({ projectId = "", limit = 200 } = {}) {
     action: row.action,
     entityType: row.entity_type,
     entityId: row.entity_id,
+    entityName: auditEntityName(row.details),
     projectId: row.project_id,
     details: row.details || {},
     ipAddress: row.ip_address || "",
     createdAt: row.created_at,
   }));
+  let actorOptions = [];
+  if (withActorOptions) {
+    const actorWhere = buildAuditWhere(filters, { skipActorId: true });
+    const optionsResult = await pool.query(
+      `SELECT actor_id, MAX(actor_name) AS actor_name, COUNT(*)::int AS total
+         FROM audit_logs ${actorWhere.where}
+        GROUP BY actor_id
+        ORDER BY MAX(actor_name) ASC
+        LIMIT 200`,
+      actorWhere.params,
+    );
+    actorOptions = optionsResult.rows.map((row) => ({
+      actorId: row.actor_id || "",
+      actorName: row.actor_name || "",
+      total: Number(row.total || 0),
+    }));
+  }
+  return {
+    items,
+    total,
+    limit: limitValue,
+    offset: offsetValue,
+    hasMore: offsetValue + items.length < total,
+    filters,
+    actorOptions,
+  };
 }
 
 async function getProjectProgressValue(projectId) {
@@ -12621,6 +12776,33 @@ function costRecordRowToStateItem(row = {}) {
   };
 }
 
+/**
+ * Snapshot nhân sự dự án cho nhật ký. CHỈ whitelist trường nghiệp vụ — tuyệt đối
+ * không đưa lương/OT, email, số điện thoại hay checkinRaw vào details.
+ */
+const PROJECT_STAFF_AUDIT_FIELDS = [
+  "employeeCode",
+  "fullName",
+  "employeeType",
+  "role",
+  "department",
+  "status",
+  "isActive",
+  "startDate",
+  "endDate",
+  "site",
+  "note",
+];
+
+function projectStaffAuditSummary(staff = {}) {
+  const summary = {};
+  PROJECT_STAFF_AUDIT_FIELDS.forEach((field) => {
+    const value = staff?.[field];
+    summary[field] = value === undefined ? "" : value;
+  });
+  return summary;
+}
+
 function projectCostRecordAuditSummary(record = {}) {
   const payload = record.payload || {};
   const effective = Object.keys(payload).length ? payload : record;
@@ -18088,10 +18270,36 @@ async function handleRequest(req, res) {
     }
 
     if ((parts[0] === "audit-logs" || (parts[0] === "projects" && parts[1] === "audit-logs")) && req.method === "GET") {
-      sendJson(res, 200, await listAuditLogs({
+      // Mặc định vẫn trả MẢNG như hợp đồng cũ (mọi key cũ giữ nguyên, thêm
+      // entityName) và đính kèm metadata phân trang qua header. Client mới có
+      // thể xin `?envelope=1` để nhận { items, total, limit, offset, hasMore }.
+      const envelope = ["1", "true", "yes"].includes(String(url.searchParams.get("envelope") || "").trim().toLowerCase());
+      const page = await listAuditLogs({
         projectId: url.searchParams.get("projectId") || "",
-        limit: url.searchParams.get("limit") || 200,
-      }));
+        fromDate: url.searchParams.get("fromDate") || "",
+        toDate: url.searchParams.get("toDate") || "",
+        actorId: url.searchParams.get("actorId") || "",
+        action: url.searchParams.get("action") || "",
+        entityType: url.searchParams.get("entityType") || "",
+        limit: url.searchParams.get("limit"),
+        offset: url.searchParams.get("offset"),
+        withActorOptions: envelope,
+      });
+      res.setHeader("x-total-count", String(page.total));
+      res.setHeader("x-limit", String(page.limit));
+      res.setHeader("x-offset", String(page.offset));
+      res.setHeader("x-has-more", page.hasMore ? "true" : "false");
+      sendJson(res, 200, envelope
+        ? {
+          items: page.items,
+          total: page.total,
+          limit: page.limit,
+          offset: page.offset,
+          hasMore: page.hasMore,
+          filters: page.filters,
+          actorOptions: page.actorOptions,
+        }
+        : page.items);
       return;
     }
 
@@ -19886,14 +20094,29 @@ async function handleRequest(req, res) {
       }
       if (!parts[3] && req.method === "POST") {
         const record = await saveCostRequest(parts[1], costType, await readJson(req), actor);
-        await logAudit({ actor, action: "create", entityType, entityId: record.id, projectId: parts[1], details: projectCostRecordAuditSummary(record), req });
+        const createdSummary = projectCostRecordAuditSummary(record);
+        await logAudit({ actor, action: "create", entityType, entityId: record.id, projectId: parts[1], details: { ...createdSummary, after: createdSummary }, req });
         sendJson(res, 201, record);
         return;
       }
       if (parts[3] && !parts[4] && req.method === "PATCH") {
         const before = await getCostRequestRecord(parts[1], costType, parts[3]);
         const record = await saveCostRequest(parts[1], costType, await readJson(req), actor, parts[3]);
-        await logAudit({ actor, action: "update", entityType, entityId: record.id, projectId: parts[1], details: { before: before ? projectCostRecordAuditSummary(before) : null, after: projectCostRecordAuditSummary(record) }, req });
+        const beforeSummary = before ? projectCostRecordAuditSummary(before) : null;
+        const afterSummary = projectCostRecordAuditSummary(record);
+        await logAudit({
+          actor,
+          action: "update",
+          entityType,
+          entityId: record.id,
+          projectId: parts[1],
+          details: withAuditDiff(
+            { title: afterSummary.title, amount: afterSummary.amount, status: afterSummary.status },
+            beforeSummary,
+            afterSummary,
+          ),
+          req,
+        });
         sendJson(res, 200, record);
         return;
       }
@@ -19901,7 +20124,8 @@ async function handleRequest(req, res) {
         const payload = await readJson(req).catch(() => ({}));
         const reason = requireReason(payload, `xóa ${getCostRequestKind(costType).label}`);
         const record = await deleteCostRequest(parts[1], costType, parts[3], actor);
-        await logAudit({ actor, action: "delete", entityType, entityId: record.id, projectId: parts[1], details: { ...projectCostRecordAuditSummary(record), reason }, req });
+        const deletedSummary = projectCostRecordAuditSummary(record);
+        await logAudit({ actor, action: "delete", entityType, entityId: record.id, projectId: parts[1], details: { ...deletedSummary, before: deletedSummary, reason }, req });
         sendJson(res, 200, { ok: true, id: record.id });
         return;
       }
@@ -20184,8 +20408,39 @@ async function handleRequest(req, res) {
           sendJson(res, 400, { error });
           return;
         }
+        // Snapshot TRƯỚC khi upsert: chỉ đọc dữ liệu đã có trong DB, không suy
+        // đoán. Leader thêm mới thì chắc chắn chưa có bản ghi nên bỏ qua query.
+        let staffBeforeRow = null;
+        if (!leaderManualCreate) {
+          // Cùng khóa chính xác với ON CONFLICT của upsertProjectStaff.
+          const beforeResult = await pool.query(
+            "SELECT * FROM project_staff WHERE project_id = $1 AND employee_code = $2",
+            [parts[1], payload.employeeCode.trim()],
+          );
+          staffBeforeRow = beforeResult.rows[0] || null;
+        }
         const staff = await upsertProjectStaff(parts[1], payload);
-        await logAudit({ actor, action: leaderManualCreate ? "manual_create" : "upsert", entityType: "project_staff", entityId: staff.id, projectId: parts[1], details: { employeeCode: staff.employeeCode, source: leaderManualCreate ? "leader-manual-api-missing" : "managed" }, req });
+        const staffAuditAfter = projectStaffAuditSummary(staff);
+        await logAudit({
+          actor,
+          action: leaderManualCreate ? "manual_create" : "upsert",
+          entityType: "project_staff",
+          entityId: staff.id,
+          projectId: parts[1],
+          details: staffBeforeRow && staffBeforeRow.id === staff.id
+            ? withAuditDiff(
+              { employeeCode: staff.employeeCode, fullName: staff.fullName, source: "managed" },
+              projectStaffAuditSummary(toApiStaff(staffBeforeRow)),
+              staffAuditAfter,
+            )
+            : {
+              employeeCode: staff.employeeCode,
+              fullName: staff.fullName,
+              source: leaderManualCreate ? "leader-manual-api-missing" : "managed",
+              after: staffAuditAfter,
+            },
+          req,
+        });
         sendJson(res, 201, staff);
         return;
       }

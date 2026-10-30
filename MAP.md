@@ -63,7 +63,8 @@ QLDA/
 │   ├── identity-service/  Đăng nhập, tài khoản, khôi phục mật khẩu
 │   ├── notification-worker/ Đọc sự kiện, sinh cảnh báo
 │   └── web-admin/src/     Giao diện LIVE: app.js, index.html, plan-phase-wizard.js,
-│                          plan-wizard-model.js, plan-builder-ui.js, permission-matrix.js, …
+│                          plan-wizard-model.js, plan-builder-ui.js, permission-matrix.js,
+│                          icons-v3.js (icon), project-hub-v3.js (menu dự án), …
 │                          (dist/ là bản build, gateway KHÔNG phục vụ thư mục này)
 ├── platforms/
 │   ├── migrations/        001 → 024 (mới nhất: 024_plan_builder_settings.sql)
