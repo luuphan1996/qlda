@@ -211,7 +211,12 @@ const Theme = (() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(STORAGE_KEY, theme);
     const btn = document.querySelector('#themeToggleBtn');
-    if (btn) btn.textContent = theme === 'dark' ? '☀' : '☽';
+    if (btn) {
+      // Giao diện mới: icon mặt trời/mặt trăng dạng SVG; classic giữ ký tự ☀/☽ như cũ.
+      const themeIcon = typeof window.tkdaIconV3 === 'function' ? window.tkdaIconV3(theme === 'dark' ? 'sun' : 'moon', { size: 16 }) : '';
+      if (themeIcon) btn.innerHTML = themeIcon;
+      else btn.textContent = theme === 'dark' ? '☀' : '☽';
+    }
     const dark = theme === 'dark';
     const textC = dark ? '#8b949e' : '#697386';
     const gridC = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
@@ -646,7 +651,9 @@ function bootstrapAssetUi() {
     item.href = "#/assets";
     item.dataset.view = "assets";
     item.dataset.tooltip = "Quản lý tài sản";
-    item.innerHTML = `<span class="nav-icon" aria-hidden="true">▧</span><span class="nav-label">Quản lý tài sản</span>`;
+    // Giao diện mới: icon Lucide; classic giữ ký tự ▧ như cũ (tkdaIconV3 trả "" khi ui-classic).
+    const assetIcon = typeof window.tkdaIconV3 === "function" ? window.tkdaIconV3("assets", { size: 18 }) : "";
+    item.innerHTML = `<span class="nav-icon" aria-hidden="true">${assetIcon || "▧"}</span><span class="nav-label">Quản lý tài sản</span>`;
     navList.insertBefore(item, navList.querySelector('[data-view="users"]'));
   }
 
@@ -3582,6 +3589,10 @@ let session = readSession();
 let projectAccessCache = new Map();
 
 function iconSvg(name) {
+  // Giao diện mới: dùng bộ icon Lucide trong icons-v3.js (nét 1.75).
+  // Trả về "" khi đang ở giao diện classic → rơi xuống bộ icon Feather bên dưới, giữ nguyên hình cũ.
+  const iconV3 = typeof window.tkdaIconV3 === "function" ? window.tkdaIconV3(name) : "";
+  if (iconV3) return iconV3;
   const w = (p) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const icons = {
     // Action

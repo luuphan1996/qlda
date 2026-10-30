@@ -10,13 +10,73 @@
   "use strict";
   var DESKTOP = window.matchMedia("(min-width: 933px)");
   var root = document.documentElement;
-  var shell, rail, clock, actionsHome, moved = [];
+  var RAIL_KEY = "tkda.v3.railCollapsed";   // '1' = đã thu gọn
+  var shell, rail, railBody, railToggle, clock, actionsHome, moved = [];
   var renderPending = false, lastKey = "";
 
   function $(s, el) { return (el || document).querySelector(s); }
   function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
   function shown(el) { return !!el && !el.classList.contains("is-hidden") && !el.hidden && el.getClientRects().length > 0; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  /* ---- Thu gọn cột dự án -------------------------------------------------------
+     Chỉ đổi cách TRÌNH BÀY cột ngữ cảnh: không đổi route, không đổi quyền.
+     Trạng thái lưu localStorage; phím "[" bật/tắt như một lối tắt tiện dụng. */
+  function icon(name) {
+    if (typeof window.tkdaIconV3 === "function") {
+      var s = "";
+      try { s = window.tkdaIconV3(name, { size: 18 }); } catch (e) { s = ""; }
+      if (s) return s;
+    }
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+      '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>' +
+      (name === "panel-left-open" ? '<path d="m14 9 3 3-3 3"/>' : '<path d="m16 15-3-3 3-3"/>') + "</svg>";
+  }
+
+  function storedCollapsed() {
+    try { return localStorage.getItem(RAIL_KEY) === "1"; } catch (e) { return false; }
+  }
+
+  function setRailCollapsed(v, save) {
+    var collapsed = !!v;
+    root.classList.toggle("v3-rail-collapsed", collapsed);
+    if (railToggle) {
+      var label = collapsed ? "Mở rộng danh sách dự án" : "Thu gọn danh sách dự án";
+      railToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      railToggle.setAttribute("aria-label", label);
+      railToggle.title = label + " ( [ )";
+      railToggle.innerHTML = icon(collapsed ? "panel-left-open" : "panel-left-close");
+    }
+    if (save) { try { localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0"); } catch (e) { /* chế độ riêng tư */ } }
+  }
+
+  function toggleRail() { setRailCollapsed(!root.classList.contains("v3-rail-collapsed"), true); }
+
+  function isTyping(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (/^(INPUT|TEXTAREA|SELECT|OPTION)$/.test(el.tagName)) return true;
+    if (el.isContentEditable) return true;
+    return !!el.closest('[contenteditable=""], [contenteditable="true"]');
+  }
+
+  function onKey(e) {
+    if (e.key !== "[" || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (isTyping(e.target)) return;
+    var open = $(".app-modal-overlay:not(.is-hidden)");
+    if (open && !open.contains(e.target)) return;   // đang mở hộp thoại thì nhường phím
+    e.preventDefault();
+    toggleRail();
+  }
+
+  /* Chữ viết tắt 2 ký tự cho huy hiệu khi thu gọn: "Cải tạo trụ sở" → "CT". */
+  function initials(name) {
+    var plain = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+    var words = plain.split(/[^0-9A-Za-zÀ-ỹ]+/).filter(function (w) { return w && !/^(du|an|va|of|the)$/i.test(w); });
+    if (!words.length) return "DA";
+    var first = words[0].charAt(0);
+    var second = words.length > 1 ? words[1].charAt(0) : words[0].charAt(1);
+    return (first + (second || "")).toUpperCase();
+  }
 
   function area() {
     var h = location.hash || "#/summary";
@@ -65,8 +125,17 @@
       rail.id = "v3Rail";
       rail.className = "v3-rail";
       rail.setAttribute("aria-label", "Điều hướng theo khu chức năng");
+      // Đầu cột (nút thu gọn) đứng ngoài .v3-rail-body vì phần thân được render lại liên tục.
+      rail.innerHTML = '<div class="v3-rail-head"><button type="button" class="v3-rail-toggle" id="v3RailToggle" aria-controls="v3RailBody" aria-expanded="true" aria-label="Thu gọn danh sách dự án"></button></div><div class="v3-rail-body" id="v3RailBody"></div>';
       shell.insertBefore(rail, $(".workspace", shell));
     } else rail = $("#v3Rail");
+    railBody = $("#v3RailBody", rail) || rail;
+    railToggle = $("#v3RailToggle", rail);
+    if (railToggle && !railToggle.dataset.v3Bound) {
+      railToggle.dataset.v3Bound = "1";
+      railToggle.addEventListener("click", toggleRail);
+    }
+    setRailCollapsed(storedCollapsed(), false);
     return true;
   }
 
@@ -103,10 +172,15 @@
       var pct = Number(p.progress);
       var has = Number.isFinite(pct);
       var on = String(p.id) === String(current);
-      html += '<a class="v3-rail-item v3-rail-project' + (on ? " is-on" : "") + '" href="#/qlda/' + encodeURIComponent(p.id) + '?tab=overview"' + (on ? ' aria-current="page"' : "") + ">" +
-        '<span class="v3-rail-label">' + esc(p.name || p.code || "Dự án") + "</span>" +
-        '<span class="v3-rail-pct">' + (has ? Math.round(pct) + "%" : "—") + "</span>" +
-        (has ? '<span class="v3-rail-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span>' : "") + "</a>";
+      var name = p.name || p.code || "Dự án";
+      var pctTxt = has ? Math.round(pct) + "%" : "—";
+      var clampPct = Math.max(0, Math.min(100, has ? pct : 0));
+      html += '<a class="v3-rail-item v3-rail-project' + (on ? " is-on" : "") + '" href="#/qlda/' + encodeURIComponent(p.id) + '?tab=overview"' +
+        (on ? ' aria-current="page"' : "") + ' title="' + esc(name + (has ? " · " + pctTxt : "")) + '">' +
+        '<span class="v3-rail-init" aria-hidden="true"' + (has ? ' style="--v3-p:' + clampPct + '%"' : "") + "><i>" + esc(initials(name)) + "</i></span>" +
+        '<span class="v3-rail-label">' + esc(name) + "</span>" +
+        '<span class="v3-rail-pct">' + pctTxt + "</span>" +
+        (has ? '<span class="v3-rail-bar" aria-hidden="true"><i style="width:' + clampPct + '%"></i></span>' : "") + "</a>";
     });
     return html + "</section>";
   }
@@ -147,7 +221,7 @@
     var key = a + "|" + html;
     if (key === lastKey) return;
     lastKey = key;
-    rail.innerHTML = html;
+    (railBody || rail).innerHTML = html;
   }
   function schedule() { if (!renderPending) { renderPending = true; requestAnimationFrame(render); } }
 
@@ -185,6 +259,7 @@
     if (!buildShell()) return;
     root.classList.add("v3");
     rail.addEventListener("click", onRailClick);
+    document.addEventListener("keydown", onKey);
     applyMode();
     if (DESKTOP.addEventListener) DESKTOP.addEventListener("change", applyMode); else DESKTOP.addListener(applyMode);
     tick(); setInterval(tick, 30000);

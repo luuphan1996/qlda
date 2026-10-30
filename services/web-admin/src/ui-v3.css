@@ -37,8 +37,16 @@
   --v3-wait-bg: #fff3d6;  --v3-wait-ink: #a15c00;
   --v3-done-bg: #dcfce7;  --v3-done-ink: #15803d;
   --v3-late-bg: #fee4e4;  --v3-late-ink: #b91c1c;
-  --v3-head-h: 56px;
-  --v3-rail-w: 248px;
+  /* Khung co giãn HD → 4K: thanh trên, cột dự án và cỡ chữ điều hướng tính theo
+     bề rộng khung nhìn (clamp giữ nguyên ở hai đầu), nên 1280 → 3840 không bị
+     "phóng to ảnh chụp" mà cũng không nhảy bậc. */
+  --v3-head-h: clamp(52px, calc(20px + 1.9vw), 68px);
+  --v3-rail-w: clamp(232px, calc(70px + 12vw), 340px);
+  --v3-rail-w-collapsed: 56px;
+  --v3-fs-nav: clamp(13.5px, calc(9.4px + 0.28vw), 18px);
+  --v3-fs-rail: clamp(13px, calc(10.4px + 0.2vw), 17px);
+  --v3-fs-title: clamp(21px, calc(17.4px + 0.3vw), 31px);
+  --v3-rail-anim: 240ms cubic-bezier(.2, .7, .2, 1);
   --v3-ease: cubic-bezier(.2, .8, .2, 1);
   --v3-fast: 120ms;
   --v3-mid: 200ms;
@@ -98,9 +106,14 @@ html.v3-desktop #appShell:not(.is-hidden) {
   grid-template-columns: var(--v3-rail-w) minmax(0, 1fr) !important;
   grid-template-rows: var(--v3-head-h) minmax(0, 1fr);
   min-height: 100vh;
-  transition: none;
+  transition: grid-template-columns var(--v3-rail-anim);
 }
 html.v3-desktop #appShell.sidebar-collapsed:not(.is-hidden) { grid-template-columns: var(--v3-rail-w) minmax(0, 1fr) !important; }
+/* Thu gọn cột dự án: cột trái về dải 56px, cột nội dung tự nhận phần còn lại. */
+html.v3-desktop.v3-rail-collapsed #appShell:not(.is-hidden),
+html.v3-desktop.v3-rail-collapsed #appShell.sidebar-collapsed:not(.is-hidden) {
+  grid-template-columns: var(--v3-rail-w-collapsed) minmax(0, 1fr) !important;
+}
 
 /* 2a. Thanh điều hướng ngang */
 html.v3-desktop .sidebar {
@@ -161,7 +174,7 @@ html.v3-desktop .nav-list > .nav-item {
   gap: 8px !important;
   color: var(--v3-ink-2) !important;
   font-weight: 500 !important;
-  font-size: 14px !important;
+  font-size: var(--v3-fs-nav) !important;
   background: transparent !important;
   white-space: nowrap;
   transition: color var(--v3-fast) var(--v3-ease), background-color var(--v3-fast) var(--v3-ease);
@@ -233,11 +246,31 @@ html.v3-desktop .v3-rail {
   height: calc(100vh - var(--v3-head-h));
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 16px 12px 24px;
+  padding: 10px 12px 24px;
   background: var(--v3-rail);
   border-right: 1px solid var(--v3-border);
   scrollbar-width: thin;
+  transition: padding var(--v3-rail-anim);
 }
+/* Đầu cột: nút thu gọn. Đứng ngoài #v3RailBody nên không bị render lại. */
+.v3-rail-head { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+.v3-rail-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--v3-muted);
+  cursor: pointer;
+  transition: background-color var(--v3-fast) var(--v3-ease), color var(--v3-fast) var(--v3-ease), border-color var(--v3-fast) var(--v3-ease);
+}
+.v3-rail-toggle:hover { background: var(--sidebar-hover); color: var(--v3-ink); border-color: var(--v3-border); }
+.v3-rail-toggle:active { transform: scale(0.96); }
+.v3-rail-toggle:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 1px; }
+.v3-rail-body { display: block; }
 .v3-rail-sec + .v3-rail-sec { margin-top: 18px; }
 .v3-rail-sec h6 {
   display: flex; justify-content: space-between; align-items: center;
@@ -259,7 +292,7 @@ html.v3-desktop .v3-rail {
   border-radius: 7px;
   background: transparent;
   color: var(--v3-ink-2);
-  font: 500 13.5px/1.3 var(--font, inherit);
+  font: 500 var(--v3-fs-rail)/1.3 var(--font, inherit);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -270,12 +303,56 @@ html.v3-desktop .v3-rail {
 .v3-rail-item.is-on { background: var(--v3-accent-soft); color: var(--v3-accent-ink); font-weight: 600; }
 
 .v3-rail-item:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 1px; }
-.v3-rail-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3-rail-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity var(--v3-fast) var(--v3-ease); }
 .v3-rail-count, .v3-rail-pct { font: 600 12px/1 var(--v3-mono); color: var(--v3-muted); font-variant-numeric: tabular-nums; }
 .v3-rail-item.is-on .v3-rail-pct, .v3-rail-item.is-on .v3-rail-count { color: var(--v3-accent-ink); }
 .v3-rail-bar { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--v3-border); overflow: hidden; }
 .v3-rail-bar i { display: block; height: 100%; border-radius: 3px; background: var(--v3-accent-bright); transform-origin: left; animation: v3-grow 600ms var(--v3-ease) both; }
 .v3-rail-empty { color: var(--v3-muted); font-size: 13px; padding: 8px; }
+
+/* 2b-1. Huy hiệu chữ viết tắt — chỉ hiện khi cột đã thu gọn.
+   Vòng quanh huy hiệu là tiến độ dự án (conic-gradient theo --v3-p, JS gắn inline). */
+.v3-rail-init {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  place-items: center;
+  background: conic-gradient(from -90deg, var(--v3-accent-bright) var(--v3-p, 0%), var(--v3-border) 0);
+}
+.v3-rail-init > i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--v3-surface);
+  color: var(--v3-ink-2);
+  font: 700 11px/1 var(--font, inherit);
+  font-style: normal;
+  letter-spacing: 0.02em;
+}
+.v3-rail-project.is-on .v3-rail-init > i { background: var(--v3-accent-soft); color: var(--v3-accent-ink); }
+
+/* 2b-2. Trạng thái thu gọn: dải 56px, chỉ còn huy hiệu tròn + tooltip tên/%.
+   Mục mirror không có icon riêng nên ẩn hẳn thay vì hiện nhãn bị cắt. */
+html.v3-desktop.v3-rail-collapsed .v3-rail { padding: 10px 6px 20px; }
+html.v3-desktop.v3-rail-collapsed .v3-rail-head { justify-content: center; }
+html.v3-desktop.v3-rail-collapsed .v3-rail-sec:not(.v3-rail-projects),
+html.v3-desktop.v3-rail-collapsed .v3-rail-projects > h6,
+html.v3-desktop.v3-rail-collapsed .v3-rail-empty { display: none; }
+html.v3-desktop.v3-rail-collapsed .v3-rail-item {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 0;
+  min-height: 44px;
+  padding: 4px 0;
+}
+html.v3-desktop.v3-rail-collapsed .v3-rail-label,
+html.v3-desktop.v3-rail-collapsed .v3-rail-pct,
+html.v3-desktop.v3-rail-collapsed .v3-rail-bar,
+html.v3-desktop.v3-rail-collapsed .v3-rail-count { display: none; }
+html.v3-desktop.v3-rail-collapsed .v3-rail-init { display: grid; }
 
 /* 2c. Vùng nội dung + hàng tiêu đề trang */
 html.v3-desktop .workspace {
@@ -290,8 +367,13 @@ html.v3-desktop .topbar {
   padding: 20px var(--content-pad, 28px) 12px !important;
   background: transparent !important;
 }
-html.v3-desktop #pageTitle { font-size: 22px !important; letter-spacing: -0.01em !important; }
+html.v3-desktop #pageTitle { font-size: var(--v3-fs-title) !important; letter-spacing: -0.01em !important; }
 html.v3-desktop .topbar-actions { gap: 8px !important; max-width: none !important; }
+
+/* 2d. Dải sáu ô thống kê của "Hôm nay": ẩn ở giao diện mới (desktop và điện thoại).
+   ui-v2.css:403 bật nó bằng !important nên phải đè bằng selector mạnh hơn + !important.
+   Giao diện cũ (không có html.v3) giữ nguyên. */
+html.v3 #statsGrid.stats-grid { display: none !important; }
 
 /* 3. THÀNH PHẦN ------------------------------------------------------------------ */
 html.v3 .primary-button,
@@ -601,3 +683,56 @@ html.v3 #appShell .my-today-card { background-color: var(--v3-surface) !importan
 html.v3 #appShell .contract-readonly-grid > article { background-color: var(--v3-surface) !important; border: 1px solid var(--v3-border) !important; border-radius: 10px !important; box-shadow: none !important; }
 html.v3 #appShell :is(.contract-subtabs, .acceptance-subtabs) > button { background-color: transparent !important; border-radius: 999px !important; box-shadow: none !important; }
 html.v3 #appShell :is(.contract-subtabs, .acceptance-subtabs) > button.active { background-color: var(--v3-ink) !important; color: #fff !important; border-color: var(--v3-ink) !important; }
+
+/* ==========================================================================
+   8. CO GIÃN HD → 4K — chỉ khung (thanh trên, cột dự án); nội dung bên trong
+   màn nghiệp vụ do các tệp ui-v3-*.css khác lo.
+   Nguyên tắc: token clamp lo phần lớn, breakpoint chỉ để chỉnh đệm/cỡ chữ ở
+   hai đầu và bù dải 933–1040 (khung v3 nhưng desktop-layout.css chưa bật).
+   ========================================================================== */
+
+/* 8a. Laptop HD 1280/1366 và dải 933–1040: đủ chỗ cho 4 mục điều hướng.
+   Ở < 1440 ẩn đồng hồ (bỏ ~96px) và giảm đệm mục nav thay vì để thanh tràn. */
+@media (max-width: 1439px) {
+  html.v3-desktop .v3-clock { display: none; }
+  html.v3-desktop .sidebar { padding: 0 10px !important; gap: 2px !important; }
+  html.v3-desktop .brand { padding-right: 10px !important; margin-right: 4px; }
+  html.v3-desktop .nav-list > .nav-item { padding: 0 10px !important; gap: 6px !important; }
+}
+/* 933–1040: --content-pad của desktop-layout.css chỉ có từ 1041px nên đặt lại
+   cho lề nội dung liền mạch với mốc 1041 (24px). */
+@media (min-width: 933px) and (max-width: 1040px) {
+  html.v3-desktop { --content-pad: clamp(18px, 2.4vw, 24px); }
+  html.v3-desktop .nav-list > .nav-item { padding: 0 8px !important; font-size: 13px !important; }
+  html.v3-desktop .brand p { display: none !important; }
+  html.v3-desktop .brand h1 { font-size: 14px !important; }
+}
+
+/* 8b. Màn rộng dần: cột dự án và đệm rail nới theo, mục trong rail cao hơn cho
+   khoảng bấm thoải mái trên màn lớn. */
+@media (min-width: 1600px) {
+  html.v3-desktop .v3-rail { padding: 12px 14px 28px; }
+  html.v3-desktop .v3-rail-item { min-height: 36px; }
+  html.v3-desktop .v3-rail-sec h6 { font-size: 12.5px; }
+}
+@media (min-width: 1920px) {
+  html.v3-desktop .v3-rail { padding: 14px 16px 32px; }
+  html.v3-desktop .v3-rail-item { min-height: 38px; padding: 8px 12px; }
+  html.v3-desktop .v3-rail-sec + .v3-rail-sec { margin-top: 22px; }
+  html.v3-desktop .topbar { padding-top: 26px !important; }
+}
+@media (min-width: 2560px) {
+  html.v3 { --v3-fs-nav: 16.5px; --v3-fs-rail: 15px; --v3-fs-title: 27px; }
+  html.v3-desktop .workspace { font-size: 15px; }
+  html.v3-desktop .v3-rail-item { min-height: 42px; }
+  html.v3-desktop .v3-rail-sec h6 { font-size: 13.5px; }
+  html.v3-desktop .v3-rail-toggle { width: 34px; height: 34px; }
+}
+@media (min-width: 3840px) {
+  html.v3 { --v3-fs-nav: 19px; --v3-fs-rail: 17px; --v3-fs-title: 32px; --v3-rail-w: 380px; }
+  html.v3-desktop .workspace { font-size: 17px; }
+  html.v3-desktop .v3-rail-item { min-height: 46px; }
+  html.v3-desktop .v3-rail-sec h6 { font-size: 15px; }
+  html.v3-desktop .v3-rail-toggle { width: 38px; height: 38px; }
+  html.v3-desktop .v3-rail-toggle svg { width: 20px; height: 20px; }
+}

@@ -838,3 +838,300 @@ html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > 
 html[data-theme="dark"].v3 #projectCostSummary .cost-total-card span,
 html[data-theme="dark"].v3 #projectCostSummary .cost-total-card strong { color: #0f1216 !important; }
 html[data-theme="dark"].v3 #projectCostSummary .cost-total-card span { color: rgba(15, 18, 22, .78) !important; }
+/* ==========================================================================
+   6. HUB V3 — SEGMENTED CONTROL CĂN GIỮA + TAB PHỤ (chỉ html.v3-desktop) ---
+   --------------------------------------------------------------------------
+   Trước đây hub là lưới 132px + nội dung nên hàng nhóm bị đẩy lệch trái và
+   cột nhãn "Mục dự án" chiếm chỗ vô ích. Nay: một cột, hàng nhóm là segmented
+   control bo tròn có nền trượt (.ph3-indicator do project-hub-v3.js đo vị trí),
+   tab phụ nằm ngay dưới, cũng căn giữa, active = nền tint accent + chữ đậm.
+   Cỡ chữ/padding dùng clamp() để 1366 → 3840 vẫn cân; mobile ≤932px KHÔNG bị
+   ảnh hưởng vì mọi rule ở đây đều khoá bằng html.v3-desktop.
+   ========================================================================== */
+
+html.v3-desktop #mobileProjectHub.project-hub {
+  --ph3-fs: clamp(12.5px, .42vw + 6px, 17px);
+  --ph3-pad: clamp(3px, .14vw + 2px, 7px);
+  --ph3-gap: clamp(2px, .12vw + 1px, 5px);
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, .45vw, 12px);
+  padding: clamp(9px, .5vw + 3px, 18px) clamp(14px, 1.1vw, 34px) clamp(8px, .4vw, 15px) !important;
+  border: 1px solid var(--v3-border) !important;
+  border-inline: 1px solid var(--v3-border) !important;
+  border-radius: 12px;
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  overflow: hidden; /* giữ hàng nhóm/tab không bao giờ đẩy tràn trang */
+}
+
+/* bỏ vạch gradient 4 màu + lưới nền của bản cyberpunk */
+html.v3-desktop #mobileProjectHub.project-hub:not(.is-hidden)::before { content: none !important; }
+/* nhãn "Mục dự án" đã thừa khi tab đang mở đã nổi bật; vẫn giữ trong DOM cho app.js ghi */
+html.v3-desktop #mobileProjectHub .project-hub__head { display: none !important; }
+
+/* --- hàng nhóm: segmented control ---------------------------------------- */
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups {
+  position: relative;
+  display: inline-flex !important;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph3-gap) !important;
+  max-width: 100%;
+  padding: var(--ph3-pad) !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 999px !important;
+  background: var(--v3-raised) !important;
+  background-image: none !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  isolation: isolate;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups::-webkit-scrollbar { display: none; }
+
+/* nền trượt: JS đặt width/height + translate3d, CSS lo phần mềm mại */
+html.v3-desktop #mobileProjectHub .ph3-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  border-radius: 999px;
+  background: var(--v3-surface);
+  box-shadow: 0 1px 1px rgba(20, 32, 51, .06), 0 2px 7px rgba(20, 32, 51, .09);
+  opacity: 0;
+  pointer-events: none;
+}
+html.v3-desktop #mobileProjectHub .ph3-indicator.is-ready {
+  opacity: 1;
+  transition:
+    transform 280ms cubic-bezier(.2, .8, .2, 1),
+    width 280ms cubic-bezier(.2, .8, .2, 1),
+    height 280ms cubic-bezier(.2, .8, .2, 1),
+    opacity 180ms linear;
+}
+
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button {
+  position: relative;
+  z-index: 1;
+  gap: clamp(5px, .35vw, 9px) !important;
+  height: clamp(32px, 1vw, 46px) !important;
+  min-height: 0 !important;
+  padding: 0 clamp(10px, .6vw, 22px) !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--v3-muted) !important;
+  box-shadow: none !important;
+  font-size: var(--ph3-fs) !important;
+  font-weight: 600 !important;
+  letter-spacing: -.005em;
+  transform: none !important;
+  transition: color 170ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button > svg,
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button > .ph3-ico svg {
+  width: clamp(15px, .5vw + 10px, 19px);
+  height: clamp(15px, .5vw + 10px, 19px);
+  flex: 0 0 auto;
+  opacity: .8;
+  transition: opacity 170ms var(--v3-ease), color 170ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button:hover {
+  background: transparent !important;
+  color: var(--v3-ink) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button:hover > svg { transform: none; opacity: 1; }
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button.active,
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--v3-ink) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button.active > svg,
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] > svg {
+  color: var(--v3-accent);
+  opacity: 1;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: 1px;
+}
+
+/* badge số tab phụ của từng nhóm (app.js không render, project-hub-v3.js gắn) */
+html.v3-desktop #mobileProjectHub .ph3-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v3-ink) 9%, transparent);
+  color: var(--v3-muted);
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background-color 180ms var(--v3-ease), color 180ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub .project-hub__groups > button.active .ph3-count,
+html.v3-desktop #mobileProjectHub .project-hub__groups > button[aria-selected="true"] .ph3-count {
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
+}
+
+/* --- hàng tab phụ --------------------------------------------------------- */
+html.v3-desktop #mobileProjectHub .project-hub__sections {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-content: safe center;
+  gap: clamp(3px, .25vw, 7px);
+  max-width: 100%;
+  padding: 1px;
+  border: 0;
+  background: transparent;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+html.v3-desktop #mobileProjectHub .project-hub__sections::-webkit-scrollbar { display: none; }
+
+html.v3-desktop #mobileProjectHub #projectHubSections > button {
+  gap: clamp(5px, .3vw, 8px);
+  height: clamp(30px, .95vw, 42px);
+  padding: 0 clamp(9px, .55vw, 20px);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-image: none;
+  color: var(--v3-muted);
+  font-size: var(--ph3-fs);
+  font-weight: 600;
+  letter-spacing: -.005em;
+  box-shadow: none;
+  transition:
+    color 150ms var(--v3-ease),
+    background-color 150ms var(--v3-ease),
+    border-color 150ms var(--v3-ease);
+}
+/* bỏ gạch chân 3px của bản cũ — tab phụ thống nhất một kiểu: nền tint accent */
+html.v3-desktop #mobileProjectHub #projectHubSections > button::after { content: none !important; }
+html.v3-desktop #mobileProjectHub #projectHubSections > button > svg {
+  width: clamp(14px, .4vw + 10px, 17px);
+  height: clamp(14px, .4vw + 10px, 17px);
+  flex: 0 0 auto;
+  opacity: .75;
+  transition: opacity 150ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub #projectHubSections > button:hover {
+  background: var(--v3-raised);
+  color: var(--v3-ink);
+}
+html.v3-desktop #mobileProjectHub #projectHubSections > button:hover > svg { opacity: 1; }
+html.v3-desktop #mobileProjectHub #projectHubSections > button.active,
+html.v3-desktop #mobileProjectHub #projectHubSections > button[aria-selected="true"] {
+  background: var(--v3-accent-soft);
+  border-color: color-mix(in srgb, var(--v3-accent) 26%, transparent);
+  color: var(--v3-accent-ink);
+  font-weight: 700;
+  box-shadow: none;
+}
+html.v3-desktop #mobileProjectHub #projectHubSections > button.active > svg,
+html.v3-desktop #mobileProjectHub #projectHubSections > button[aria-selected="true"] > svg { opacity: 1; }
+html.v3-desktop #mobileProjectHub #projectHubSections > button:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: -1px;
+}
+/* badge cảnh báo app.js đặt trên tab phụ: thu nhỏ cho vừa pill */
+html.v3-desktop #mobileProjectHub #projectHubSections > button > .project-hub__badge {
+  margin-inline-start: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+/* --- chuyển động: tab phụ stagger + panel fade ---------------------------- */
+/* JS gắn .ph3-in + --ph3-i cho tab phụ vừa được app.js render lại */
+html.v3-desktop #mobileProjectHub .ph3-in {
+  animation: ph3-tab-in 260ms var(--v3-ease) both;
+  animation-delay: calc(var(--ph3-i, 0) * 26ms);
+}
+@keyframes ph3-tab-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* panel của tab đang mở: app.js bật/tắt .is-hidden nên animation tự chạy lại */
+html.v3-desktop .management-detail .detail-tab-panel:not(.is-hidden) {
+  animation: ph3-panel-in 220ms var(--v3-ease) both;
+}
+@keyframes ph3-panel-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.v3-desktop #mobileProjectHub .ph3-indicator,
+  html.v3-desktop #mobileProjectHub .ph3-indicator.is-ready,
+  html.v3-desktop #mobileProjectHub .ph3-in,
+  html.v3-desktop .management-detail .detail-tab-panel:not(.is-hidden) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* --- chế độ tối: pill trượt nổi trên nền raised --------------------------- */
+html[data-theme="dark"].v3-desktop #mobileProjectHub .ph3-indicator {
+  background: #2b3440;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 2px 8px rgba(0, 0, 0, .35);
+}
+html[data-theme="dark"].v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button.active,
+html[data-theme="dark"].v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] {
+  color: var(--v3-ink) !important;
+}
+
+/* ==========================================================================
+   7. CO GIÃN MÀN DỰ ÁN: HD → 2K → 4K --------------------------------------
+   Chỉ nới cỡ chữ/ô đệm và chặn bề rộng bảng để 3840 không thành một dòng
+   chữ dài 2.700px; không đụng khung shell/rail.
+   ========================================================================== */
+@media (min-width: 1920px) {
+  html.v3-desktop #projectsView #projectsTable thead th {
+    padding: 11px 18px;
+    font-size: 12px;
+  }
+  html.v3-desktop #projectsView #projectsTable tbody td {
+    padding: 12px 18px;
+    font-size: 13.5px;
+  }
+}
+@media (min-width: 2560px) {
+  html.v3-desktop #projectsView #projectsTable thead th { padding: 13px 22px; font-size: 12.5px; }
+  html.v3-desktop #projectsView #projectsTable tbody td { padding: 14px 22px; font-size: 14.5px; }
+  html.v3-desktop #projectsView > .content-grid > .project-list { max-width: 2400px; margin-inline: auto; }
+  html.v3-desktop .management-detail { max-width: 2400px; margin-inline: auto; }
+}
+@media (min-width: 3800px) {
+  html.v3-desktop #projectsView #projectsTable thead th { padding: 15px 26px; font-size: 13px; }
+  html.v3-desktop #projectsView #projectsTable tbody td { padding: 17px 26px; font-size: 15.5px; }
+  html.v3-desktop #projectsView > .content-grid > .project-list { max-width: 2800px; }
+  html.v3-desktop .management-detail { max-width: 2800px; }
+}

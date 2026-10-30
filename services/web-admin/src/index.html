@@ -18,12 +18,14 @@
   <link rel="stylesheet" href="inbox-merge.css?v=20261029-menu5">
   <link rel="stylesheet" href="mobile-compact.css?v=20261029-refresh-1">
   <link rel="stylesheet" data-ui="new" href="ui-v2.css?v=20261030-v2-1">
-  <link rel="stylesheet" data-ui="new" href="ui-v3.css?v=20261030-v3-6">
-  <link rel="stylesheet" data-ui="new" href="ui-v3-projects.css?v=20261030-v3-6">
+  <link rel="stylesheet" data-ui="new" href="ui-v3.css?v=20261030-bocuc-1">
+  <link rel="stylesheet" data-ui="new" href="ui-v3-projects.css?v=20261030-bocuc-1">
   <link rel="stylesheet" data-ui="new" href="ui-v3-admin.css?v=20261030-v3-6">
   <link rel="stylesheet" data-ui="new" href="ui-v3-mobile.css?v=20261030-v3-6">
   <link rel="stylesheet" href="ui-mode.css?v=20261030-ui-1">
   <script src="ui-mode.js?v=20261030-ui-1"></script>
+  <!-- Icon Lucide cho giao diện mới; phải nạp trước app.js để iconSvg() dùng được. -->
+  <script src="icons-v3.js?v=20261030-bocuc-1"></script>
 </head>
 <body>
   <main class="login-screen" id="loginScreen">
@@ -136,7 +138,7 @@
           <p>Phòng TKDA</p>
         </div>
         <button class="sidebar-toggle" id="sidebarToggleBtn" type="button" title="Thu gọn sidebar (Ctrl+,)" aria-label="Thu gọn sidebar">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <svg data-icon-v3="panel-left-close" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="m15 18-6-6 6-6"/>
           </svg>
         </button>
@@ -144,19 +146,19 @@
 
       <nav class="nav-list" aria-label="Điều hướng chính">
         <a class="nav-item active" href="#/summary" data-view="summary" data-tooltip="Tổng quan">
-          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
+          <span class="nav-icon" aria-hidden="true"><svg data-icon-v3="home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
           <span class="nav-label">Hôm nay</span>
         </a>
         <a class="nav-item" href="#/qlda" data-view="management" data-tooltip="Quản lý dự án">
-          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
+          <span class="nav-icon" aria-hidden="true"><svg data-icon-v3="folder-kanban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>
           <span class="nav-label">Quản lý dự án</span>
         </a>
         <a class="nav-item" href="#/handbook" data-view="handbook" data-tooltip="Tài liệu phòng TKDA">
-          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/><path d="M8 7h8"/><path d="M8 11h6"/></svg></span>
+          <span class="nav-icon" aria-hidden="true"><svg data-icon-v3="book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"/><path d="M8 7h8"/><path d="M8 11h6"/></svg></span>
           <span class="nav-label">Tài liệu phòng TKDA</span>
         </a>
         <a class="nav-item" href="#/users" data-view="users" data-tooltip="Quản trị tài khoản">
-          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <span class="nav-icon" aria-hidden="true"><svg data-icon-v3="users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
           <span class="nav-label">Quản trị tài khoản</span>
         </a>
       </nav>
@@ -166,7 +168,7 @@
       <header class="topbar">
         <div style="display:flex;align-items:center;gap:12px;">
           <button class="icon-button hamburger-btn is-hidden" id="mobileSidebarBtn" type="button" aria-label="Mở menu">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <svg data-icon-v3="menu" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
@@ -176,15 +178,15 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <button class="ghost-button is-hidden" id="backToProjectsBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span class="btn-label"> Danh sách</span></button>
+          <button class="ghost-button is-hidden" id="backToProjectsBtn" type="button"><svg data-icon-v3="arrow-l" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span class="btn-label"> Danh sách</span></button>
           <button class="ghost-button icon-only-btn" id="themeToggleBtn" type="button" title="Sáng/Tối (T)" aria-label="Chuyển giao diện sáng/tối">☽</button>
           <button class="ghost-button information-focus-btn is-hidden" id="informationFocusBtn" type="button" aria-pressed="true" hidden title="Chỉ hiện thông tin phục vụ điều hành">
-            <span aria-hidden="true">◎</span><span class="btn-label"> Tập trung điều hành</span>
+            <span aria-hidden="true" data-icon-v3="focus" data-icon-v3-size="15">◎</span><span class="btn-label"> Tập trung điều hành</span>
           </button>
 
           <div class="topbar-pop-wrap">
             <button class="icon-round-btn" id="notifBellBtn" type="button" title="Thông báo" aria-label="Thông báo">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <svg data-icon-v3="bell" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span class="notif-badge is-hidden" id="notifBadge">0</span>
             </button>
             <div class="notif-panel is-hidden" id="notifPanel" role="dialog" aria-label="Danh sách thông báo">
@@ -204,7 +206,7 @@
                 <span id="sessionRole"></span>
                 <span class="user-chip-level is-hidden" id="sessionLevelBadge"></span>
               </span>
-              <svg class="user-chip-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg class="user-chip-caret" data-icon-v3="chevron-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="user-menu is-hidden" id="userMenu" role="menu">
               <div class="user-menu-head">
@@ -2090,9 +2092,10 @@
   <script src="operations-cockpit.js?v=20260919"></script>
   <script src="form-a11y.js?v=20261029-giao-dien-w3"></script>
   <script src="a11y-tabs.js?v=20261029-giao-dien-w3"></script>
-  <script src="app.js?v=20261030-v3-6"></script>
-  <script src="nav-groups.js?v=20261030-v3-1"></script>
-  <script src="shell-v3.js?v=20261030-v3-1"></script>
+  <script src="app.js?v=20261030-bocuc-1"></script>
+  <script src="nav-groups.js?v=20261030-bocuc-1"></script>
+  <script src="shell-v3.js?v=20261030-bocuc-1"></script>
+  <script src="project-hub-v3.js?v=20261030-bocuc-1"></script>
   <script src="board-v3.js?v=20261030-v3-2"></script>
   <script src="plan-wizard-model.js?v=20261023-2"></script>
   <script src="plan-phase-wizard.js?v=20261023-display-v4"></script>
