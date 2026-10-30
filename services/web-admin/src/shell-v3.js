@@ -181,6 +181,7 @@
   }
 
   function start() {
+  if (document.documentElement.classList.contains("ui-classic")) return;  // đang dùng giao diện cũ (ui-mode.js)
     if (!buildShell()) return;
     root.classList.add("v3");
     rail.addEventListener("click", onRailClick);

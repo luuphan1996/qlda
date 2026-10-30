@@ -74,6 +74,7 @@
   }
 
   function start() {
+  if (document.documentElement.classList.contains("ui-classic")) return;  // đang dùng giao diện cũ (ui-mode.js)
     // capture: ghi nhận trước khi app.js vẽ lại danh sách sau cú bấm.
     document.addEventListener("click", function (e) {
       var row = e.target.closest && e.target.closest("[data-board-key]");
