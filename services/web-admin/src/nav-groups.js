@@ -34,9 +34,10 @@
       var open = head.getAttribute("aria-expanded") !== "true";
       userToggled = open;
       writeOpen(open);
-      // Thanh bên đang thu nhỏ chỉ còn icon: bấm "Quản trị" thì mở mục đầu tiên được phép.
+      // Thanh bên thu nhỏ chỉ còn icon, hoặc khung v3 (menu ngang): bấm "Quản trị" thì mở mục đầu tiên được phép;
+      // các mục con hiện ở cột ngữ cảnh bên trái.
       var shell = document.querySelector(".app-shell");
-      if (shell && shell.classList.contains("sidebar-collapsed")) {
+      if (shell && (shell.classList.contains("sidebar-collapsed") || document.documentElement.classList.contains("v3-desktop"))) {
         var first = ADMIN_VIEWS.map(function (v) { return item(list, v); }).filter(visible)[0];
         if (first) { window.location.hash = first.getAttribute("href"); return; }
       }

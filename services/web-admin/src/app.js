@@ -7272,7 +7272,8 @@ function renderOperationsToday() {
     ...Object.entries(queueLabels).map(([key, label]) => [key, label, Number(byQueue[key] || 0)]),
   ].filter(([key, , value]) => key === "all" || value > 0);
   list.innerHTML = `<div class="operation-queue-summary">${queueButtons.map(([key, label, value]) => `<button class="operation-queue-filter ${activeQueue === key ? "is-active" : ""}" type="button" data-operation-queue="${escapeHtml(key)}"><span>${escapeHtml(label)}</span><strong>${value}</strong></button>`).join("")}</div>${filterButtons.length ? `<div class="operation-category-summary">${filterButtons.map(([key, label, value]) => `<button class="status-badge operation-category-filter ${activeCategory === key ? "is-active" : ""}" type="button" data-operation-category="${escapeHtml(key)}">${escapeHtml(label)}: ${value}</button>`).join("")}</div>` : ""}${visibleItems.length ? visibleItems.map((item) => `
-    <button class="operation-item operation-${String(item.severity || "LOW").toLowerCase()}" type="button" data-operation-project="${item.projectId || ""}" data-operation-tab="${item.actionTab || "overview"}" data-operation-link="${escapeHtml(item.link || "")}">
+    <button class="operation-item operation-${String(item.severity || "LOW").toLowerCase()}" type="button" data-operation-project="${item.projectId || ""}" data-operation-tab="${item.actionTab || "overview"}" data-operation-link="${escapeHtml(item.link || "")}" data-board-key="op:${escapeHtml(item.id || "")}" data-board-sig="${boardSig(item.title, item.message, item.queue)}">
+      ${boardOperationCell(item)}
       <span class="status-badge ${item.severity === "HIGH" ? "status-overdue" : "status-due-soon"}">${item.severity === "HIGH" ? "Gấp" : "Theo dõi"}</span>
       <span class="status-badge">${escapeHtml(queueLabels[item.queue] || categoryLabels[item.category] || "Cần xử lý")}</span>
       <strong>${escapeHtml(item.title)}</strong>
@@ -7327,6 +7328,50 @@ function defaultWorkDateTime(hoursFromNow = 0) {
   const date = new Date(Date.now() + hoursFromNow * 3600000);
   date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0);
   return toDateTimeLocalValue(date);
+}
+
+// Giao diện v3 "bảng khởi hành": ô đầu dòng cho biết hạn / thời gian chờ, đọc được trong 1 cái liếc.
+// data-board-key / data-board-sig để board-v3.js đánh dấu dòng mới thay đổi (chỉ lưu ở trình duyệt).
+function boardSig(...parts) {
+  const text = parts.map((part) => String(part ?? "")).join("|");
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) | 0;
+  return String(hash >>> 0);
+}
+
+function boardDueCell(dueAt, { overdue = false, done = false } = {}) {
+  const due = dueAt ? new Date(dueAt) : null;
+  if (!due || Number.isNaN(due.getTime())) return '<span class="board-cell board-none"><b>—</b><small>chưa có hạn</small></span>';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const day = new Date(due);
+  day.setHours(0, 0, 0, 0);
+  const diff = Math.round((day - today) / 86400000);
+  const label = `${String(due.getDate()).padStart(2, "0")}/${String(due.getMonth() + 1).padStart(2, "0")}`;
+  let state = "later";
+  let note = `còn ${diff} ngày`;
+  if (done) { state = "done"; note = "đã xong"; }
+  else if (overdue || diff < 0) { state = "late"; note = diff < 0 ? `trễ ${-diff} ngày` : "quá hạn"; }
+  else if (diff === 0) { state = "today"; note = "hôm nay"; }
+  else if (diff <= 3) { state = "soon"; }
+  return `<span class="board-cell board-${state}"><b>${escapeHtml(label)}</b><small>${escapeHtml(note)}</small></span>`;
+}
+
+function boardOperationCell(item = {}) {
+  const days = Number(item.waitingDays);
+  if (item.queue === "awaitingApproval" && Number.isFinite(days) && days > 0) {
+    // Quá 3 ngày là đã vượt hạn duyệt (cùng ngưỡng với cảnh báo "quá thời hạn 3 ngày").
+    return `<span class="board-cell ${days > 3 ? "board-late" : "board-wait"}"><b>${escapeHtml(String(days))}</b><small>ngày chờ</small></span>`;
+  }
+  const words = {
+    overdue: ["late", "Trễ", "quá hạn"],
+    dueToday: ["today", "Nay", "đến hạn"],
+    blocked: ["wait", "Vướng", "cần gỡ"],
+    awaitingApproval: ["wait", "Duyệt", "chờ duyệt"],
+  };
+  const severity = { HIGH: ["soon", "Gấp", "cần xử lý"], MEDIUM: ["later", "Theo dõi", "trong tuần"], LOW: ["none", "Thấp", "khi rảnh"] };
+  const [state, word, note] = words[item.queue] || severity[item.severity] || severity.MEDIUM;
+  return `<span class="board-cell board-${state} board-word"><b>${escapeHtml(word)}</b><small>${escapeHtml(note)}</small></span>`;
 }
 
 function workItemStatusClass(item = {}) {
@@ -7434,7 +7479,8 @@ function renderWorkApprovalQueue() {
     return;
   }
   list.innerHTML = rows.map((row) => `
-    <div class="work-approval-row">
+    <div class="work-approval-row" data-board-key="ap:${escapeHtml(row.id)}" data-board-sig="${boardSig(row.itemCount)}">
+      <span class="board-cell ${row.waitingDays > 3 ? "board-late" : row.waitingDays > 0 ? "board-wait" : "board-today"}"><b>${escapeHtml(String(Math.max(0, row.waitingDays || 0)))}</b><small>${row.waitingDays > 0 ? "ngày chờ" : "hôm nay"}</small></span>
       <div class="work-approval-main">
         <strong>${escapeHtml(row.projectName)}</strong>
         <span class="work-approval-meta">
@@ -7493,7 +7539,8 @@ function renderWorkInbox() {
     return;
   }
   list.innerHTML = rows.map((item) => `
-    <button class="work-item-row ${workItemStatusClass(item)} ${selectedOperationalWorkItem?.id === item.id ? "is-selected" : ""}" type="button" data-work-item-id="${escapeHtml(item.id)}">
+    <button class="work-item-row ${workItemStatusClass(item)} ${selectedOperationalWorkItem?.id === item.id ? "is-selected" : ""}" type="button" data-work-item-id="${escapeHtml(item.id)}" data-board-key="wi:${escapeHtml(item.id)}" data-board-sig="${boardSig(item.status, item.effectiveDueAt, item.updatedAt, item.latestSubmission?.version)}">
+      ${boardDueCell(item.effectiveDueAt, { overdue: item.overdue, done: ["completed", "approved", "cancelled"].includes(item.status) })}
       <span class="work-item-row-top"><strong>${escapeHtml(item.code)}</strong><span class="work-priority work-priority-${escapeHtml(item.priority)}">${escapeHtml(knownUiLabel(operationalWorkPriorityLabels, item.priority))}</span></span>
       <span class="work-item-title">${escapeHtml(item.title)}</span>
       <span class="work-item-context">${escapeHtml(item.projectName || "Nội bộ phòng")} · ${escapeHtml((item.assignees || []).map((assignee) => assignee.name).join(", ") || item.assigneeName || "Chưa rõ người nhận")}</span>
