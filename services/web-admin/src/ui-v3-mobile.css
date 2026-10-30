@@ -1,0 +1,775 @@
+/* ui-v3-mobile.css — giao diện v3 (đợt 3-4). Nạp sau ui-v3.css. */
+/* ==========================================================================
+   QLDA v3 "Bảng khởi hành" — ĐIỆN THOẠI / MÁY TÍNH BẢNG (≤ 932px)
+   --------------------------------------------------------------------------
+   Chỉ cấu trúc lại những mảnh khung còn mang hình thức v2: thanh trên, thanh
+   dưới, tấm hành động, ngăn kéo, dải lọc "Hôm nay", hub dự án, ngăn chi tiết
+   việc. Tất cả dùng token --v3-*; không màu mới, không gradient, không bóng
+   khi đứng yên. Mọi rule nằm trong @media (max-width: 932px) và có tiền tố
+   html.v3 (class mobile-device gắn trên <html>, app.js:601).
+   ========================================================================== */
+
+@media (max-width: 932px) {
+  /* 0. NỀN TẢNG ---------------------------------------------------------- */
+  html.v3,
+  html.v3 body {
+    background-color: var(--v3-ground);
+    background-image: none !important;
+  }
+
+  /* Biến gradient cũ về "không có gì" để mọi rule còn sót lại đi theo. */
+  html.v3 {
+    --grad-primary: none;
+    --grad-hero: none;
+  }
+
+  /* Khung nội dung: một cột, lề đều 12–16px, không tràn ngang. */
+  html.v3 .workspace {
+    max-width: 100vw;
+    padding-inline: 12px;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  html.v3 .workspace > .stats-grid,
+  html.v3 .workspace > .home-management,
+  html.v3 .workspace > .view-panel {
+    padding-inline: 0;
+  }
+
+  /* 1. THANH TRÊN -------------------------------------------------------- */
+  html.mobile-device.v3 .topbar {
+    min-height: 56px;
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(14px, env(safe-area-inset-right))
+      6px
+      max(14px, env(safe-area-inset-left));
+    gap: 10px;
+    border-bottom: 1px solid var(--v3-border) !important;
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    box-shadow: none;
+    backdrop-filter: none !important;
+  }
+
+  html.v3 #pageTitle {
+    max-width: 46vw;
+    color: var(--v3-ink);
+    font-size: 19px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  html.mobile-device.v3 #mobileSidebarBtn,
+  html.mobile-device.v3 .topbar .icon-round-btn,
+  html.mobile-device.v3 .topbar .icon-button {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border: 1px solid var(--v3-border);
+    border-radius: 999px;
+    background: var(--v3-surface);
+    color: var(--v3-ink-2);
+    box-shadow: none;
+    transition: background-color var(--v3-fast) var(--v3-ease),
+                color var(--v3-fast) var(--v3-ease);
+  }
+
+  html.mobile-device.v3 #mobileSidebarBtn:hover,
+  html.mobile-device.v3 .topbar .icon-round-btn:hover {
+    background: var(--v3-raised);
+    color: var(--v3-ink);
+  }
+
+  html.mobile-device.v3 #mobileSidebarBtn:focus-visible,
+  html.mobile-device.v3 .topbar .icon-round-btn:focus-visible {
+    outline: 2px solid var(--v3-accent);
+    outline-offset: 2px;
+  }
+
+  /* 2. THANH ĐIỀU HƯỚNG DƯỚI --------------------------------------------- */
+  html.mobile-device.v3 #mobileBottomNav.mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    min-height: 62px;
+    margin: 0;
+    padding:
+      4px
+      max(6px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+    border-top: 1px solid var(--v3-border);
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    box-shadow: none;
+    backdrop-filter: none !important;
+  }
+
+  html.mobile-device.v3 #mobileBottomNav > a,
+  html.mobile-device.v3 #mobileBottomNav > button {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v3-muted);
+    text-decoration: none;
+    transition: background-color 160ms var(--v3-ease),
+                color 160ms var(--v3-ease);
+  }
+
+  /* Mục đang chọn: bỏ khối nền cũ, chỉ còn pill sau icon + chữ đậm. */
+  html.mobile-device.v3 #mobileBottomNav > a.active,
+  html.mobile-device.v3 #mobileBottomNav > a[aria-current],
+  html.mobile-device.v3 #mobileBottomNav > button.active {
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--v3-accent-ink);
+    font-weight: 700;
+  }
+
+  html.mobile-device.v3 #mobileBottomNav svg {
+    box-sizing: content-box;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    padding: 4px 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    transition: background-color 160ms var(--v3-ease),
+                color 160ms var(--v3-ease);
+  }
+
+  html.mobile-device.v3 #mobileBottomNav > a.active svg,
+  html.mobile-device.v3 #mobileBottomNav > a[aria-current] svg,
+  html.mobile-device.v3 #mobileBottomNav > button.active svg {
+    padding: 4px 18px; /* 20 + 36 = 56 rộng, 20 + 8 = 28 cao */
+    background: var(--v3-accent-soft);
+    color: var(--v3-accent-ink);
+  }
+
+  html.mobile-device.v3 #mobileBottomNav span {
+    max-width: 100%;
+    overflow: hidden;
+    color: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.mobile-device.v3 #mobileBottomNav > a.active span,
+  html.mobile-device.v3 #mobileBottomNav > a[aria-current] span {
+    font-weight: 700;
+  }
+
+  /* Số đếm: chip đỏ trễ, chữ trắng 11px. */
+  html.mobile-device.v3 #mobileBottomNav b {
+    position: absolute;
+    top: 1px;
+    left: calc(50% + 9px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding-inline: 5px;
+    border-radius: 9px;
+    background: var(--v3-late-ink);
+    color: #ffffff;
+    font-family: var(--v3-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 18px;
+  }
+
+  /* 3. TẤM HÀNH ĐỘNG (sheet "Thêm" / "Tác vụ nhanh") ---------------------- */
+  html.mobile-device.v3 #mobileSheetBackdrop.mobile-sheet-backdrop {
+    background: rgba(15, 23, 42, 0.32) !important;
+    backdrop-filter: none !important;
+  }
+
+  html.mobile-device.v3 #mobileActionSheet,
+  html.mobile-device.v3 .mobile-action-sheet,
+  html.mobile-device.v3 .mobile-sheet-panel {
+    max-height: min(78dvh, 640px);
+    padding: 4px 14px max(16px, env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--v3-border);
+    border-radius: 16px 16px 0 0;
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.12);
+    backdrop-filter: none !important;
+  }
+
+  /* Tay nắm. */
+  html.mobile-device.v3 #mobileActionSheet::before,
+  html.mobile-device.v3 .mobile-sheet-panel::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 6px;
+    border-radius: 2px;
+    background: var(--v3-border);
+  }
+
+  html.mobile-device.v3 #mobileActionSheet:not(.is-hidden) {
+    animation: v3-rise 200ms var(--v3-ease) both;
+  }
+
+  html.mobile-device.v3 #mobileActionSheet > header {
+    margin-bottom: 10px;
+  }
+
+  html.mobile-device.v3 #mobileActionSheet > header h3 {
+    color: var(--v3-ink);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  html.mobile-device.v3 #mobileActionSheet > header .icon-button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: var(--v3-raised);
+    border-color: transparent;
+    color: var(--v3-ink-2);
+  }
+
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid > button {
+    display: flex;
+    min-width: 0;
+    min-height: 52px;
+    height: 52px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 12px;
+    place-items: unset;
+    border: 1px solid var(--v3-border);
+    border-radius: 10px;
+    background: var(--v3-surface);
+    color: var(--v3-ink);
+    text-align: left;
+    box-shadow: none;
+    transition: background-color var(--v3-fast) var(--v3-ease),
+                border-color var(--v3-fast) var(--v3-ease),
+                color var(--v3-fast) var(--v3-ease);
+  }
+
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid > button:hover,
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid > button:active {
+    background: var(--v3-accent-soft);
+    border-color: transparent;
+    color: var(--v3-accent-ink);
+  }
+
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid > button:focus-visible {
+    outline: 2px solid var(--v3-accent);
+    outline-offset: 2px;
+  }
+
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    color: var(--v3-accent-ink);
+  }
+
+  html.mobile-device.v3 #mobileActionSheet .mobile-sheet-grid span {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
+
+  /* 4. NGĂN KÉO ĐIỀU HƯỚNG ------------------------------------------------- */
+  html.mobile-device.v3 .sidebar {
+    width: min(280px, 86vw);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-right: 1px solid var(--v3-border);
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    transition: transform 200ms var(--v3-ease);
+  }
+
+  html.mobile-device.v3 .sidebar.mobile-open {
+    border-top-right-radius: 16px;
+    border-bottom-right-radius: 16px;
+    box-shadow: 8px 0 28px rgba(15, 23, 42, 0.16);
+  }
+
+  html.mobile-device.v3 .sidebar .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px !important;   /* ui-v2.css đặt 38px !important */
+    margin: 0 8px 2px 8px;
+    padding: 0 12px !important;
+    border: 0 !important;
+    border-radius: 0 16px 16px 0;
+    background: var(--v3-surface);
+    color: var(--v3-ink-2);
+    font-weight: 600;
+    transition: background-color 200ms var(--v3-ease),
+                color 200ms var(--v3-ease);
+  }
+
+  /* Bỏ vạch màu bên trái kiểu cũ: v3 không dùng viền trái tô màu. */
+  html.mobile-device.v3 .sidebar .nav-item::before {
+    content: none !important;
+    display: none !important;
+  }
+
+  html.mobile-device.v3 .sidebar .nav-item:hover {
+    background: var(--v3-raised);
+    color: var(--v3-ink);
+  }
+
+  html.mobile-device.v3 .sidebar .nav-item.active,
+  html.mobile-device.v3 .sidebar .nav-item[aria-current] {
+    background: var(--v3-accent-soft);
+    color: var(--v3-accent-ink);
+    font-weight: 700;
+    box-shadow: none;
+  }
+
+  html.mobile-device.v3 .sidebar .nav-item:focus-visible {
+    outline: 2px solid var(--v3-accent);
+    outline-offset: -2px;
+  }
+
+  html.mobile-device.v3 .sidebar .brand {
+    border-bottom: 1px solid var(--v3-border);
+  }
+
+  /* 5. HÔM NAY — dải lọc một hàng, cuộn ngang ---------------------------- */
+  html.v3 #summaryView .operation-queue-summary,
+  html.v3 #summaryView .operation-category-summary,
+  html.v3 .operation-queue-summary,
+  html.v3 .operation-category-summary {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    padding: 2px 0 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 12px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html.v3 .operation-queue-summary::-webkit-scrollbar,
+  html.v3 .operation-category-summary::-webkit-scrollbar,
+  html.v3 #summaryView .operation-queue-summary::-webkit-scrollbar,
+  html.v3 #summaryView .operation-category-summary::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  html.v3 #summaryView .operation-queue-filter,
+  html.v3 #summaryView .operation-category-filter {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    min-width: 116px;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--v3-border);
+    border-radius: 10px;
+    background: var(--v3-surface);
+    color: var(--v3-muted);
+    text-align: left;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    box-shadow: none;
+    transition: background-color var(--v3-fast) var(--v3-ease),
+                border-color var(--v3-fast) var(--v3-ease),
+                color var(--v3-fast) var(--v3-ease);
+  }
+
+  html.v3 #summaryView .operation-queue-filter span,
+  html.v3 #summaryView .operation-category-filter span {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  html.v3 #summaryView .operation-queue-filter strong,
+  html.v3 #summaryView .operation-category-filter strong {
+    color: var(--v3-ink);
+    font-family: var(--v3-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  html.v3 #summaryView .operation-queue-filter.is-active,
+  html.v3 #summaryView .operation-category-filter.is-active {
+    border-color: transparent;
+    background: var(--v3-accent-soft);
+    color: var(--v3-accent-ink);
+    box-shadow: none;
+  }
+
+  html.v3 #summaryView .operation-queue-filter.is-active strong,
+  html.v3 #summaryView .operation-category-filter.is-active strong {
+    color: var(--v3-accent-ink);
+  }
+
+  html.v3 .operation-category-filter {
+    min-height: 44px;
+  }
+
+  /* Thẻ "Hôm nay của tôi": phẳng, cùng ngôn ngữ với các thẻ khác. */
+  html.v3 #myTodayCard,
+  html.v3 #myTodayCard.my-today-card {
+    margin: 4px 0 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--v3-border);
+    border-radius: 12px;
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    color: var(--v3-ink);
+  }
+
+  html.v3 #myTodayCard .my-today-head {
+    margin-bottom: 10px;
+  }
+
+  html.v3 #myTodayCard .my-today-head h3 {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--v3-ink);
+  }
+
+  html.v3 #myTodayCard .my-today-action {
+    min-height: 44px;
+    border: 1px solid var(--v3-border);
+    border-radius: 10px;
+    background: var(--v3-surface);
+    color: var(--v3-ink-2);
+    box-shadow: none;
+  }
+
+  html.v3 #myTodayCard .my-today-action.is-primary {
+    border-color: transparent;
+    background: var(--v3-accent);
+    color: #ffffff;
+  }
+
+  /* 6. HUB DỰ ÁN — hai dải tab một hàng, tab chọn gạch chân -------------- */
+  html.v3 #mobileProjectHub.project-hub:not(.is-hidden),
+  html.mobile-device.v3 #mobileProjectHub.project-hub:not(.is-hidden) {
+    border: 0;
+    border-bottom: 1px solid var(--v3-border);
+    border-radius: 0;
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  html.v3 #mobileProjectHub .mobile-project-hub-head,
+  html.mobile-device.v3 #mobileProjectHub .mobile-project-hub-head {
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    box-shadow: none;
+    color: var(--v3-ink);
+  }
+
+  html.v3 #mobileProjectHub .project-hub__groups,
+  html.v3 #mobileProjectHub .project-hub__sections,
+  html.v3 #mobileProjectHub .mobile-project-groups,
+  html.v3 #mobileProjectHub .mobile-project-sections {
+    display: flex !important;
+    flex: 1 1 auto;
+    flex-wrap: nowrap !important;
+    grid-template-columns: none !important;
+    grid-template-rows: none !important;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 0;
+    overflow-x: auto !important;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  html.v3 #mobileProjectHub .project-hub__groups::-webkit-scrollbar,
+  html.v3 #mobileProjectHub .project-hub__sections::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  html.v3 #mobileProjectHub.project-hub button[role="tab"],
+  html.v3 #mobileProjectHub button {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 44px;
+    height: auto;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v3-ink-2);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    box-shadow: none;
+    transition: background-color var(--v3-fast) var(--v3-ease),
+                color var(--v3-fast) var(--v3-ease),
+                border-color var(--v3-fast) var(--v3-ease);
+  }
+
+  html.v3 #mobileProjectHub .project-hub__groups button,
+  html.v3 #mobileProjectHub [data-mobile-project-group] {
+    padding-inline: 12px;
+    border: 1px solid var(--v3-border);
+    border-inline-start: 1px solid var(--v3-border) !important;
+    border-radius: 999px;
+    background: var(--v3-surface);
+    color: var(--v3-ink-2);
+  }
+
+  /* Nhóm đang chọn: chip nền nhạt, không gradient, không viền màu. */
+  html.v3 #mobileProjectHub [data-mobile-project-group].active,
+  html.v3 #mobileProjectHub .project-hub__groups button.active {
+    border-color: transparent !important;
+    background: var(--v3-accent-soft) !important;
+    background-image: none !important;
+    color: var(--v3-accent-ink) !important;
+    box-shadow: none !important;
+  }
+
+  /* Tab chức năng: gạch chân 3px cho tab đang chọn. */
+  html.v3 #mobileProjectHub .project-hub__sections button,
+  html.v3 #mobileProjectHub .mobile-project-sections button {
+    padding: 8px 10px 9px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--v3-muted);
+  }
+
+  html.v3 #mobileProjectHub .project-hub__sections button.active,
+  html.v3 #mobileProjectHub .mobile-project-sections button.active {
+    border-color: transparent transparent var(--v3-accent) transparent !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--v3-accent-ink) !important;
+    font-weight: 700;
+    box-shadow: none !important;
+  }
+
+  html.v3 #mobileProjectHub .project-hub__sections button.active::after,
+  html.v3 #mobileProjectHub .project-hub__sections button.active::before {
+    content: none !important;
+  }
+
+  html.v3 #mobileProjectHub .project-hub__sections button:focus-visible,
+  html.v3 #mobileProjectHub .project-hub__groups button:focus-visible {
+    outline: 2px solid var(--v3-accent);
+    outline-offset: -2px;
+  }
+
+  /* 7. VIỆC & DUYỆT — ngăn chi tiết toàn bề rộng ------------------------- */
+  html.mobile-device.v3 .work-inbox-shell.mobile-detail-open .work-inbox-layout,
+  html.mobile-device.v3 .work-inbox-shell.mobile-detail-open .work-detail-pane {
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--v3-ground);
+    box-shadow: none;
+  }
+
+  html.mobile-device.v3 .work-inbox-shell.mobile-detail-open .work-detail-pane {
+    padding: 0 0 calc(150px + env(safe-area-inset-bottom));
+  }
+
+  html.mobile-device.v3 .work-inbox-shell.mobile-detail-open .mobile-work-back {
+    position: sticky;
+    top: 0;
+    z-index: 13;
+    display: flex;
+    width: 100%;
+    max-width: none;
+    min-height: 48px;
+    margin: 0;
+    padding: 0 14px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    border: 0;
+    border-bottom: 1px solid var(--v3-border);
+    border-radius: 0;
+    background: var(--v3-surface);
+    color: var(--v3-accent-ink);
+    font-size: 14px;
+    font-weight: 650;
+    box-shadow: none;
+  }
+
+  html.mobile-device.v3 .work-inbox-shell.mobile-detail-open .mobile-work-back:active {
+    background: var(--v3-raised);
+  }
+
+  /* Giữ "thẻ lên máy bay" (đầu teal của ui-v3.css), chỉ tràn lề trên điện thoại. */
+  html.mobile-device.v3 .work-inbox-shell.mobile-detail-open .work-detail-head {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  html.mobile-device.v3 .work-detail-head h3 {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  html.mobile-device.v3 .operation-category-filter { min-height: 44px !important; }
+
+  /* 8. DỌN GRADIENT + THẺ PHẲNG ------------------------------------------ */
+  html.v3 #appShell .topbar,
+  html.v3 #appShell .mobile-bottom-nav,
+  html.v3 #appShell .mobile-project-hub-head,
+  html.v3 #appShell .my-today-card,
+  html.v3 #appShell .mobile-today-brief,
+  html.v3 #appShell .mobile-action-sheet,
+  html.v3 #appShell .mobile-sheet-panel,
+  html.v3 #appShell .stat-card,
+  html.v3 #appShell .dashboard-panel,
+  html.v3 #appShell .ops-panel,
+  html.v3 #appShell .management-projects,
+  html.v3 #appShell .management-detail,
+  html.v3 #appShell .task-list-panel,
+  html.v3 #appShell .project-list,
+  html.v3 #appShell .handbook-hero,
+  html.v3 #appShell .handbook-panel,
+  html.v3 #appShell .qlda-control-room-panel,
+  html.v3 #appShell .risk-change-panel,
+  html.v3 #appShell .user-list-panel,
+  html.v3 #appShell .settings-card,
+  html.v3 #appShell .asset-panel,
+  html.v3 #appShell .work-inbox-panel,
+  html.v3 #appShell .role-home-card,
+  html.v3 #appShell .project-checklist-item,
+  html.v3 #appShell .operation-item,
+  html.v3 #appShell .priority-item {
+    background-image: none !important;
+  }
+
+  /* Thẻ nội dung: bo 10, viền mảnh, không bóng khi đứng yên. */
+  html.v3 #appShell .stat-card,
+  html.v3 #appShell .dashboard-panel,
+  html.v3 #appShell .ops-panel,
+  html.v3 #appShell .management-projects,
+  html.v3 #appShell .management-detail,
+  html.v3 #appShell .task-list-panel,
+  html.v3 #appShell .project-list,
+  html.v3 #appShell .handbook-panel,
+  html.v3 #appShell .qlda-control-room-panel,
+  html.v3 #appShell .risk-change-panel,
+  html.v3 #appShell .user-list-panel,
+  html.v3 #appShell .settings-card,
+  html.v3 #appShell .asset-panel,
+  html.v3 #appShell .work-inbox-panel,
+  html.v3 #appShell .role-home-card,
+  html.v3 #appShell .operation-item,
+  html.v3 #appShell .priority-item {
+    border-radius: 10px;
+    border-color: var(--v3-border);
+    box-shadow: none;
+    transform: none;
+  }
+
+  html.v3 #appShell .stat-card:hover,
+  html.v3 #appShell .dashboard-panel:hover,
+  html.v3 #appShell .ops-panel:hover,
+  html.v3 #appShell .operation-item:hover,
+  html.v3 #appShell .priority-item:hover {
+    border-color: var(--v3-border);
+    box-shadow: none;
+    transform: none;
+  }
+
+  html.v3 #appShell .mobile-today-brief {
+    margin-bottom: 12px;
+    padding: 14px;
+    border: 1px solid var(--v3-border);
+    border-radius: 10px;
+    background: var(--v3-surface);
+    box-shadow: none;
+  }
+
+  /* 9. VÙNG CHẠM ≥ 44px cho chip/banner điều hướng ----------------------- */
+  html.v3 .mobile-today-brief button,
+  html.v3 .mobile-today-metrics button {
+    min-height: 44px;
+  }
+
+  html.v3 .operation-queue-filter,
+  html.v3 .operation-category-filter,
+  html.v3 .mobile-sheet-grid > button,
+  html.v3 .mobile-bottom-nav > a,
+  html.v3 .mobile-bottom-nav > button {
+    touch-action: manipulation;
+  }
+}
+/* Bổ sung sau UAT tổng thể: chip nhóm tab dự án đủ vùng chạm 44px trên điện thoại. */
+@media (max-width: 932px) {
+  html.v3 #mobileProjectHub .project-hub__groups > button,
+  html.v3 #mobileProjectHub.project-hub .project-hub__groups > button { min-height: 44px !important; }
+}

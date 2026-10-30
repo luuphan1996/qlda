@@ -1,0 +1,201 @@
+/* Khung giao diện v3 — "Bảng khởi hành" (sáng).
+   - Desktop (≥ 933px): thanh điều hướng ngang trên cùng (chính là .sidebar được trình bày lại),
+     cột ngữ cảnh bên trái (#v3Rail) đổi theo khu chức năng, nội dung bên phải.
+   - Cột ngữ cảnh CHỈ phản chiếu nút/liên kết đã có và đang hiển thị trong ứng dụng
+     (bấm = bấm vào nút gốc), cùng danh sách dự án mà API đã trả cho người dùng.
+     Không tự quyết định quyền, không gọi API, không đổi route.
+   - Chuyển động: lớp .v3-enter khi đổi màn (CSS lo phần còn lại), tôn trọng prefers-reduced-motion.
+   Nạp SAU app.js và nav-groups.js. */
+(function () {
+  "use strict";
+  var DESKTOP = window.matchMedia("(min-width: 933px)");
+  var root = document.documentElement;
+  var shell, rail, clock, actionsHome, moved = [];
+  var renderPending = false, lastKey = "";
+
+  function $(s, el) { return (el || document).querySelector(s); }
+  function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+  function shown(el) { return !!el && !el.classList.contains("is-hidden") && !el.hidden && el.getClientRects().length > 0; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function area() {
+    var h = location.hash || "#/summary";
+    if (/^#\/qlda\/[^?]+/.test(h)) return "project";
+    if (/^#\/qlda/.test(h)) return "projects";
+    if (/^#\/work-items/.test(h)) return "work";
+    if (/^#\/handbook/.test(h)) return "docs";
+    if (/^#\/(users|assets|settings|report-templates)/.test(h)) return "admin";
+    if (/^#\/plan-builder/.test(h)) return "projects";
+    return "today";
+  }
+
+  /* ---- Thanh trên: chuyển các nút tài khoản/thông báo/giao diện sáng-tối lên header khi desktop. */
+  function placeActions(desktop) {
+    var bar = $(".v3-headbar-actions");
+    if (!bar) return;
+    if (desktop) {
+      if (moved.length) return;
+      var items = [$("#themeToggleBtn")].concat($$(".topbar-actions > .topbar-pop-wrap"));
+      items.forEach(function (el) {
+        if (!el) return;
+        var mark = document.createComment("v3-slot");
+        el.parentNode.insertBefore(mark, el);
+        moved.push({ el: el, mark: mark });
+        bar.appendChild(el);
+      });
+    } else {
+      moved.forEach(function (m) { if (m.mark.parentNode) m.mark.parentNode.insertBefore(m.el, m.mark); m.mark.remove(); });
+      moved = [];
+    }
+  }
+
+  function buildShell() {
+    shell = $("#appShell");
+    var sidebar = $(".sidebar", shell);
+    if (!shell || !sidebar) return false;
+    if (!$(".v3-headbar-actions", sidebar)) {
+      var tail = document.createElement("div");
+      tail.className = "v3-headbar-tail";
+      tail.innerHTML = '<time class="v3-clock" aria-live="off"></time><div class="v3-headbar-actions"></div>';
+      sidebar.appendChild(tail);
+      clock = $(".v3-clock", tail);
+    }
+    if (!$("#v3Rail")) {
+      rail = document.createElement("aside");
+      rail.id = "v3Rail";
+      rail.className = "v3-rail";
+      rail.setAttribute("aria-label", "Điều hướng theo khu chức năng");
+      shell.insertBefore(rail, $(".workspace", shell));
+    } else rail = $("#v3Rail");
+    return true;
+  }
+
+  function tick() {
+    if (!clock) return;
+    var d = new Date();
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    clock.dateTime = d.toISOString();
+    clock.textContent = p(d.getHours()) + ":" + p(d.getMinutes()) + " · " + p(d.getDate()) + "/" + p(d.getMonth() + 1);
+  }
+
+  /* ---- Cột ngữ cảnh -------------------------------------------------------------- */
+  function mirrorButtons(title, list, labelOf) {
+    if (!list.length) return "";
+    var html = '<section class="v3-rail-sec"><h6>' + esc(title) + "</h6>";
+    list.forEach(function (el, i) {
+      var on = el.classList.contains("active") || el.classList.contains("is-active") || el.getAttribute("aria-selected") === "true";
+      var count = el.querySelector(".nav-count, .count, .badge");
+      html += '<button type="button" class="v3-rail-item' + (on ? " is-on" : "") + '" data-v3-mirror="' + esc(title) + ":" + i + '"' + (on ? ' aria-current="page"' : "") + ">" +
+        '<span class="v3-rail-label">' + esc(labelOf ? labelOf(el) : el.textContent.trim()) + "</span>" +
+        (count && count.textContent.trim() ? '<span class="v3-rail-count">' + esc(count.textContent.trim()) + "</span>" : "") + "</button>";
+    });
+    return html + "</section>";
+  }
+
+  function projectList(current) {
+    var all = [];
+    try { all = (typeof projects !== "undefined" && Array.isArray(projects)) ? projects : []; } catch (e) { all = []; }
+    var active = all.filter(function (p) { return p && p.status === "active"; });
+    if (!active.length) return "";
+    active = active.slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || ""), "vi"); });
+    var html = '<section class="v3-rail-sec v3-rail-projects"><h6>Dự án đang thực hiện <span>' + active.length + "</span></h6>";
+    active.forEach(function (p) {
+      var pct = Number(p.progress);
+      var has = Number.isFinite(pct);
+      var on = String(p.id) === String(current);
+      html += '<a class="v3-rail-item v3-rail-project' + (on ? " is-on" : "") + '" href="#/qlda/' + encodeURIComponent(p.id) + '?tab=overview"' + (on ? ' aria-current="page"' : "") + ">" +
+        '<span class="v3-rail-label">' + esc(p.name || p.code || "Dự án") + "</span>" +
+        '<span class="v3-rail-pct">' + (has ? Math.round(pct) + "%" : "—") + "</span>" +
+        (has ? '<span class="v3-rail-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span>' : "") + "</a>";
+    });
+    return html + "</section>";
+  }
+
+  var mirrors = {};
+  function render() {
+    renderPending = false;
+    if (!rail || !DESKTOP.matches) return;
+    var a = area();
+    var pid = (location.hash.match(/^#\/qlda\/([^?/]+)/) || [])[1];
+    var html = "";
+    mirrors = {};
+    // test: mặc định là "đang hiển thị"; mục con Quản trị bị ẩn khỏi header nên chỉ xét class is-hidden do app.js/nav-groups.js đặt.
+    var add = function (title, nodes, labelOf, test) {
+      var visible = nodes.filter(test || shown);
+      if (!visible.length) return;
+      mirrors[title] = visible;
+      html += mirrorButtons(title, visible, labelOf);
+    };
+    var notHidden = function (el) { return !el.classList.contains("is-hidden") && !el.hidden; };
+    if (a === "work") {
+      add("Xem", $$("#workInboxView [data-work-view]"));
+      add("Lọc nhanh", $$("#workInboxView .work-summary-strip > button"), function (el) {
+        var s = el.querySelector("span, small"); var n = el.querySelector("strong");
+        return (s ? s.textContent.trim() : el.textContent.trim()) + (n ? " · " + n.textContent.trim() : "");
+      });
+    } else if (a === "docs") {
+      add("Tài liệu", $$("#handbookView .handbook-tab"));
+    } else if (a === "admin") {
+      add("Quản trị", $$("#navGroupAdmin .nav-item"), function (el) { var l = el.querySelector(".nav-label"); return (l || el).textContent.trim(); }, notHidden);
+      if (/^#\/users/.test(location.hash)) add("Tài khoản", $$("#usersView .user-admin-tabs > button"));
+    } else if (a === "today") {
+      add("Lối tắt", $$(".qlda-command-center .command-actions > button, .qlda-command-center .command-actions > a"));
+    }
+    if (a !== "admin") html += projectList(pid);
+    if (a === "projects") html = projectList(null) || html;
+    if (!html) html = '<p class="v3-rail-empty">Chưa có mục nào.</p>';
+    var key = a + "|" + html;
+    if (key === lastKey) return;
+    lastKey = key;
+    rail.innerHTML = html;
+  }
+  function schedule() { if (!renderPending) { renderPending = true; requestAnimationFrame(render); } }
+
+  function onRailClick(e) {
+    var btn = e.target.closest("[data-v3-mirror]");
+    if (!btn) return;
+    var parts = btn.dataset.v3Mirror.split(":");
+    var idx = Number(parts.pop());
+    var src = (mirrors[parts.join(":")] || [])[idx];
+    if (src && document.contains(src)) { src.click(); setTimeout(schedule, 60); }
+  }
+
+  /* ---- Chuyển động khi đổi màn -------------------------------------------------------- */
+  var enterTimer = 0;
+  function enter() {
+    var ws = $(".workspace");
+    if (!ws) return;
+    ws.classList.remove("v3-enter");
+    void ws.offsetWidth;
+    ws.classList.add("v3-enter");
+    clearTimeout(enterTimer);
+    enterTimer = setTimeout(function () { ws.classList.remove("v3-enter"); }, 700);
+  }
+
+  function applyMode() {
+    var d = DESKTOP.matches;
+    root.classList.toggle("v3-desktop", d);
+    placeActions(d);
+    lastKey = "";
+    schedule();
+  }
+
+  function start() {
+  if (document.documentElement.classList.contains("ui-classic")) return;  // đang dùng giao diện cũ (ui-mode.js)
+    if (!buildShell()) return;
+    root.classList.add("v3");
+    rail.addEventListener("click", onRailClick);
+    applyMode();
+    if (DESKTOP.addEventListener) DESKTOP.addEventListener("change", applyMode); else DESKTOP.addListener(applyMode);
+    tick(); setInterval(tick, 30000);
+    window.addEventListener("hashchange", function () { enter(); schedule(); });
+    var obsTarget = $(".workspace") || document.body;
+    new MutationObserver(schedule).observe(obsTarget, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-selected", "hidden"] });
+    var nav = $(".nav-list");
+    if (nav) new MutationObserver(schedule).observe(nav, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    enter();
+  }
+
+  window.ShellV3 = { render: schedule };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();

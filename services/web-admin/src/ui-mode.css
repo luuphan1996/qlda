@@ -1,0 +1,4 @@
+/* Luôn nạp. Ở giao diện cũ (html.ui-classic, xem ui-mode.js) ẩn các phần tử trình bày
+   chỉ dành cho giao diện mới mà app.js vẫn sinh ra (ô "bảng khởi hành", nhãn "Mới/Vừa đổi"). */
+html.ui-classic .board-cell,
+html.ui-classic .board-flag { display: none !important; }
