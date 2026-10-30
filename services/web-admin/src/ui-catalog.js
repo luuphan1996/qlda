@@ -11,9 +11,8 @@
       { key: "tasks", group: "execution", label: "Công việc", icon: "tasks", panelId: "detailTasksPanel" },
       { key: "production", group: "execution", label: "Sản lượng", icon: "chart", panelId: "detailProductionPanel" },
       { key: "timeline", group: "execution", label: "Kế hoạch", icon: "calendar", panelId: "detailTimelinePanel" },
-      { key: "risk", group: "execution", label: "Rủi ro", icon: "risk", panelId: "detailRiskPanel", roles: ["department-leadership", "project-admin", "project-manager"] },
-      { key: "contracts", group: "resources", label: "Hợp đồng", icon: "dollar", panelId: "detailContractsPanel", roles: ["department-leadership", "project-admin", "project-manager"] },
-      { key: "acceptance", group: "execution", label: "Nghiệm thu", icon: "done", panelId: "detailAcceptancePanel", roles: ["department-leadership", "project-admin", "project-manager", "project-leader"] },
+      // Tạm bỏ khỏi menu theo yêu cầu: Hợp đồng, Rủi ro, Nghiệm thu.
+      // Giữ nguyên panel, dữ liệu và logic nghiệp vụ để có thể bật lại sau.
       { key: "staff", group: "resources", label: "Nhân sự", icon: "users", panelId: "detailStaffPanel" },
       { key: "attendance", group: "resources", label: "Chấm công", icon: "calendar", panelId: "detailAttendancePanel" },
       { key: "equipment", group: "resources", label: "Thiết bị", icon: "tool", panelId: "detailEquipmentPanel" },
