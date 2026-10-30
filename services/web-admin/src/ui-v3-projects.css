@@ -281,69 +281,125 @@ html.v3 .management-detail .management-head .project-control-button i {
   stroke: currentColor;
   fill: none;
 }
-html.v3 .management-detail .management-head .project-progress-control,
-html.v3 .management-detail .management-head .project-progress-control span {
-  color: #fff !important;
-  font-family: var(--v3-mono);
-  font-variant-numeric: tabular-nums;
+/* nút cập nhật tiến độ: nút riêng, nền surface đặc trên dải accent, chữ ink
+   (không ép chữ trắng trên nền accent-soft như v2 → tương phản đủ ở cả 2 theme) */
+html.v3 .management-detail .management-head .project-progress-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--v3-border) !important;
+  color: var(--v3-ink) !important;
+  font-family: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(10, 20, 35, .16) !important;
+  transition: background-color var(--v3-fast) var(--v3-ease), border-color var(--v3-fast) var(--v3-ease);
 }
-html.v3 .management-detail .management-head .project-progress-control .progress-track {
-  background: rgba(255, 255, 255, .28);
-  background-image: none;
+html.v3 .management-detail .management-head .project-progress-control:hover {
+  background: var(--v3-raised) !important;
+  border-color: color-mix(in srgb, var(--v3-ink) 32%, transparent) !important;
 }
-html.v3 .management-detail .management-head .project-progress-control .progress-fill {
-  background: #fff;
-  background-image: none;
+html.v3 .management-detail .management-head .project-progress-control:focus-visible {
+  outline: 2px solid var(--v3-surface);
+  outline-offset: 2px;
+}
+/* pulse giữ trong DOM cho classic, ẩn ở giao diện mới */
+html.v3 .management-detail .management-head .project-progress-control .tech-pulse {
+  display: none !important;
+}
+html.v3 .management-detail .management-head .project-progress-control .progress-label {
+  color: inherit !important;
+  font-size: inherit;
+  font-weight: inherit;
+}
+html.v3 .management-detail .management-head .project-progress-control .progress-label--classic {
+  display: none !important;
+}
+/* nhãn mới mang hidden attr (classic ẩn) — bật lại có chủ đích trong html.v3 */
+html.v3 .management-detail .management-head .project-progress-control .progress-label--update {
+  display: inline !important;
 }
 
-/* dải số liệu: surface, kẻ đứt 2px, số mono 26px */
-html.v3 .management-detail .management-head .task-summary {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 10px 20px;
-  background: var(--v3-surface);
-  background-image: none;
-  border: 0;
-  border-top: 2px dashed var(--v3-border);
-  box-shadow: none;
-  border-radius: 0;
+/* dải tiến độ: nhãn + số % cùng hàng, thanh ngay dưới, khung gọn (bỏ kẻ đứt) */
+html.v3 .management-detail .management-head > .task-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-areas:
+    "caption percent"
+    "track   track";
+  align-items: baseline;
+  justify-content: start;
+  justify-items: start;
+  column-gap: 10px;
+  row-gap: 8px;
+  margin: 0 !important;
+  padding: 12px 20px 14px !important;
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-top: 1px solid var(--v3-border) !important;
+  border-radius: 0 0 12px 12px !important;
+  box-shadow: none !important;
+  min-height: 0;
+  white-space: normal;
+}
+html.v3 .management-detail .management-head .task-progress-caption {
+  display: block; /* author display thắng [hidden] của UA khi bật ở html.v3 */
+  grid-area: caption;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+  color: var(--v3-muted) !important;
 }
 html.v3 .management-detail .management-head .task-summary > strong,
 html.v3 .management-detail .management-head #taskProgressTotal {
+  grid-area: percent;
+  justify-self: start;
   font-family: var(--v3-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 26px;
+  font-size: clamp(28px, 2.1vw, 32px);
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -.03em;
+  letter-spacing: -.02em;
   color: var(--v3-ink) !important;
+  white-space: nowrap;
 }
-html.v3 .management-detail .management-head .task-summary small,
-html.v3 .management-detail .management-head .task-summary span:not(#taskProgressTotal) {
-  font-size: 12px;
-  color: var(--v3-muted);
+html.v3 .management-detail .management-head .task-progress-track {
+  grid-area: track;
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v3-ink) 12%, transparent);
+  overflow: hidden;
+}
+html.v3 .management-detail .management-head .task-progress-fill {
+  display: block;
+  height: 100%;
+  width: clamp(0%, var(--project-progress, 0%), 100%);
+  border-radius: inherit;
+  background: var(--v3-accent);
+  background-image: none;
+  transition: width 320ms var(--v3-ease);
 }
 
-/* ribbon tiến độ 4px ở đáy thẻ (ui-v2 đã đặt content:none !important) */
+/* thanh tiến độ thật đã thay ribbon 4px ở đáy thẻ (tránh trùng lặp tín hiệu) */
 html.v3 .management-detail .management-head::after {
-  content: "" !important;
-  display: block !important;
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 4px;
-  width: var(--project-progress, 0%);
-  max-width: 100%;
-  background: var(--v3-accent-bright);
-  background-image: none;
-  border-radius: 0 2px 2px 0;
-  pointer-events: none;
-  transform-origin: left center;
-  animation: v3-grow 480ms var(--v3-ease) both;
+  content: none !important;
+  display: none !important;
 }
 
 /* 3. TAB DỰ ÁN -------------------------------------------------------------- */
@@ -826,10 +882,8 @@ html[data-theme="dark"].v3 .management-detail .management-head .project-control-
   border-color: rgba(15, 18, 22, .45) !important;
 }
 html[data-theme="dark"].v3 .management-detail .management-head .project-control-button:focus-visible { outline-color: #0f1216; }
-html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control,
-html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control span { color: #0f1216 !important; }
-html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control .progress-track { background: rgba(15, 18, 22, .18); }
-html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control .progress-fill { background: #0f1216; }
+/* Dark theme: nút Cập nhật tiến độ giữ nền surface + chữ ink như light (không
+   ép chữ sẫm như nút trên dải accent) — tương phản ổn định ở cả 2 theme. */
 
 html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > button.active,
 html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > button.is-active,
@@ -838,3 +892,1238 @@ html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > 
 html[data-theme="dark"].v3 #projectCostSummary .cost-total-card span,
 html[data-theme="dark"].v3 #projectCostSummary .cost-total-card strong { color: #0f1216 !important; }
 html[data-theme="dark"].v3 #projectCostSummary .cost-total-card span { color: rgba(15, 18, 22, .78) !important; }
+/* ==========================================================================
+   6. HUB V3 — SEGMENTED CONTROL CĂN GIỮA + TAB PHỤ (chỉ html.v3-desktop) ---
+   --------------------------------------------------------------------------
+   Trước đây hub là lưới 132px + nội dung nên hàng nhóm bị đẩy lệch trái và
+   cột nhãn "Mục dự án" chiếm chỗ vô ích. Nay: một cột, hàng nhóm là segmented
+   control bo tròn có nền trượt (.ph3-indicator do project-hub-v3.js đo vị trí),
+   tab phụ nằm ngay dưới, cũng căn giữa, active = nền tint accent + chữ đậm.
+   Cỡ chữ/padding dùng clamp() để 1366 → 3840 vẫn cân; mobile ≤932px KHÔNG bị
+   ảnh hưởng vì mọi rule ở đây đều khoá bằng html.v3-desktop.
+   ========================================================================== */
+
+html.v3-desktop #mobileProjectHub.project-hub {
+  --ph3-fs: clamp(12.5px, .42vw + 6px, 17px);
+  --ph3-pad: clamp(3px, .14vw + 2px, 7px);
+  --ph3-gap: clamp(2px, .12vw + 1px, 5px);
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, .45vw, 12px);
+  padding: clamp(9px, .5vw + 3px, 18px) clamp(14px, 1.1vw, 34px) clamp(8px, .4vw, 15px) !important;
+  border: 1px solid var(--v3-border) !important;
+  border-inline: 1px solid var(--v3-border) !important;
+  border-radius: 12px;
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  overflow: hidden; /* giữ hàng nhóm/tab không bao giờ đẩy tràn trang */
+}
+
+/* bỏ vạch gradient 4 màu + lưới nền của bản cyberpunk */
+html.v3-desktop #mobileProjectHub.project-hub:not(.is-hidden)::before { content: none !important; }
+/* nhãn "Mục dự án" đã thừa khi tab đang mở đã nổi bật; vẫn giữ trong DOM cho app.js ghi */
+html.v3-desktop #mobileProjectHub .project-hub__head { display: none !important; }
+
+/* --- hàng nhóm: segmented control ---------------------------------------- */
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups {
+  position: relative;
+  display: inline-flex !important;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph3-gap) !important;
+  max-width: 100%;
+  padding: var(--ph3-pad) !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 999px !important;
+  background: var(--v3-raised) !important;
+  background-image: none !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  isolation: isolate;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups::-webkit-scrollbar { display: none; }
+
+/* nền trượt: JS đặt width/height + translate3d, CSS lo phần mềm mại */
+html.v3-desktop #mobileProjectHub .ph3-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  border-radius: 999px;
+  background: var(--v3-surface);
+  box-shadow: 0 1px 1px rgba(20, 32, 51, .06), 0 2px 7px rgba(20, 32, 51, .09);
+  opacity: 0;
+  pointer-events: none;
+}
+html.v3-desktop #mobileProjectHub .ph3-indicator.is-ready {
+  opacity: 1;
+  transition:
+    transform 280ms cubic-bezier(.2, .8, .2, 1),
+    width 280ms cubic-bezier(.2, .8, .2, 1),
+    height 280ms cubic-bezier(.2, .8, .2, 1),
+    opacity 180ms linear;
+}
+
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button {
+  position: relative;
+  z-index: 1;
+  gap: clamp(5px, .35vw, 9px) !important;
+  height: clamp(32px, 1vw, 46px) !important;
+  min-height: 0 !important;
+  padding: 0 clamp(10px, .6vw, 22px) !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--v3-muted) !important;
+  box-shadow: none !important;
+  font-size: var(--ph3-fs) !important;
+  font-weight: 600 !important;
+  letter-spacing: -.005em;
+  transform: none !important;
+  transition: color 170ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button > svg,
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button > .ph3-ico svg {
+  width: clamp(15px, .5vw + 10px, 19px);
+  height: clamp(15px, .5vw + 10px, 19px);
+  flex: 0 0 auto;
+  opacity: .8;
+  transition: opacity 170ms var(--v3-ease), color 170ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button:hover {
+  background: transparent !important;
+  color: var(--v3-ink) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button:hover > svg { transform: none; opacity: 1; }
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button.active,
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--v3-ink) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button.active > svg,
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] > svg {
+  color: var(--v3-accent);
+  opacity: 1;
+}
+html.v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: 1px;
+}
+
+/* badge số tab phụ của từng nhóm (app.js không render, project-hub-v3.js gắn) */
+html.v3-desktop #mobileProjectHub .ph3-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v3-ink) 9%, transparent);
+  color: var(--v3-muted);
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background-color 180ms var(--v3-ease), color 180ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub .project-hub__groups > button.active .ph3-count,
+html.v3-desktop #mobileProjectHub .project-hub__groups > button[aria-selected="true"] .ph3-count {
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
+}
+
+/* --- hàng tab phụ --------------------------------------------------------- */
+html.v3-desktop #mobileProjectHub .project-hub__sections {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-content: safe center;
+  gap: clamp(3px, .25vw, 7px);
+  max-width: 100%;
+  padding: 1px;
+  border: 0;
+  background: transparent;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+html.v3-desktop #mobileProjectHub .project-hub__sections::-webkit-scrollbar { display: none; }
+
+html.v3-desktop #mobileProjectHub #projectHubSections > button {
+  gap: clamp(5px, .3vw, 8px);
+  height: clamp(30px, .95vw, 42px);
+  padding: 0 clamp(9px, .55vw, 20px);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-image: none;
+  color: var(--v3-muted);
+  font-size: var(--ph3-fs);
+  font-weight: 600;
+  letter-spacing: -.005em;
+  box-shadow: none;
+  transition:
+    color 150ms var(--v3-ease),
+    background-color 150ms var(--v3-ease),
+    border-color 150ms var(--v3-ease);
+}
+/* bỏ gạch chân 3px của bản cũ — tab phụ thống nhất một kiểu: nền tint accent */
+html.v3-desktop #mobileProjectHub #projectHubSections > button::after { content: none !important; }
+html.v3-desktop #mobileProjectHub #projectHubSections > button > svg {
+  width: clamp(14px, .4vw + 10px, 17px);
+  height: clamp(14px, .4vw + 10px, 17px);
+  flex: 0 0 auto;
+  opacity: .75;
+  transition: opacity 150ms var(--v3-ease);
+}
+html.v3-desktop #mobileProjectHub #projectHubSections > button:hover {
+  background: var(--v3-raised);
+  color: var(--v3-ink);
+}
+html.v3-desktop #mobileProjectHub #projectHubSections > button:hover > svg { opacity: 1; }
+html.v3-desktop #mobileProjectHub #projectHubSections > button.active,
+html.v3-desktop #mobileProjectHub #projectHubSections > button[aria-selected="true"] {
+  background: var(--v3-accent-soft);
+  border-color: color-mix(in srgb, var(--v3-accent) 26%, transparent);
+  color: var(--v3-accent-ink);
+  font-weight: 700;
+  box-shadow: none;
+}
+html.v3-desktop #mobileProjectHub #projectHubSections > button.active > svg,
+html.v3-desktop #mobileProjectHub #projectHubSections > button[aria-selected="true"] > svg { opacity: 1; }
+html.v3-desktop #mobileProjectHub #projectHubSections > button:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: -1px;
+}
+/* badge cảnh báo app.js đặt trên tab phụ: thu nhỏ cho vừa pill */
+html.v3-desktop #mobileProjectHub #projectHubSections > button > .project-hub__badge {
+  margin-inline-start: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+/* --- chuyển động: tab phụ stagger + panel fade ---------------------------- */
+/* JS gắn .ph3-in + --ph3-i cho tab phụ vừa được app.js render lại */
+html.v3-desktop #mobileProjectHub .ph3-in {
+  animation: ph3-tab-in 260ms var(--v3-ease) both;
+  animation-delay: calc(var(--ph3-i, 0) * 26ms);
+}
+@keyframes ph3-tab-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* panel của tab đang mở: app.js bật/tắt .is-hidden nên animation tự chạy lại */
+html.v3-desktop .management-detail .detail-tab-panel:not(.is-hidden) {
+  animation: ph3-panel-in 220ms var(--v3-ease) both;
+}
+@keyframes ph3-panel-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.v3-desktop #mobileProjectHub .ph3-indicator,
+  html.v3-desktop #mobileProjectHub .ph3-indicator.is-ready,
+  html.v3-desktop #mobileProjectHub .ph3-in,
+  html.v3-desktop .management-detail .detail-tab-panel:not(.is-hidden) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* --- chế độ tối: pill trượt nổi trên nền raised --------------------------- */
+html[data-theme="dark"].v3-desktop #mobileProjectHub .ph3-indicator {
+  background: #2b3440;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 2px 8px rgba(0, 0, 0, .35);
+}
+html[data-theme="dark"].v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button.active,
+html[data-theme="dark"].v3-desktop #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] {
+  color: var(--v3-ink) !important;
+}
+
+/* ==========================================================================
+   7. CO GIÃN MÀN DỰ ÁN: HD → 2K → 4K --------------------------------------
+   Chỉ nới cỡ chữ/ô đệm và chặn bề rộng bảng để 3840 không thành một dòng
+   chữ dài 2.700px; không đụng khung shell/rail.
+   ========================================================================== */
+@media (min-width: 1920px) {
+  html.v3-desktop #projectsView #projectsTable thead th {
+    padding: 11px 18px;
+    font-size: 12px;
+  }
+  html.v3-desktop #projectsView #projectsTable tbody td {
+    padding: 12px 18px;
+    font-size: 13.5px;
+  }
+}
+@media (min-width: 2560px) {
+  html.v3-desktop #projectsView #projectsTable thead th { padding: 13px 22px; font-size: 12.5px; }
+  html.v3-desktop #projectsView #projectsTable tbody td { padding: 14px 22px; font-size: 14.5px; }
+  html.v3-desktop #projectsView > .content-grid > .project-list { max-width: 2400px; margin-inline: auto; }
+  html.v3-desktop .management-detail { max-width: 2400px; margin-inline: auto; }
+}
+@media (min-width: 3800px) {
+  html.v3-desktop #projectsView #projectsTable thead th { padding: 15px 26px; font-size: 13px; }
+  html.v3-desktop #projectsView #projectsTable tbody td { padding: 17px 26px; font-size: 15.5px; }
+  html.v3-desktop #projectsView > .content-grid > .project-list { max-width: 2800px; }
+  html.v3-desktop .management-detail { max-width: 2800px; }
+}
+/* ==========================================================================
+   8. ĐỒNG NHẤT 13 TAB CHI TIẾT DỰ ÁN ----------------------------------------
+   Một khung thẻ, một hàng tiêu đề, một thang chữ, một bảng, một empty state cho
+   overview · config · tasks · staff · attendance · audit · cost · equipment ·
+   production · timeline · contracts · risk · acceptance.
+   Chỉ html.v3-desktop .management-detail: classic và mobile giữ nguyên; không
+   đổi cấu trúc nghiệp vụ, không đụng hình học Gantt/plan-sheet.
+   ========================================================================== */
+
+/* 8a. Khung: mọi khối nội dung hiển thị là card trắng pad 20 · radius 8 ------ */
+html.v3-desktop .management-detail .detail-tab-panel > .ops-panel,
+html.v3-desktop .management-detail .detail-tab-panel .asset-panel,
+html.v3-desktop .management-detail .detail-tab-panel .setup-info-panel,
+html.v3-desktop .management-detail .detail-tab-panel .task-list-panel,
+html.v3-desktop .management-detail .detail-tab-panel .task-form:not(.is-hidden) {
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  padding: 20px !important;
+}
+
+/* wrapper nhiều khối (overview/config/tasks/equipment) vẫn trong suốt, chỉ xếp dọc */
+html.v3-desktop .management-detail .project-operational-panel,
+html.v3-desktop .management-detail .project-equipment-shell,
+html.v3-desktop .management-detail .task-workspace,
+html.v3-desktop .management-detail .setup-section:not(.is-hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+html.v3-desktop .management-detail .project-operational-panel > .ops-panel:only-child { flex: 0 0 auto; }
+
+/* 8b. Hàng tiêu đề: eyebrow 11 · h3 16 · mô tả 13 · nút phải ------------------ */
+html.v3-desktop .management-detail .panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 0;
+  margin: 0 0 14px;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .panel-heading > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+html.v3-desktop .management-detail .panel-heading .eyebrow {
+  display: block !important;
+  margin: 0 0 3px;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--v3-muted);
+}
+html.v3-desktop .management-detail .panel-heading h3,
+html.v3-desktop .management-detail .task-list-header h3,
+html.v3-desktop .management-detail .cost-panel-head h3,
+html.v3-desktop .management-detail .panel-heading .panel-title {
+  margin: 0;
+  font-size: 16px !important;
+  line-height: 1.35 !important;
+  font-weight: 600 !important;
+  color: var(--v3-ink) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html.v3-desktop .management-detail .panel-description,
+html.v3-desktop .management-detail .panel-subtitle,
+html.v3-desktop .management-detail .panel-subcopy {
+  margin: 4px 0 0;
+  font-size: 13px !important;
+  line-height: 1.55;
+  color: var(--v3-muted) !important;
+  max-width: 84ch;
+}
+
+/* cụm nút/ô lọc ở mọi hàng tiêu đề: cùng nhịp 8px, cùng cao 40 */
+html.v3-desktop .management-detail .panel-actions,
+html.v3-desktop .management-detail .task-primary-actions,
+html.v3-desktop .management-detail .equipment-segment-actions,
+html.v3-desktop .management-detail .form-head-actions,
+html.v3-desktop .management-detail .toolbar-actions,
+html.v3-desktop .management-detail .row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+html.v3-desktop .management-detail .panel-heading .ghost-button,
+html.v3-desktop .management-detail .panel-heading .primary-button,
+html.v3-desktop .management-detail .panel-actions .ghost-button,
+html.v3-desktop .management-detail .panel-actions .primary-button,
+html.v3-desktop .management-detail .task-primary-actions .ghost-button,
+html.v3-desktop .management-detail .task-primary-actions .primary-button,
+html.v3-desktop .management-detail .equipment-segment-actions .ghost-button,
+html.v3-desktop .management-detail .equipment-segment-actions .primary-button,
+html.v3-desktop .management-detail .toolbar-actions .ghost-button,
+html.v3-desktop .management-detail .toolbar-actions .primary-button,
+html.v3-desktop .management-detail .cost-panel-head .ghost-button,
+html.v3-desktop .management-detail .cost-panel-head .primary-button,
+html.v3-desktop .management-detail .contract-entry-head .ghost-button,
+html.v3-desktop .management-detail .contract-entry-head .primary-button,
+html.v3-desktop .management-detail .simple-risk-title .ghost-button,
+html.v3-desktop .management-detail .simple-risk-title .primary-button {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  font-weight: 500;
+}
+html.v3-desktop .management-detail .panel-heading .icon-button,
+html.v3-desktop .management-detail .form-head-actions .icon-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px !important;
+}
+html.v3-desktop .management-detail .panel-heading select,
+html.v3-desktop .management-detail .panel-heading input,
+html.v3-desktop .management-detail .panel-actions select {
+  height: 40px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* hàng tiêu đề của khối con (danh sách/bảng trong thân tab) cùng một nhịp */
+html.v3-desktop .management-detail .task-list-header,
+html.v3-desktop .management-detail .cost-panel-head,
+html.v3-desktop .management-detail .contract-entry-head,
+html.v3-desktop .management-detail .simple-risk-title,
+html.v3-desktop .management-detail .plan-status-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .contract-entry-head h4,
+html.v3-desktop .management-detail .simple-risk-title strong {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--v3-ink);
+}
+html.v3-desktop .management-detail .cost-panel-head small,
+html.v3-desktop .management-detail .task-list-header small,
+html.v3-desktop .management-detail .simple-risk-title small {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+
+/* 8c. Thẻ số liệu: radius 8 · pad 14 · gap 12 ------------------------------- */
+html.v3-desktop .management-detail .ops-metric-card,
+html.v3-desktop .management-detail .asset-kpi,
+html.v3-desktop .management-detail .product-intelligence-kpi,
+html.v3-desktop .management-detail .delivery-metric,
+html.v3-desktop .management-detail .equipment-action-card,
+html.v3-desktop .management-detail .asset-chart-card,
+html.v3-desktop .management-detail .project-task-card,
+html.v3-desktop .management-detail .audit-log-card,
+html.v3-desktop .management-detail .checklist-item,
+html.v3-desktop .management-detail .cost-panel,
+html.v3-desktop .management-detail .salary-profile-box,
+html.v3-desktop .management-detail #contractSummaryStrip > article,
+html.v3-desktop .management-detail #projectStaffApiSummary > article,
+html.v3-desktop .management-detail #projectCostSummary > article {
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+html.v3-desktop .management-detail .ops-metric-card,
+html.v3-desktop .management-detail .asset-kpi,
+html.v3-desktop .management-detail .product-intelligence-kpi,
+html.v3-desktop .management-detail .delivery-metric,
+html.v3-desktop .management-detail #contractSummaryStrip > article,
+html.v3-desktop .management-detail #projectStaffApiSummary > article,
+html.v3-desktop .management-detail #projectCostSummary > article {
+  padding: 14px !important;
+  border: 1px solid var(--v3-border);
+}
+html.v3-desktop .management-detail .ops-metric-card > span,
+html.v3-desktop .management-detail .asset-kpi > span,
+html.v3-desktop .management-detail #contractSummaryStrip > article span,
+html.v3-desktop .management-detail #projectStaffApiSummary > article span,
+html.v3-desktop .management-detail #projectCostSummary > article span {
+  font-size: 12px !important;
+  color: var(--v3-muted) !important;
+}
+html.v3-desktop .management-detail .ops-metric-card > small,
+html.v3-desktop .management-detail #contractSummaryStrip > article small,
+html.v3-desktop .management-detail #projectCostSummary > article small {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+html.v3-desktop .management-detail .ops-metric-grid,
+html.v3-desktop .management-detail .equipment-overview,
+html.v3-desktop .management-detail .product-intelligence-kpis,
+html.v3-desktop .management-detail .delivery-metric-grid,
+html.v3-desktop .management-detail .project-health-strip,
+html.v3-desktop .management-detail .contract-summary-strip,
+html.v3-desktop .management-detail .staff-summary,
+html.v3-desktop .management-detail #projectCostSummary {
+  gap: 12px !important;
+}
+
+/* 8d. Bảng: một kiểu header/ô cho mọi bảng trong thân tab ------------------- */
+html.v3-desktop .management-detail .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  overscroll-behavior-x: contain;
+}
+html.v3-desktop .management-detail .table-wrap table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+html.v3-desktop .management-detail .table-wrap thead th {
+  background: var(--v3-raised) !important;
+  background-image: none !important;
+  color: var(--v3-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid var(--v3-border) !important;
+  white-space: nowrap;
+}
+html.v3-desktop .management-detail .table-wrap tbody td {
+  font-size: 13px !important;
+  padding: 11px 14px !important;
+  color: var(--v3-ink-2);
+  border-bottom: 1px solid var(--v3-rule) !important;
+  vertical-align: top;
+}
+html.v3-desktop .management-detail .table-wrap tbody tr:last-child td { border-bottom: 0 !important; }
+html.v3-desktop .management-detail .table-wrap tbody tr:hover td { background-color: var(--v3-raised) !important; }
+html.v3-desktop .management-detail .table-wrap tbody td small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+/* bảng rộng (S-curve, thiết bị) giữ nguyên cột, cuộn trong khung thẻ */
+html.v3-desktop .management-detail .table-wrap > table[style*="min-width"] { max-width: none; }
+
+/* 8e. Empty state: một component duy nhất ---------------------------------- */
+html.v3-desktop .management-detail .empty-state,
+html.v3-desktop .management-detail .empty-state.inline-empty {
+  padding: 28px 20px !important;
+  border: 1px dashed var(--v3-border) !important;
+  border-radius: 8px !important;
+  background: none !important;
+  color: var(--v3-muted);
+  text-align: center;
+}
+html.v3-desktop .management-detail .empty-state strong {
+  font-size: 15px !important;
+  font-weight: 600;
+  color: var(--v3-ink) !important;
+}
+html.v3-desktop .management-detail .empty-state p {
+  font-size: 13px !important;
+  line-height: 1.6;
+  color: var(--v3-muted) !important;
+  max-width: 420px;
+}
+html.v3-desktop .management-detail .empty-hint {
+  font-size: 12.5px !important;
+  line-height: 1.55;
+  color: var(--v3-muted) !important;
+}
+
+/* 8f. Thanh tab/segment trong tab: một kiểu gạch chân 36 -------------------- */
+html.v3-desktop .management-detail .equipment-segment-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .equipment-segments,
+html.v3-desktop .management-detail .contract-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--v3-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html.v3-desktop .management-detail .equipment-segment,
+html.v3-desktop .management-detail .contract-subtabs button,
+html.v3-desktop .management-detail .cost-tabs button {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--v3-muted);
+  font-size: 13px !important;
+  font-weight: 500;
+}
+html.v3-desktop .management-detail .equipment-segment.active,
+html.v3-desktop .management-detail .contract-subtabs button.active,
+html.v3-desktop .management-detail .contract-subtabs button[aria-selected="true"],
+html.v3-desktop .management-detail .cost-tabs button.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--v3-ink) !important;
+  border-bottom-color: var(--v3-accent);
+}
+html.v3-desktop .management-detail .cost-tabs {
+  border-bottom: 1px solid var(--v3-border);
+  padding: 0;
+  gap: 2px;
+}
+
+/* 8g. Thanh lọc của tab (audit, chấm công) cùng nhịp ------------------------ */
+html.v3-desktop .management-detail .detail-tab-panel .list-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 0;
+  margin: 0 0 12px;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .list-toolbar label > span {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+html.v3-desktop .management-detail .list-toolbar select,
+html.v3-desktop .management-detail .list-toolbar input {
+  height: 36px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* 8h. S-curve overview: cho bảng rộng một hàng riêng thay vì bóp trong 726px - */
+html.v3-desktop .management-detail .delivery-split--scurve > .delivery-block:first-child {
+  grid-column: 1 / -1;
+}
+html.v3-desktop .management-detail .delivery-chart,
+html.v3-desktop .management-detail .delivery-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+html.v3-desktop .management-detail .delivery-chart .table-wrap { border: 0 !important; }
+
+/* 8i. Chữ nền của thân tab: 13px, màu ink-2 -------------------------------- */
+html.v3-desktop .management-detail .detail-tab-panel {
+  color: var(--v3-ink-2);
+}
+html.v3-desktop .management-detail .detail-tab-panel p,
+html.v3-desktop .management-detail .detail-tab-panel li,
+html.v3-desktop .management-detail .detail-tab-panel dd {
+  font-size: 13px;
+}
+
+/* 8j. Timeline: trả lại cỡ chữ/nút chuẩn cho hàng tiêu đề kế hoạch --------- */
+html.v3-desktop .management-detail .project-plan-page .project-plan-heading {
+  padding: 0;
+  margin: 0 0 12px;
+  gap: 12px;
+}
+html.v3-desktop .management-detail .project-plan-page .project-plan-heading .panel-actions .ghost-button {
+  font-size: 13px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 14px;
+}
+html.v3-desktop .management-detail .project-plan-page .project-plan-heading select {
+  min-width: 160px;
+  font-size: 13px;
+  height: 40px;
+}
+
+/* 9. NHẬT KÝ DỰ ÁN (tab Nhật ký) ------------------------------------------- */
+/* Bộ lọc + phân trang chạy phía máy chủ; thẻ đọc theo "ai · lúc nào · đối tượng
+   gì" rồi bảng Trường/Trước/Sau. Chỉ áp cho html.v3 nên giao diện cũ không đổi. */
+
+html.v3 .audit-log-panel {
+  display: grid;
+  gap: 12px;
+  background: var(--v3-surface, #fff);
+  border: 1px solid var(--v3-border, #e4e7ec);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+html.v3 .audit-log-panel .panel-heading {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+html.v3 .audit-log-panel .panel-subcopy {
+  margin: 4px 0 0;
+  max-width: 68ch;
+  color: var(--v3-muted, #667085);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* 9a. Bộ lọc */
+html.v3 .audit-log-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin: 0;
+  padding: 12px;
+  background: var(--v3-surface-2, #f9fafb);
+  border: 1px solid var(--v3-border, #e4e7ec);
+  border-radius: 8px;
+}
+
+html.v3 .audit-filter-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--v3-muted, #667085);
+}
+
+html.v3 .audit-filter-field > span {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html.v3 .audit-log-filters input[type="date"],
+html.v3 .audit-log-filters select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--v3-ink, #101828);
+  background: var(--v3-surface, #fff);
+  border: 1px solid var(--v3-border, #d0d5dd);
+  border-radius: 7px;
+}
+
+html.v3 .audit-log-filters input[type="date"]:focus-visible,
+html.v3 .audit-log-filters select:focus-visible {
+  outline: 2px solid var(--v3-accent, #1570ef);
+  outline-offset: 1px;
+}
+
+html.v3 .audit-filter-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+html.v3 .audit-filter-actions .primary-button,
+html.v3 .audit-filter-actions .ghost-button {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+html.v3 .audit-log-status {
+  margin: 0;
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--v3-muted, #667085);
+}
+
+/* 9b. Danh sách thẻ */
+html.v3 .audit-log-list {
+  display: grid;
+  gap: 10px;
+}
+
+html.v3 .audit-log-list[aria-busy="true"] {
+  opacity: 0.7;
+}
+
+html.v3 .audit-log-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--v3-surface, #fff);
+  border: 1px solid var(--v3-border, #e4e7ec);
+  border-left: 3px solid var(--v3-border-strong, #98a2b3);
+  border-radius: 9px;
+  min-width: 0;
+}
+
+html.v3 .audit-log-card.audit-action-create,
+html.v3 .audit-log-card.audit-action-upsert,
+html.v3 .audit-log-card.audit-action-import {
+  border-left-color: var(--v3-success, #12b76a);
+}
+
+html.v3 .audit-log-card.audit-action-delete,
+html.v3 .audit-log-card.audit-action-reject,
+html.v3 .audit-log-card.audit-action-cancel {
+  border-left-color: var(--v3-danger, #d92d20);
+}
+
+html.v3 .audit-log-topline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+html.v3 .audit-log-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+html.v3 .audit-log-heading h4 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--v3-ink, #101828);
+  overflow-wrap: anywhere;
+}
+
+html.v3 .audit-object-entity {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v3-muted, #667085);
+}
+
+html.v3 .audit-object-name {
+  font-weight: 650;
+}
+
+html.v3 .audit-object-code {
+  padding: 1px 6px;
+  font-family: var(--v3-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--v3-ink, #344054);
+  background: var(--v3-surface-2, #f2f4f7);
+  border: 1px solid var(--v3-border, #e4e7ec);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+html.v3 .audit-action-chip {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--v3-ink, #344054);
+  background: var(--v3-surface-2, #f2f4f7);
+  border: 1px solid var(--v3-border, #e4e7ec);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+html.v3 .audit-log-topline time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--v3-muted, #667085);
+  white-space: nowrap;
+}
+
+html.v3 .audit-actor-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--v3-muted, #667085);
+}
+
+html.v3 .audit-actor-line strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v3-ink, #344054);
+}
+
+html.v3 .audit-actor-role {
+  padding: 1px 6px;
+  border: 1px solid var(--v3-border, #e4e7ec);
+  border-radius: 5px;
+}
+
+html.v3 .audit-actor-ip {
+  font-family: var(--v3-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+html.v3 .audit-impact {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--v3-ink, #344054);
+  background: var(--v3-surface-2, #f9fafb);
+  border-left: 2px solid var(--v3-border-strong, #d0d5dd);
+  border-radius: 0 6px 6px 0;
+  overflow-wrap: anywhere;
+}
+
+html.v3 .audit-progress-delta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--v3-muted, #667085);
+}
+
+html.v3 .audit-progress-delta strong {
+  color: var(--v3-ink, #344054);
+}
+
+/* 9c. Bảng thay đổi: Trường / Trước / Sau */
+html.v3 .audit-diff {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+html.v3 .audit-diff-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+html.v3 .audit-diff-table th,
+html.v3 .audit-diff-table td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--v3-border, #eaecf0);
+  /* Tên trường dài, JSON, URL dài đều xuống dòng thay vì tràn thẻ. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+html.v3 .audit-diff-table thead th {
+  width: 26%;
+  padding: 0 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v3-muted, #667085);
+  border-bottom: 1px solid var(--v3-border, #e4e7ec);
+}
+
+html.v3 .audit-diff-table thead th:nth-child(1) {
+  width: 26%;
+}
+
+html.v3 .audit-diff-table thead th:nth-child(2),
+html.v3 .audit-diff-table thead th:nth-child(3) {
+  width: 37%;
+}
+
+html.v3 .audit-diff-table tbody th {
+  font-weight: 600;
+  color: var(--v3-ink, #344054);
+}
+
+html.v3 .audit-diff-table tbody td {
+  color: var(--v3-ink, #475467);
+  font-variant-numeric: tabular-nums;
+}
+
+html.v3 .audit-diff-table tbody tr:last-child th,
+html.v3 .audit-diff-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+html.v3 .audit-diff-more summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--v3-accent, #1570ef);
+}
+
+html.v3 .audit-diff-more summary:focus-visible {
+  outline: 2px solid var(--v3-accent, #1570ef);
+  outline-offset: 2px;
+}
+
+html.v3 .audit-diff-more .audit-diff-table {
+  margin-top: 6px;
+}
+
+html.v3 .audit-task-list {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--v3-muted, #667085);
+}
+
+html.v3 .audit-task-list span {
+  overflow-wrap: anywhere;
+}
+
+html.v3 .audit-source {
+  font-size: 12px;
+  color: var(--v3-muted, #667085);
+  overflow-wrap: anywhere;
+}
+
+html.v3 .audit-log-error {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* 9d. Phân trang */
+html.v3 .audit-log-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px solid var(--v3-border, #eaecf0);
+}
+
+html.v3 .audit-log-pager[hidden] {
+  display: none;
+}
+
+html.v3 .audit-pager-range {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--v3-muted, #667085);
+}
+
+html.v3 .audit-log-pager .ghost-button {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+html.v3 .audit-log-pager .ghost-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* 9e. Màn hẹp: lọc xếp một cột, bảng thay đổi thu về hai cột đọc được. */
+@media (max-width: 900px) {
+  html.v3 .audit-log-panel {
+    padding: 12px;
+  }
+
+  html.v3 .audit-log-filters {
+    grid-template-columns: 1fr 1fr;
+    padding: 10px;
+  }
+
+  html.v3 .audit-filter-actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  html.v3 .audit-filter-actions .primary-button,
+  html.v3 .audit-filter-actions .ghost-button {
+    flex: 1 1 auto;
+  }
+
+  html.v3 .audit-log-topline {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  html.v3 .audit-diff-table,
+  html.v3 .audit-diff-table thead,
+  html.v3 .audit-diff-table tbody,
+  html.v3 .audit-diff-table tr,
+  html.v3 .audit-diff-table th,
+  html.v3 .audit-diff-table td {
+    display: block;
+    width: auto;
+  }
+
+  html.v3 .audit-diff-table thead {
+    display: none;
+  }
+
+  html.v3 .audit-diff-table tbody tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--v3-border, #eaecf0);
+  }
+
+  html.v3 .audit-diff-table tbody th,
+  html.v3 .audit-diff-table tbody td {
+    padding: 1px 0;
+    border: 0;
+  }
+
+  html.v3 .audit-diff-table tbody td::before {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--v3-muted, #98a2b3);
+  }
+
+  html.v3 .audit-diff-table tbody td:nth-child(2)::before {
+    content: "Trước";
+  }
+
+  html.v3 .audit-diff-table tbody td:nth-child(3)::before {
+    content: "Sau";
+  }
+
+  html.v3 .audit-log-pager {
+    justify-content: space-between;
+  }
+}
+
+/* Thông tin truy vết chỉ mở khi cần, không lấn át người thực hiện và thay đổi. */
+html.v3 .audit-technical-details { margin-top: 12px; color: var(--v3-muted); font-size: 12px; }
+html.v3 .audit-technical-details summary { cursor: pointer; width: fit-content; }
+html.v3 .audit-technical-details summary:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 3px; }
+html.v3 .audit-technical-details dl { margin: 10px 0 0; }
+html.v3 .audit-technical-details dl > div { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+html.v3 .audit-technical-details dt { font-weight: 600; }
+html.v3 .audit-technical-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  html.v3 .audit-log-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 10. ĐẦU THẺ DỰ ÁN — TIẾN ĐỘ TRÊN MÀN HẸP -------------------------------- */
+
+/* Mobile cũ đặt .task-summary position:absolute (landscape 932px) và ép thành pill
+   cạnh cụm nút (≤620px). Giao diện mới cho tiến độ một hàng riêng, full width,
+   dưới hàng nút để nhãn + số % + thanh không đè tiêu đề/nút. */
+@media (max-width: 932px) {
+  html.v3 .management-detail .management-head > .task-summary {
+    position: static !important;
+    inset: auto !important;
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    justify-self: stretch !important;
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 10px 16px 12px !important;
+    border: 0 !important;
+    border-top: 1px solid var(--v3-border) !important;
+    border-radius: 0 !important;
+    background: var(--v3-surface) !important;
+    background-image: none !important;
+    row-gap: 8px;
+    white-space: normal;
+  }
+  html.v3 .management-detail .management-head #taskProgressTotal {
+    font-size: 26px;
+  }
+  html.v3 .management-detail .management-head .project-progress-control {
+    padding: 0 11px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  /* Nút Cập nhật tiến độ cao bằng các nút điều hướng 40px của mobile-compact. */
+  html.v3 .management-detail .management-head .project-progress-control {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 560px) {
+  html.v3 .management-detail .management-head > .task-summary {
+    padding: 10px 14px 12px !important;
+    row-gap: 6px;
+  }
+  html.v3 .management-detail .management-head #taskProgressTotal {
+    font-size: 22px;
+  }
+  html.v3 .management-detail .management-head .task-progress-track {
+    height: 6px;
+  }
+  html.v3 .management-detail .management-head .project-progress-control {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}

@@ -211,7 +211,12 @@ const Theme = (() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(STORAGE_KEY, theme);
     const btn = document.querySelector('#themeToggleBtn');
-    if (btn) btn.textContent = theme === 'dark' ? '☀' : '☽';
+    if (btn) {
+      // Giao diện mới: icon mặt trời/mặt trăng dạng SVG; classic giữ ký tự ☀/☽ như cũ.
+      const themeIcon = typeof window.tkdaIconV3 === 'function' ? window.tkdaIconV3(theme === 'dark' ? 'sun' : 'moon', { size: 16 }) : '';
+      if (themeIcon) btn.innerHTML = themeIcon;
+      else btn.textContent = theme === 'dark' ? '☀' : '☽';
+    }
     const dark = theme === 'dark';
     const textC = dark ? '#8b949e' : '#697386';
     const gridC = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
@@ -646,7 +651,9 @@ function bootstrapAssetUi() {
     item.href = "#/assets";
     item.dataset.view = "assets";
     item.dataset.tooltip = "Quản lý tài sản";
-    item.innerHTML = `<span class="nav-icon" aria-hidden="true">▧</span><span class="nav-label">Quản lý tài sản</span>`;
+    // Giao diện mới: icon Lucide; classic giữ ký tự ▧ như cũ (tkdaIconV3 trả "" khi ui-classic).
+    const assetIcon = typeof window.tkdaIconV3 === "function" ? window.tkdaIconV3("assets", { size: 18 }) : "";
+    item.innerHTML = `<span class="nav-icon" aria-hidden="true">${assetIcon || "▧"}</span><span class="nav-label">Quản lý tài sản</span>`;
     navList.insertBefore(item, navList.querySelector('[data-view="users"]'));
   }
 
@@ -1014,6 +1021,17 @@ function bootstrapAssetUi() {
     panel.id = "detailEquipmentPanel";
     panel.innerHTML = `
       <section class="project-equipment-shell">
+        ${document.documentElement.classList.contains('ui-new') ? `<div class="panel-heading equipment-panel-heading">
+          <div>
+            <p class="eyebrow">Thiết bị dự án</p>
+            <h3>Thiết bị &amp; tài sản phục vụ dự án</h3>
+            <p class="panel-description">Tài sản công ty có QR và thiết bị thuê/mượn, theo dõi theo nguồn, trạng thái, loại thiết bị và chi phí.</p>
+          </div>
+          <div class="equipment-segment-actions">
+            <button class="ghost-button" id="exportProjectEquipmentBtn" type="button">${iconSvg("download")} Xuất Excel</button>
+            <button class="primary-button" id="newExternalEquipmentBtn" type="button">+ Lô thiết bị thuê/mượn</button>
+          </div>
+        </div>` : ''}
         <div class="equipment-segment-bar">
           <nav class="equipment-segments" aria-label="Bộ lọc thiết bị dự án">
             <button class="equipment-segment active" type="button" data-equipment-filter="all">Tổng quan thiết bị</button>
@@ -1021,10 +1039,10 @@ function bootstrapAssetUi() {
             <button class="equipment-segment" type="button" data-equipment-filter="company">Tài sản công ty</button>
             <button class="equipment-segment" type="button" data-equipment-filter="external">Thuê/Mượn</button>
           </nav>
-          <div class="equipment-segment-actions">
+          ${document.documentElement.classList.contains('ui-new') ? '' : `<div class="equipment-segment-actions">
             <button class="ghost-button" id="exportProjectEquipmentBtn" type="button">${iconSvg("download")} Xuất Excel</button>
             <button class="primary-button" id="newExternalEquipmentBtn" type="button">+ Lô thiết bị thuê/mượn</button>
-          </div>
+          </div>`}
         </div>
         <section class="asset-panel project-equipment-all-panel" id="projectEquipmentAllPanel">
           <div class="panel-heading inline-panel-heading">
@@ -1657,7 +1675,7 @@ function bootstrapOperationalUi() {
           <span class="summary-chip" id="deliveryMetricsRange"></span>
         </div>
         <div class="delivery-metric-grid" id="deliveryMetricGrid"></div>
-        <div class="delivery-split">
+        <div class="delivery-split delivery-split--scurve">
           <section class="delivery-block">
             <div class="lane-heading"><span>Kế hoạch vs thực tế</span><strong>Đường cong S</strong></div>
             <div class="delivery-chart" id="sCurveChart"></div>
@@ -3417,6 +3435,21 @@ let checkinAttendanceAllRows = [];
 let checkinAttendanceMeta = null;
 let attendanceQrScanSession = null;
 let projectAuditLogs = [];
+// Trạng thái trang Nhật ký. Máy chủ là nguồn chuẩn (envelope + phân trang); client
+// chỉ giữ đúng một trang 50 dòng đang xem, không tải 200 rồi lọc mò ở client nữa.
+const AUDIT_PAGE_SIZE = 50;
+let auditPage = {
+  total: 0,
+  offset: 0,
+  limit: 50,
+  hasMore: false,
+  actorOptions: [],
+  loading: false,
+  error: "",
+  seq: 0,
+  projectId: "",
+};
+let auditLoadSeq = 0;
 let payrollPeriods = [];
 let projectSalaryProfiles = [];
 let allCompanyAssets = [];
@@ -3582,6 +3615,10 @@ let session = readSession();
 let projectAccessCache = new Map();
 
 function iconSvg(name) {
+  // Giao diện mới: dùng bộ icon Lucide trong icons-v3.js (nét 1.75).
+  // Trả về "" khi đang ở giao diện classic → rơi xuống bộ icon Feather bên dưới, giữ nguyên hình cũ.
+  const iconV3 = typeof window.tkdaIconV3 === "function" ? window.tkdaIconV3(name) : "";
+  if (iconV3) return iconV3;
   const w = (p) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const icons = {
     // Action
@@ -5943,19 +5980,83 @@ async function syncCheckinStaff() {
   }
 }
 
-async function loadAuditLogs(projectId = selectedProjectId) {
+async function loadAuditLogs(projectId = selectedProjectId, { offset } = {}) {
   if (!projectId) {
     projectAuditLogs = [];
+    auditPage = { ...auditPage, total: 0, offset: 0, hasMore: false, actorOptions: [], loading: false, error: "" };
     renderAuditLogs();
     return;
   }
-  if (auditLogList && !projectAuditLogs.length) {
-    auditLogList.innerHTML = Array.from({ length: 3 }, () => '<div class="skeleton skeleton-card"></div>').join("");
+  // Đổi dự án thì bỏ trang cũ, bộ lọc cũ và số đếm của dự án trước.
+  if (auditPage.projectId !== projectId) {
+    projectAuditLogs = [];
+    auditPage = { ...auditPage, projectId, offset: 0, total: 0, hasMore: false, actorOptions: [] };
+    auditLogFilters = { fromDate: "", toDate: "", actorId: "", action: "", entityType: "" };
   }
-  const auditRows = unwrapRows(await requestJson(`${API_BASE_URL}/audit-logs?projectId=${encodeURIComponent(projectId)}&limit=200`));
-  assertActiveProjectLoad(projectId);
-  projectAuditLogs = auditRows;
+  const nextOffset = Math.max(0, Number.isFinite(Number(offset)) ? Number(offset) : auditPage.offset || 0);
+  const seq = ++auditLoadSeq;
+  auditPage = { ...auditPage, loading: true, error: "", seq, offset: nextOffset };
   renderAuditLogs();
+
+  const auditController = new AbortController();
+  const parentSignal = activeRequestSignal;
+  let auditTimedOut = false;
+  const cancelAudit = () => auditController.abort();
+  const timeoutId = setTimeout(() => {
+    auditTimedOut = true;
+    auditController.abort();
+  }, 15000);
+  if (parentSignal?.aborted) cancelAudit();
+  else parentSignal?.addEventListener("abort", cancelAudit, { once: true });
+  try {
+  const params = new URLSearchParams({
+    projectId,
+    envelope: "1",
+    limit: String(AUDIT_PAGE_SIZE),
+    offset: String(nextOffset),
+  });
+  Object.entries(auditLogFilters).forEach(([key, value]) => {
+    const text = String(value || "").trim();
+    if (text) params.set(key, text);
+  });
+
+    const payload = await requestJson(`${API_BASE_URL}/audit-logs?${params.toString()}`, { signal: auditController.signal });
+    assertActiveProjectLoad(projectId);
+    if (seq !== auditLoadSeq) return;
+    const isEnvelope = !Array.isArray(payload) && Boolean(payload) && typeof payload === "object";
+    const items = Array.isArray(payload)
+      ? payload
+      : (Array.isArray(payload?.items) ? payload.items : []);
+    projectAuditLogs = items;
+    const total = isEnvelope ? Number(payload.total) : items.length;
+    auditPage = {
+      ...auditPage,
+      loading: false,
+      error: "",
+      total: Number.isFinite(total) ? Math.max(0, total) : items.length,
+      offset: isEnvelope && Number.isFinite(Number(payload.offset)) ? Math.max(0, Number(payload.offset)) : nextOffset,
+      hasMore: isEnvelope ? Boolean(payload.hasMore) : false,
+      actorOptions: Array.isArray(payload?.actorOptions)
+        ? payload.actorOptions
+        : (Array.isArray(payload?.filters?.actorOptions) ? payload.filters.actorOptions : []),
+    };
+    renderAuditLogs();
+  } catch (error) {
+    // Bị thay thế (đổi dự án / tải lại) hoặc có request mới hơn: không vẽ lỗi.
+    if (seq !== auditLoadSeq) return;
+    if (!auditTimedOut && (error?.name === "SupersededRequestError" || error?.name === "AbortError")) {
+      auditPage = { ...auditPage, loading: false };
+      if (auditPage.projectId === projectId && selectedProjectId === projectId) renderAuditLogs();
+      return;
+    }
+    if (auditPage.projectId !== projectId || selectedProjectId !== projectId) return;
+    projectAuditLogs = [];
+    auditPage = { ...auditPage, loading: false, total: 0, offset: nextOffset, hasMore: false, error: auditTimedOut ? "Máy chủ chưa phản hồi sau 15 giây. Vui lòng thử lại." : (error?.message || "Không tải được nhật ký.") };
+    renderAuditLogs();
+  } finally {
+    clearTimeout(timeoutId);
+    parentSignal?.removeEventListener("abort", cancelAudit);
+  }
 }
 
 async function loadPayroll(projectId = selectedProjectId) {
@@ -14494,6 +14595,15 @@ const auditActionLabels = {
   "project.leader-attendance.sync": "Đồng bộ công Leader",
   "project.plan-wbs.sync-dates": "Đồng bộ ngày kế hoạch sang WBS",
   "project.acceptance-milestones.sync": "Đồng bộ mốc nghiệm thu từ kế hoạch",
+  // Công cụ dựng kế hoạch / quan hệ công việc (chuỗi mã do script vận hành ghi).
+  builder_apply: "Áp cấu hình công cụ dựng kế hoạch",
+  builder_approval_sync: "Đồng bộ duyệt công cụ dựng kế hoạch",
+  "project.task-dependency.create": "Thêm quan hệ công việc",
+  "project.task-dependency.delete": "Xóa quan hệ công việc",
+  "project.task-dependency.remove": "Gỡ quan hệ công việc",
+  "project.task-dependency.request_restore": "Xin khôi phục quan hệ công việc",
+  "project.task-dependency.sync_progress": "Đồng bộ tiến độ theo quan hệ",
+  "project.task-dependency.manual_create": "Tạo quan hệ công việc thủ công",
 };
 
 const auditEntityLabels = {
@@ -14557,6 +14667,12 @@ const auditEntityLabels = {
   project_cost_leader: "Công tác phí Leader",
   attendance_period_review: "Đối soát chấm công kỳ",
   attendance_task_links: "Gắn chấm công với công việc",
+  delivery_output_config: "Cấu hình sản phẩm bàn giao",
+  hcns_project_request_integration: "Kết nối yêu cầu dự án HCNS",
+  payment_export_zip: "Gói chứng từ thanh toán",
+  plan_builder_settings: "Cấu hình công cụ lập kế hoạch",
+  project_leader: "Leader dự án",
+  project_startup: "Khởi tạo dự án",
 };
 
 // Nhãn tiếng Việt cho các giá trị enum hiển thị trong nhật ký (trạng thái, loại
@@ -14693,12 +14809,18 @@ function auditRoleLabel(roleKey = "") {
   return roleHomeProfiles.find((role) => role.key === roleKey)?.title || roleKey;
 }
 
-function auditObjectName(details = {}) {
-  const item = details.after || details.before || details.sau || details.truoc || {};
-  return item.workContent || item.workType || item.workName || item.fullName
-    || item.temporaryCode || item.batchName || item.assetCode || item.deviceQr
-    || item.contractNo || item.title || item.name || item.projectName || item.code
-    || details.batchName || details.temporaryCode || details.projectName || details.projectCode || "";
+function auditObjectDescriptor(details = {}) {
+  const record = details.after || details.before || details.sau || details.truoc || {};
+  const pick = (keys) => {
+    for (const key of keys) {
+      const value = record?.[key] ?? details?.[key];
+      if (value !== undefined && value !== null && String(value).trim() !== "") return String(value).trim();
+    }
+    return "";
+  };
+  const name = pick(["workContent", "workType", "workName", "fullName", "name", "title", "projectName", "batchName", "contractName", "assetCode", "temporaryCode"]);
+  const code = pick(["code", "projectCode", "project_code", "temporaryCode", "assetCode", "deviceQr", "contractNo", "employeeCode", "workTaskId", "batchCode"]);
+  return { name, code: code && code !== name ? code : "" };
 }
 
 function renderAuditProgress(details = {}) {
@@ -14719,40 +14841,6 @@ const AUDIT_DIFF_SKIP_FIELDS = new Set([
   "projectId", "project_id", "batchId", "batch_id", "clientKey",
 ]);
 
-/**
- * Rút ra danh sách trường đã đổi từ mọi hình dạng `details` đang tồn tại:
- *   1. `changes` — dạng chuẩn `{ trường: { before, after } }`
- *   2. `before`/`after` — hai bản ghi đầy đủ (tài sản, thiết bị, dự án...)
- *   3. `truoc`/`sau` — dạng tiếng Việt do script rà soát kế hoạch ghi
- */
-function auditChangeEntries(details = {}) {
-  if (details.changes && Object.keys(details.changes).length) {
-    return Object.entries(details.changes).map(([field, value]) => ({
-      field,
-      before: value?.before,
-      after: value?.after,
-    }));
-  }
-  const before = details.before ?? details.truoc;
-  const after = details.after ?? details.sau;
-  // Cần đủ hai phía mới là "thay đổi". Bản ghi chỉ có `after` (thêm mới) hoặc
-  // chỉ có `before` (đã xóa) sẽ do renderAuditSnapshot liệt kê giá trị, thay vì
-  // hiện "Trống → giá trị" ở mọi trường.
-  if (!isPlainAuditRecord(before) || !isPlainAuditRecord(after)) return [];
-  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
-  const entries = [];
-  keys.forEach((field) => {
-    if (AUDIT_DIFF_SKIP_FIELDS.has(field)) return;
-    const from = before?.[field];
-    const to = after?.[field];
-    if (typeof from === "object" && from !== null) return;
-    if (typeof to === "object" && to !== null) return;
-    if (JSON.stringify(from ?? null) === JSON.stringify(to ?? null)) return;
-    entries.push({ field, before: from, after: to });
-  });
-  return entries;
-}
-
 function isPlainAuditRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -14761,49 +14849,110 @@ function auditFieldLabel(field = "") {
   return auditFieldLabels[field] || field;
 }
 
-function renderAuditChanges(details = {}) {
-  const entries = auditChangeEntries(details);
-  if (!entries.length) return "";
-  return `
-    <div class="audit-change-grid">
-      ${entries.slice(0, 20).map((entry) => `
-        <div>
-          <span>${escapeHtml(auditFieldLabel(entry.field))}</span>
-          <strong>${escapeHtml(auditValueText(entry.before))} → ${escapeHtml(auditValueText(entry.after))}</strong>
-        </div>
-      `).join("")}
-      ${entries.length > 20 ? `<em>Còn ${entries.length - 20} trường khác</em>` : ""}
-    </div>
-  `;
+// Khóa bí mật không bao giờ được vẽ ra nhật ký, dù log cũ có ghi chúng.
+const AUDIT_HIDDEN_FIELD_PATTERN = /(password|passwd|token|secret|authorization|cookie|hash|dataurl|privatekey|salt)/i;
+const AUDIT_DIFF_VISIBLE_ROWS = 12; // phần vượt quá mở bằng <details>, không cắt im lặng
+const AUDIT_VALUE_NOT_RECORDED = "Không được lưu trong nhật ký này";
+
+function auditCellText(value, present) {
+  if (!present || value === undefined) return AUDIT_VALUE_NOT_RECORDED;
+  if (value === null) return "Không có giá trị (null)";
+  if (value === "") return "Chuỗi rỗng";
+  const safeJson = (input) => JSON.stringify(input, (key, item) => AUDIT_HIDDEN_FIELD_PATTERN.test(key) ? "[Đã ẩn]" : item);
+  if (Array.isArray(value)) {
+    if (!value.length) return "Trống";
+    return value.map((row) => (typeof row === "object" && row !== null ? safeJson(row) : auditValueText(row))).join(", ");
+  }
+  if (isPlainAuditRecord(value)) {
+    const keys = Object.keys(value);
+    if (!keys.length) return "Trống";
+    return safeJson(value);
+  }
+  // Giá trị 0 / false / null / chuỗi rỗng được phân biệt với trường chưa ghi.
+  return auditValueText(value);
 }
 
 /**
- * Bản ghi mới tạo/bị xóa không có diff — hiển thị vài trường có nghĩa để biết
- * đối tượng đó là gì, thay vì chỉ một dòng tiêu đề trống.
+ * Danh sách trường thay đổi, đủ hình dạng `details`:
+ *   · `changes`  — `{ trường: { before, after } }` (hoặc `{ trường: giá trị }`)
+ *   · `before`/`after` — hai bản ghi đầy đủ; bản ghi chỉ có một phía là thêm mới/xóa
+ *   · `truoc`/`sau` — dạng tiếng Việt của script vận hành
+ * Giá trị object/mảng vẫn giữ để hiển thị, không bị bỏ qua.
  */
-const AUDIT_SNAPSHOT_FIELDS = [
-  "name", "workContent", "workType", "fullName", "employeeCode", "temporaryCode",
-  "batchName", "quantity", "dailyCost", "assetCode", "deviceQr", "status",
-  "sourceType", "providerName", "startDate", "endDate", "weight", "workVolume",
-  "volumeUnit", "assignee", "contractNo", "value", "fromDate", "toDate",
-];
+function auditChangeRows(details = {}) {
+  const changes = details.changes;
+  if (isPlainAuditRecord(changes) && Object.keys(changes).length) {
+    return Object.entries(changes)
+      .filter(([field]) => !AUDIT_HIDDEN_FIELD_PATTERN.test(field))
+      .map(([field, value]) => {
+        const isPair = isPlainAuditRecord(value)
+          && (Object.prototype.hasOwnProperty.call(value, "before") || Object.prototype.hasOwnProperty.call(value, "after"));
+        return {
+          field,
+          before: isPair ? value.before : undefined,
+          after: isPair ? value.after : value,
+          hasBefore: isPair ? Object.prototype.hasOwnProperty.call(value, "before") : false,
+          hasAfter: isPair ? Object.prototype.hasOwnProperty.call(value, "after") : true,
+        };
+      });
+  }
+  const before = details.before ?? details.truoc;
+  const after = details.after ?? details.sau;
+  const beforeOk = isPlainAuditRecord(before);
+  const afterOk = isPlainAuditRecord(after);
+  if (!beforeOk && !afterOk) return [];
+  const keys = new Set([
+    ...(beforeOk ? Object.keys(before) : []),
+    ...(afterOk ? Object.keys(after) : []),
+  ]);
+  const rows = [];
+  keys.forEach((field) => {
+    if (AUDIT_DIFF_SKIP_FIELDS.has(field)) return;
+    if (AUDIT_HIDDEN_FIELD_PATTERN.test(field)) return;
+    const hasBefore = beforeOk && Object.prototype.hasOwnProperty.call(before, field);
+    const hasAfter = afterOk && Object.prototype.hasOwnProperty.call(after, field);
+    const from = hasBefore ? before[field] : undefined;
+    const to = hasAfter ? after[field] : undefined;
+    if (hasBefore && hasAfter && JSON.stringify(from ?? null) === JSON.stringify(to ?? null)) return;
+    rows.push({ field, before: from, after: to, hasBefore, hasAfter });
+  });
+  return rows;
+}
 
-function renderAuditSnapshot(details = {}, hasChanges = false) {
-  if (hasChanges) return "";
-  const record = details.after ?? details.before ?? details.sau ?? details.truoc;
-  if (!isPlainAuditRecord(record)) return "";
-  const rows = AUDIT_SNAPSHOT_FIELDS
-    .filter((field) => record[field] !== undefined && record[field] !== null && record[field] !== "")
-    .slice(0, 8);
+function renderAuditDiffTable(rows = []) {
   if (!rows.length) return "";
   return `
-    <div class="audit-change-grid audit-snapshot-grid">
-      ${rows.map((field) => `
-        <div>
-          <span>${escapeHtml(auditFieldLabel(field))}</span>
-          <strong>${escapeHtml(auditValueText(record[field]))}</strong>
-        </div>
-      `).join("")}
+    <table class="audit-diff-table">
+      <thead>
+        <tr><th scope="col">Trường</th><th scope="col">Trước</th><th scope="col">Sau</th></tr>
+      </thead>
+      <tbody>
+        ${rows.map((row) => `
+          <tr>
+            <th scope="row">${escapeHtml(auditFieldLabel(row.field))}</th>
+            <td>${escapeHtml(auditCellText(row.before, row.hasBefore))}</td>
+            <td>${escapeHtml(auditCellText(row.after, row.hasAfter))}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderAuditChanges(details = {}) {
+  const rows = auditChangeRows(details);
+  if (!rows.length) return "";
+  const visible = rows.slice(0, AUDIT_DIFF_VISIBLE_ROWS);
+  const rest = rows.slice(AUDIT_DIFF_VISIBLE_ROWS);
+  return `
+    <div class="audit-diff">
+      ${renderAuditDiffTable(visible)}
+      ${rest.length ? `
+        <details class="audit-diff-more">
+          <summary>Còn ${escapeHtml(formatNumber(rest.length))} trường khác</summary>
+          ${renderAuditDiffTable(rest)}
+        </details>
+      ` : ""}
     </div>
   `;
 }
@@ -14856,99 +15005,200 @@ function renderAuditSource(details = {}) {
   return `<span class="audit-source">Nguồn: ${escapeHtml(fileBasename(source))}</span>`;
 }
 
-// Bộ lọc của tab Nhật ký. Dữ liệu đã tải sẵn 200 bản ghi nên lọc ngay ở client.
-let auditLogFilters = { actor: "", action: "", entityType: "", keyword: "" };
+// Bộ lọc Nhật ký chạy phía máy chủ: mỗi lần Áp dụng là một request mới kèm
+// khoảng ngày (bao gồm cả hai đầu, theo ngày Việt Nam), người thực hiện, thao tác,
+// đối tượng — nhờ vậy tổng số và phân trang luôn khớp toàn bộ nhật ký dự án.
+let auditLogFilters = { fromDate: "", toDate: "", actorId: "", action: "", entityType: "" };
 
-function getFilteredAuditLogs() {
-  const keyword = auditLogFilters.keyword.trim().toLowerCase();
-  return projectAuditLogs.filter((log) => {
-    if (auditLogFilters.actor && (log.actorName || log.actorId || "") !== auditLogFilters.actor) return false;
-    if (auditLogFilters.action && log.action !== auditLogFilters.action) return false;
-    if (auditLogFilters.entityType && log.entityType !== auditLogFilters.entityType) return false;
-    if (!keyword) return true;
-    const haystack = [
-      log.actorName, log.actorId, auditActionLabel(log), auditEntityLabel(log),
-      auditObjectName(log.details || {}), JSON.stringify(log.details || {}),
-    ].join(" ").toLowerCase();
-    return haystack.includes(keyword);
-  });
+function auditLabelOptions(labelMap = {}, selected = "") {
+  const values = Object.keys(labelMap).sort((a, b) => String(labelMap[a]).localeCompare(String(labelMap[b]), "vi"));
+  if (selected && !values.includes(selected)) values.unshift(selected);
+  return values.map((value) => ({ value, label: labelMap[value] || value }));
 }
 
 function renderAuditFilters() {
   const host = document.querySelector("#auditLogFilters");
   if (!host) return;
-  const uniqueSorted = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), "vi"));
-  const actors = uniqueSorted(projectAuditLogs.map((log) => log.actorName || log.actorId));
-  const actions = uniqueSorted(projectAuditLogs.map((log) => log.action));
-  const entities = uniqueSorted(projectAuditLogs.map((log) => log.entityType));
-  const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${value === selected ? " selected" : ""}>${escapeHtml(label)}</option>`;
-  host.innerHTML = `
-    <label>Người thực hiện
-      <select data-audit-filter="actor">
-        ${option("", "Tất cả", auditLogFilters.actor)}
-        ${actors.map((value) => option(value, value, auditLogFilters.actor)).join("")}
-      </select>
-    </label>
-    <label>Thao tác
-      <select data-audit-filter="action">
-        ${option("", "Tất cả", auditLogFilters.action)}
-        ${actions.map((value) => option(value, auditActionLabels[value] || value, auditLogFilters.action)).join("")}
-      </select>
-    </label>
-    <label>Đối tượng
-      <select data-audit-filter="entityType">
-        ${option("", "Tất cả", auditLogFilters.entityType)}
-        ${entities.map((value) => option(value, auditEntityLabels[value] || value, auditLogFilters.entityType)).join("")}
-      </select>
-    </label>
-    <label>Tìm nhanh
-      <input type="search" data-audit-filter="keyword" value="${escapeHtml(auditLogFilters.keyword)}" placeholder="Tên đầu việc, mã thiết bị...">
-    </label>
-  `;
+  host.querySelectorAll("[data-audit-filter]").forEach((field) => {
+    if (field.tagName === "SELECT") return;
+    field.value = auditLogFilters[field.dataset.auditFilter] || "";
+  });
+  const setOptions = (key, options = []) => {
+    const select = host.querySelector(`[data-audit-options="${key}"]`);
+    if (!select) return;
+    const selected = auditLogFilters[key] || "";
+    select.innerHTML = ['<option value="">Tất cả</option>']
+      .concat(options.map((option) => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`))
+      .join("");
+    select.value = selected;
+  };
+  const actors = (Array.isArray(auditPage.actorOptions) ? auditPage.actorOptions : [])
+    .map((option) => ({
+      value: option.actorId || option.actorName || "",
+      label: `${option.actorName || option.actorId || ""}${Number(option.total) > 0 ? ` (${formatNumber(option.total)})` : ""}`.trim(),
+    }))
+    .filter((option) => option.value);
+  if (auditLogFilters.actorId && !actors.some((option) => option.value === auditLogFilters.actorId)) {
+    actors.unshift({ value: auditLogFilters.actorId, label: auditLogFilters.actorId });
+  }
+  setOptions("actorId", actors);
+  // Danh sách thao tác/đối tượng lấy từ bảng nhãn (đủ mọi mã đã biết), không phụ
+  // thuộc trang hiện tại — nếu không, lọc một lần là các lựa chọn khác biến mất.
+  setOptions("action", auditLabelOptions(auditActionLabels, auditLogFilters.action));
+  setOptions("entityType", auditLabelOptions(auditEntityLabels, auditLogFilters.entityType));
 }
 
-function renderAuditLogs({ rebuildFilters = true } = {}) {
-  if (!auditLogList || !auditLogEmptyState) return;
-  if (rebuildFilters) renderAuditFilters();
-  const logs = getFilteredAuditLogs();
-  auditLogList.innerHTML = "";
-  logs.forEach((log) => {
-    const details = log.details || {};
-    const objectName = auditObjectName(details);
-    const actor = log.actorName || log.actorId || "Hệ thống";
-    const changesHtml = renderAuditChanges(details);
-    const card = document.createElement("article");
-    card.className = `audit-log-card audit-action-${String(log.action || "other").replace(/[^a-z0-9_-]/gi, "-")}`;
-    card.innerHTML = `
+function renderAuditLogCard(log = {}) {
+  const details = log.details || {};
+  const actor = log.actorName || log.actorId || "Hệ thống";
+  const role = auditRoleLabel(log.actorRole);
+  const object = auditObjectDescriptor(details);
+  if (!object.name && log.entityName) object.name = String(log.entityName);
+  const actionClass = String(log.action || "other").replace(/[^a-z0-9_-]/gi, "-");
+  const reason = details.reason ? `<p class="audit-impact">Lý do: ${escapeHtml(String(details.reason))}</p>` : "";
+  const impact = details.impact ? `<p class="audit-impact">${escapeHtml(String(details.impact))}</p>` : "";
+  return `
+    <article class="audit-log-card audit-action-${actionClass}">
       <div class="audit-log-topline">
-        <div>
+        <div class="audit-log-heading">
           <span class="audit-action-chip">${escapeHtml(auditActionLabel(log))}</span>
-          <h4>${escapeHtml(auditEntityLabel(log))}${objectName ? ` · ${escapeHtml(objectName)}` : ""}</h4>
+          <h4>
+            <span class="audit-object-entity">${escapeHtml(auditEntityLabel(log))}</span>
+            ${object.name ? `<span class="audit-object-name">${escapeHtml(object.name)}</span>` : ""}
+            ${object.code ? `<span class="audit-object-code">${escapeHtml(object.code)}</span>` : ""}
+          </h4>
         </div>
-        <time>${escapeHtml(formatDateTime(log.createdAt))}</time>
+        <time datetime="${escapeHtml(String(log.createdAt || ""))}">${escapeHtml(formatDateTime(log.createdAt))}</time>
       </div>
       <div class="audit-actor-line">
         <strong>${escapeHtml(actor)}</strong>
-        <span>${escapeHtml(auditRoleLabel(log.actorRole))}</span>
-        ${log.ipAddress ? `<span>${escapeHtml(log.ipAddress)}</span>` : ""}
+        ${role ? `<span class="audit-actor-role">${escapeHtml(role)}</span>` : ""}
       </div>
-      ${details.reason ? `<p class="audit-impact">Lý do: ${escapeHtml(String(details.reason))}</p>` : ""}
-      ${details.impact ? `<p class="audit-impact">${escapeHtml(details.impact)}</p>` : ""}
+      ${reason}
+      ${impact}
       ${renderAuditProgress(details)}
-      ${changesHtml}
-      ${renderAuditSnapshot(details, Boolean(changesHtml))}
+      ${renderAuditChanges(details)}
       ${renderAuditTasks(details.tasks)}
       ${renderAuditItems(details)}
       ${renderAuditSource(details)}
-    `;
-    auditLogList.appendChild(card);
-  });
-  const empty = !logs.length;
-  auditLogEmptyState.style.display = empty ? "block" : "none";
-  if (empty && projectAuditLogs.length) {
-    auditLogEmptyState.querySelector("strong").textContent = "Không có nhật ký khớp bộ lọc";
-    auditLogEmptyState.querySelector("p").textContent = "Thử bỏ bớt điều kiện lọc hoặc xóa từ khóa tìm kiếm.";
+      ${log.ipAddress || log.entityId ? `
+        <details class="audit-technical-details">
+          <summary>Chi tiết kỹ thuật</summary>
+          <dl>
+            ${log.entityId ? `<div><dt>Mã đối tượng</dt><dd><code>${escapeHtml(String(log.entityId))}</code></dd></div>` : ""}
+            ${log.ipAddress ? `<div><dt>Địa chỉ IP</dt><dd><code>${escapeHtml(String(log.ipAddress))}</code></dd></div>` : ""}
+          </dl>
+        </details>` : ""}
+    </article>
+  `;
+}
+
+function renderAuditPager() {
+  const pager = document.querySelector("#auditLogPager");
+  if (!pager) return;
+  const range = pager.querySelector("[data-audit-range]");
+  const prev = pager.querySelector('[data-audit-page="prev"]');
+  const next = pager.querySelector('[data-audit-page="next"]');
+  const total = Math.max(0, Number(auditPage.total) || 0);
+  const shown = projectAuditLogs.length;
+  const start = shown ? auditPage.offset + 1 : 0;
+  const end = auditPage.offset + shown;
+  pager.hidden = !total && !shown;
+  if (range) {
+    if (auditPage.loading || !total) range.textContent = "";
+    else if (!shown) range.textContent = `Không có bản ghi trong ${formatNumber(total)} bản ghi`;
+    else range.textContent = `${formatNumber(start)}–${formatNumber(end)} / ${formatNumber(total)} bản ghi`;
   }
+  if (prev) prev.disabled = auditPage.loading || auditPage.offset <= 0;
+  if (next) next.disabled = auditPage.loading || (!auditPage.hasMore && end >= total);
+}
+
+function renderAuditLogs() {
+  if (!auditLogList || !auditLogEmptyState) return;
+  renderAuditFilters();
+  const status = document.querySelector("#auditLogStatus");
+  auditLogList.setAttribute("aria-busy", auditPage.loading ? "true" : "false");
+
+  if (auditPage.loading) {
+    auditLogList.innerHTML = Array.from({ length: 3 }, () => '<div class="skeleton skeleton-card"></div>').join("");
+    auditLogEmptyState.style.display = "none";
+    if (status) status.textContent = "Đang tải nhật ký…";
+    renderAuditPager();
+    return;
+  }
+
+  if (auditPage.error) {
+    auditLogList.innerHTML = `
+      <div class="empty-state inline-empty audit-log-error">
+        <strong>Không tải được nhật ký</strong>
+        <p>${escapeHtml(auditPage.error)}</p>
+        <button class="ghost-button" type="button" data-audit-retry>Thử lại</button>
+      </div>
+    `;
+    auditLogEmptyState.style.display = "none";
+    if (status) status.textContent = "Tải nhật ký thất bại.";
+    renderAuditPager();
+    return;
+  }
+
+  auditLogList.innerHTML = projectAuditLogs.map((log) => renderAuditLogCard(log)).join("");
+  const filtered = Object.values(auditLogFilters).some(Boolean);
+  const empty = !projectAuditLogs.length;
+  auditLogEmptyState.style.display = empty ? "block" : "none";
+  if (empty) {
+    const heading = auditLogEmptyState.querySelector("strong");
+    const copy = auditLogEmptyState.querySelector("p");
+    if (heading) heading.textContent = filtered ? "Không có nhật ký khớp bộ lọc" : "Chưa có nhật ký";
+    if (copy) {
+      copy.textContent = filtered
+        ? "Thử bỏ bớt điều kiện lọc hoặc chọn khoảng ngày rộng hơn."
+        : "Các thao tác import, sửa, xóa, nạp tiến độ sẽ được ghi tại đây.";
+    }
+  }
+  if (status) {
+    status.textContent = projectAuditLogs.length
+      ? `Hiển thị ${formatNumber(projectAuditLogs.length)} trong ${formatNumber(auditPage.total)} bản ghi.`
+      : "";
+  }
+  renderAuditPager();
+}
+
+function readAuditFilterForm() {
+  const host = document.querySelector("#auditLogFilters");
+  if (!host) return { ...auditLogFilters };
+  const next = { ...auditLogFilters };
+  host.querySelectorAll("[data-audit-filter]").forEach((field) => {
+    next[field.dataset.auditFilter] = String(field.value || "").trim();
+  });
+  return next;
+}
+
+function applyAuditFilters() {
+  const next = readAuditFilterForm();
+  if (next.fromDate && next.toDate && next.fromDate > next.toDate) {
+    Toast.error("Từ ngày phải trước hoặc bằng đến ngày.");
+    return;
+  }
+  auditLogFilters = next;
+  loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+}
+
+function resetAuditFilters() {
+  auditLogFilters = { fromDate: "", toDate: "", actorId: "", action: "", entityType: "" };
+  document.querySelectorAll("#auditLogFilters [data-audit-filter]").forEach((field) => {
+    field.value = "";
+  });
+  renderAuditFilters();
+  loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+}
+
+function changeAuditPage(direction) {
+  if (auditPage.loading) return;
+  const nextOffset = direction === "next"
+    ? auditPage.offset + AUDIT_PAGE_SIZE
+    : Math.max(0, auditPage.offset - AUDIT_PAGE_SIZE);
+  if (nextOffset === auditPage.offset) return;
+  loadAuditLogs(auditPage.projectId || selectedProjectId, { offset: nextOffset }).catch(() => {});
 }
 
 function getCostStoreKey(projectId = selectedProjectId) {
@@ -28154,21 +28404,27 @@ document.querySelector("#handbookView")?.addEventListener("click", (event) => {
 detailTabs.forEach((item) => item.addEventListener("click", () => switchDetailTab(item.dataset.detailTab)));
 setupTabs.forEach((item) => item.addEventListener("click", () => switchSetupTab(item.dataset.setupTab)));
 refreshAuditLogsBtn?.addEventListener("click", () => {
-  loadAuditLogs().catch((error) => {
-    if (auditLogList) auditLogList.innerHTML = `<div class="empty-state inline-empty"><strong>Lỗi tải nhật ký</strong><p>${escapeHtml(error.message)}</p></div>`;
-  });
+  loadAuditLogs(selectedProjectId, { offset: auditPage.offset || 0 }).catch(() => {});
 });
-// Bộ lọc nhật ký chạy hoàn toàn ở client trên 200 bản ghi đã tải.
-document.querySelector("#auditLogFilters")?.addEventListener("change", (event) => {
-  const field = event.target.dataset?.auditFilter;
-  if (!field) return;
-  auditLogFilters = { ...auditLogFilters, [field]: event.target.value };
-  renderAuditLogs();
+// Nhật ký lọc/phân trang phía máy chủ: nút Áp dụng gửi điều kiện, Đặt lại xóa hết.
+document.querySelector("#auditLogFilters")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  applyAuditFilters();
 });
-document.querySelector("#auditLogFilters")?.addEventListener("input", (event) => {
-  if (event.target.dataset?.auditFilter !== "keyword") return;
-  auditLogFilters = { ...auditLogFilters, keyword: event.target.value };
-  renderAuditLogs({ rebuildFilters: false });
+document.querySelector("#auditLogFilters")?.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-audit-reset]")) return;
+  event.preventDefault();
+  resetAuditFilters();
+});
+// Ủy quyền cho hai khối tĩnh: nút phân trang và nút thử lại sau lỗi.
+document.querySelector("#auditLogPager")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-audit-page]");
+  if (!button) return;
+  changeAuditPage(button.dataset.auditPage);
+});
+auditLogList?.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-audit-retry]")) return;
+  loadAuditLogs(selectedProjectId, { offset: auditPage.offset || 0 }).catch(() => {});
 });
 editSetupProjectBtn.addEventListener("click", () => {
   if (!selectedProjectId) return;

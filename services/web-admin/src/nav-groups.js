@@ -9,7 +9,11 @@
   var PROJECT_SUB_VIEWS = ["plan-builder"];
   var STORE_KEY = "tkda.nav.adminOpen";
   var RENAME = { management: "Dự án", handbook: "Tài liệu" };
-  var GEAR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  // Icon Lucide ở giao diện mới (tkdaIconV3 trả "" khi classic → dùng SVG bánh răng cũ).
+  var GEAR_V3 = typeof window.tkdaIconV3 === "function" ? window.tkdaIconV3("settings", { size: 18 }) : "";
+  var CARET_V3 = typeof window.tkdaIconV3 === "function" ? window.tkdaIconV3("chevron-down", { size: 14 }) : "";
+  var GEAR = GEAR_V3 || '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  var CARET = CARET_V3 || "▾";
 
   var busy = false;
   var userToggled = null; // null = theo localStorage/route
@@ -29,7 +33,7 @@
     head.dataset.tooltip = "Quản trị";
     head.setAttribute("aria-expanded", "false");
     head.setAttribute("aria-controls", "navGroupAdmin");
-    head.innerHTML = '<span class="nav-icon" aria-hidden="true">' + GEAR + '</span><span class="nav-label">Quản trị</span><span class="nav-group-caret" aria-hidden="true">▾</span>';
+    head.innerHTML = '<span class="nav-icon" aria-hidden="true">' + GEAR + '</span><span class="nav-label">Quản trị</span><span class="nav-group-caret" aria-hidden="true">' + CARET + '</span>';
     head.addEventListener("click", function () {
       var open = head.getAttribute("aria-expanded") !== "true";
       userToggled = open;
