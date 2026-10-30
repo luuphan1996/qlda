@@ -1,1 +1,840 @@
-/* ui-v3-projects.css — giao diện v3 (đợt 3-4). Nạp sau ui-v3.css. */
+/* ui-v3-projects.css — giao diện v3 (đợt 3-4). Nạp sau ui-v3.css.
+   ==========================================================================
+   DỰ ÁN — danh sách + chi tiết, theo hệ "Bảng khởi hành".
+   · Danh sách = bảng giờ bay: đầu cột 11px in hoa, dòng mảnh, tiến độ 6px,
+     chip trạng thái bo tròn theo nghĩa (mới/đang làm/chờ/xong/trễ).
+   · Chi tiết = thẻ lên máy bay: dải tiêu đề nền --v3-accent, dải số liệu
+     surface có kẻ đứt, ribbon tiến độ 4px ở đáy thẻ.
+   · Tab: nhóm = chip (đang chọn nền --v3-ink), mục = gạch chân 3px trượt.
+   Chỉ dùng token --v3-*; tiền tố html.v3 (desktop-only: html.v3-desktop).
+   ========================================================================== */
+
+/* 1. DANH SÁCH DỰ ÁN -------------------------------------------------------- */
+
+html.v3 #projectsView > .project-list {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+html.v3 #projectsView #projectsTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: transparent;
+}
+
+/* đầu cột */
+html.v3 #projectsView #projectsTable thead th {
+  background: var(--v3-raised);
+  background-image: none;
+  color: var(--v3-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--v3-border);
+  border-top: 0;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+html.v3 #projectsView #projectsTable thead th.num,
+html.v3 #projectsView #projectsTable thead th:last-child { text-align: right; }
+
+/* dòng */
+html.v3 #projectsView #projectsTable tbody td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--v3-rule);
+  vertical-align: middle;
+  background: transparent;
+  font-size: 13px;
+  color: var(--v3-ink-2);
+}
+html.v3 #projectsView #projectsTable tbody tr {
+  transition: background-color var(--v3-fast) var(--v3-ease);
+}
+html.v3 #projectsView #projectsTable tbody tr:hover > td { background: #f3f9fc; }
+html.v3 #projectsView #projectsTable tbody tr:last-child > td { border-bottom: 0; }
+html.v3 #projectsView #projectsTable tbody tr.is-selected > td,
+html.v3 #projectsView #projectsTable tbody tr.active > td { background: var(--v3-accent-soft); }
+
+/* tên dự án + mã */
+html.v3 #projectsView .project-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--v3-ink);
+  text-decoration: none;
+  background: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+html.v3 #projectsView .project-title:hover { color: var(--v3-accent); }
+html.v3 #projectsView .mobile-project-code {
+  display: inline-block;
+  margin-top: 3px;
+  font-family: var(--v3-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .01em;
+  color: var(--v3-muted);
+  background: var(--v3-raised);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* tiến độ: rãnh 6px + phần làm accent-bright, % mono căn phải */
+html.v3 #projectsView .project-progress-col { min-width: 96px; }
+html.v3 #projectsView .progress-track {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--v3-border) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+html.v3 #projectsView .progress-fill,
+html.v3 #projectsView .progress-fill.prog-good,
+html.v3 #projectsView .progress-fill.prog-done,
+html.v3 #projectsView .progress-fill.prog-overdue,
+html.v3 #projectsView .progress-fill.prog-warn {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--v3-accent-bright) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  transition: width var(--v3-mid) var(--v3-ease);
+}
+html.v3 #projectsView .progress-pct {
+  display: block;
+  margin-top: 4px;
+  text-align: right;
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--v3-ink-2);
+}
+
+/* chip trạng thái theo nghĩa */
+html.v3 #projectsView .status-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  background-image: none;
+  box-shadow: none;
+  white-space: nowrap;
+}
+html.v3 #projectsView .status-badge.status-active    { background: var(--v3-doing-bg); color: var(--v3-doing-ink); }
+html.v3 #projectsView .status-badge.status-paused    { background: var(--v3-wait-bg);  color: var(--v3-wait-ink); }
+html.v3 #projectsView .status-badge.status-due-soon  { background: var(--v3-wait-bg);  color: var(--v3-wait-ink); }
+html.v3 #projectsView .status-badge.status-completed { background: var(--v3-done-bg);  color: var(--v3-done-ink); }
+html.v3 #projectsView .status-badge.status-overdue   { background: var(--v3-late-bg);  color: var(--v3-late-ink); }
+html.v3 #projectsView .status-badge.status-planned   { background: var(--v3-new-bg);   color: var(--v3-new-ink); }
+
+/* hàng lọc: ô 36px, không còn cao 62px */
+html.v3 #projectsView .column-filter-row th,
+html.v3 #projectsView .column-filter-row td {
+  padding: 4px 8px;
+  background: var(--v3-surface);
+  border-bottom: 1px solid var(--v3-border);
+  height: auto;
+  vertical-align: middle;
+}
+html.v3 #projectsView .column-filter-row input,
+html.v3 #projectsView .column-filter-row select,
+html.v3 #projectsView #projectInvestorFilter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--v3-border);
+  border-radius: 8px;
+  background: var(--v3-surface);
+  background-image: none;
+  color: var(--v3-ink);
+  font-size: 12.5px;
+  box-shadow: none;
+  transition: border-color var(--v3-fast) var(--v3-ease);
+}
+/* desktop: ô lọc 36px (điện thoại giữ 44px cho vùng chạm) */
+html.v3-desktop #projectsView .column-filter-row input,
+html.v3-desktop #projectsView .column-filter-row select,
+html.v3-desktop #projectsView #projectInvestorFilter {
+  height: 36px !important;
+  min-height: 36px !important;
+  line-height: 34px !important;
+}
+html.v3 #projectsView .column-filter-row select:hover,
+html.v3 #projectsView .column-filter-row input:hover,
+html.v3 #projectsView #projectInvestorFilter:hover { border-color: var(--v2-control); }
+html.v3 #projectsView .column-filter-row select:focus-visible,
+html.v3 #projectsView .column-filter-row input:focus-visible,
+html.v3 #projectsView #projectInvestorFilter:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: 1px;
+  border-color: var(--v3-accent);
+}
+html.v3 #projectsView #projectsTable tbody td.num,
+html.v3 #projectsView #projectsTable tbody .num {
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* 2. CHI TIẾT — ĐẦU THẺ LÊN MÁY BAY ---------------------------------------- */
+
+html.v3 .management-detail .management-head {
+  position: relative;
+  padding: 0 !important;
+  overflow: hidden;
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  margin-bottom: 12px !important;
+}
+html.v3 .management-detail .management-head::before { content: none !important; }
+
+/* dải tiêu đề */
+html.v3 .management-detail .managed-project-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  background: var(--v3-accent);
+  background-image: none;
+  border-radius: 12px 12px 0 0;
+  color: #fff;
+}
+html.v3 .management-detail .managed-project-title-copy {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+html.v3 .management-detail #managedProjectTitle {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  background: none !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1.3;
+  letter-spacing: -.012em;
+  margin: 0;
+}
+html.v3 .management-detail #managedProjectMeta {
+  color: rgba(255, 255, 255, .85) !important;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 4px 0 0;
+}
+html.v3 .management-detail .managed-project-title-row .eyebrow { display: none !important; }
+
+/* nút trong dải tiêu đề: nền trắng mờ, viền trắng, chữ trắng */
+html.v3 .management-detail .management-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+html.v3 .management-detail .management-head .project-control-button {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .14) !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, .35) !important;
+  color: #fff !important;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: none !important;
+  transition: background-color var(--v3-fast) var(--v3-ease), border-color var(--v3-fast) var(--v3-ease);
+}
+html.v3 .management-detail .management-head .project-control-button:hover {
+  background: rgba(255, 255, 255, .24) !important;
+  border-color: rgba(255, 255, 255, .55) !important;
+}
+html.v3 .management-detail .management-head .project-control-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+html.v3 .management-detail .management-head .project-control-button svg,
+html.v3 .management-detail .management-head .project-control-button i {
+  color: inherit;
+  stroke: currentColor;
+  fill: none;
+}
+html.v3 .management-detail .management-head .project-progress-control,
+html.v3 .management-detail .management-head .project-progress-control span {
+  color: #fff !important;
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+html.v3 .management-detail .management-head .project-progress-control .progress-track {
+  background: rgba(255, 255, 255, .28);
+  background-image: none;
+}
+html.v3 .management-detail .management-head .project-progress-control .progress-fill {
+  background: #fff;
+  background-image: none;
+}
+
+/* dải số liệu: surface, kẻ đứt 2px, số mono 26px */
+html.v3 .management-detail .management-head .task-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  background: var(--v3-surface);
+  background-image: none;
+  border: 0;
+  border-top: 2px dashed var(--v3-border);
+  box-shadow: none;
+  border-radius: 0;
+}
+html.v3 .management-detail .management-head .task-summary > strong,
+html.v3 .management-detail .management-head #taskProgressTotal {
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.03em;
+  color: var(--v3-ink) !important;
+}
+html.v3 .management-detail .management-head .task-summary small,
+html.v3 .management-detail .management-head .task-summary span:not(#taskProgressTotal) {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+
+/* ribbon tiến độ 4px ở đáy thẻ (ui-v2 đã đặt content:none !important) */
+html.v3 .management-detail .management-head::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: var(--project-progress, 0%);
+  max-width: 100%;
+  background: var(--v3-accent-bright);
+  background-image: none;
+  border-radius: 0 2px 2px 0;
+  pointer-events: none;
+  transform-origin: left center;
+  animation: v3-grow 480ms var(--v3-ease) both;
+}
+
+/* 3. TAB DỰ ÁN -------------------------------------------------------------- */
+
+/* nhóm = chip (ui-v2 đặt !important cho nút → cần id để thắng) */
+html.v3 #mobileProjectHub.project-hub .project-hub__groups {
+  display: flex !important;
+  align-items: center;
+  gap: 6px !important;
+  padding: 0 0 10px !important;
+  background: transparent !important;
+  border: 0 !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.v3 #mobileProjectHub.project-hub .project-hub__groups::-webkit-scrollbar { display: none; }
+html.v3 #mobileProjectHub.project-hub .project-hub__groups > button {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--v3-border) !important;
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  color: var(--v3-ink-2) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  white-space: nowrap;
+  box-shadow: none !important;
+  transition: background-color var(--v3-fast) var(--v3-ease), color var(--v3-fast) var(--v3-ease), border-color var(--v3-fast) var(--v3-ease);
+}
+html.v3 #mobileProjectHub.project-hub .project-hub__groups > button:hover {
+  background: var(--v3-raised) !important;
+  color: var(--v3-ink) !important;
+  border-color: var(--v2-control) !important;
+}
+html.v3 #mobileProjectHub.project-hub .project-hub__groups > button.active,
+html.v3 #mobileProjectHub.project-hub .project-hub__groups > button.is-active,
+html.v3 #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] {
+  background: var(--v3-ink) !important;
+  border-color: var(--v3-ink) !important;
+  color: #fff !important;
+}
+html.v3 #mobileProjectHub.project-hub .project-hub__groups > button:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: 2px;
+}
+html.v3 #mobileProjectHub .project-hub__group-indicator {
+  background: var(--v3-accent) !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* mục = gạch chân 3px trượt */
+html.v3 .project-hub #projectHubSections {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--v3-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.v3 .project-hub #projectHubSections::-webkit-scrollbar { display: none; }
+html.v3 .project-hub #projectHubSections button {
+  position: relative;
+  height: 38px;
+  padding: 0 12px;
+  background: none;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--v3-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: color var(--v3-fast) var(--v3-ease);
+}
+html.v3 .project-hub #projectHubSections button::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--v3-accent);
+  background-image: none;
+  transform: scaleX(0);
+  transform-origin: center center;
+  transition: transform var(--v3-mid) var(--v3-ease);
+}
+html.v3 .project-hub #projectHubSections button:hover {
+  color: var(--v3-ink);
+  background: none;
+}
+html.v3 .project-hub #projectHubSections button:hover::after { transform: scaleX(.45); }
+html.v3 .project-hub #projectHubSections button.active,
+html.v3 .project-hub #projectHubSections button[aria-selected="true"] {
+  color: var(--v3-ink);
+  font-weight: 700;
+  background: none;
+}
+html.v3 .project-hub #projectHubSections button.active::after,
+html.v3 .project-hub #projectHubSections button[aria-selected="true"]::after { transform: scaleX(1); }
+html.v3 .project-hub #projectHubSections button:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+/* badge đếm trên tab (styles.css dùng #mobileProjectHub → cần id) */
+html.v3 #mobileProjectHub .project-hub__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid var(--v3-border);
+  background: var(--v3-raised);
+  background-image: none;
+  color: var(--v3-ink-2);
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+}
+html.v3 #mobileProjectHub [data-severity="danger"] > .project-hub__badge,
+html.v3 #mobileProjectHub [data-severity="danger"] > .project-hub__group-indicator,
+html.v3 #mobileProjectHub .project-hub__badge[data-severity="danger"],
+html.v3 #mobileProjectHub .project-hub__badge[data-severity="high"] {
+  background: var(--v3-late-bg);
+  color: var(--v3-late-ink);
+  border-color: transparent;
+}
+html.v3 #mobileProjectHub [data-severity="warn"] > .project-hub__badge,
+html.v3 #mobileProjectHub .project-hub__badge[data-severity="warn"],
+html.v3 #mobileProjectHub .project-hub__badge[data-severity="medium"] {
+  background: var(--v3-wait-bg);
+  color: var(--v3-wait-ink);
+  border-color: transparent;
+}
+html.v3 #mobileProjectHub [data-severity="ok"] > .project-hub__badge,
+html.v3 #mobileProjectHub .project-hub__badge[data-severity="ok"],
+html.v3 #mobileProjectHub .project-hub__badge[data-severity="low"] {
+  background: var(--v3-done-bg);
+  color: var(--v3-done-ink);
+  border-color: transparent;
+}
+
+/* 4. PANEL / THẺ TRONG CHI TIẾT -------------------------------------------- */
+
+html.v3 #qldaControlRoomPanel .qlda-control-room-hero,
+html.v3 #qldaControlRoomPanel .control-room-health-card,
+html.v3 #qldaControlRoomPanel .control-room-truth-grid > *,
+html.v3 #qldaControlRoomPanel .control-room-lanes,
+html.v3 #qldaControlRoomPanel .control-room-action-card,
+html.v3 #qldaControlRoomPanel .control-room-cause-item,
+html.v3 #qldaControlRoomPanel .triage-card,
+html.v3 #qldaControlRoomPanel .triage-item,
+html.v3 #productIntelligencePanel,
+html.v3 #deliveryMetricsPanel,
+html.v3 #deliveryMetricsPanel .delivery-block,
+html.v3 .task-list-panel,
+html.v3 .wbs-execution-rail,
+html.v3 .project-task-table-head,
+html.v3 .project-task-card,
+html.v3 #detailAttendancePanel .ops-panel,
+html.v3 .staff-summary,
+html.v3 #projectCostSummary,
+html.v3 .cost-tabs {
+  background-image: none !important;
+  box-shadow: none !important;
+  border-radius: 10px;
+}
+
+html.v3 #qldaControlRoomPanel .qlda-control-room-hero,
+html.v3 #qldaControlRoomPanel .control-room-health-card,
+html.v3 #productIntelligencePanel,
+html.v3 #deliveryMetricsPanel,
+html.v3 .task-list-panel,
+html.v3 #detailAttendancePanel .ops-panel,
+html.v3 .staff-summary,
+html.v3 #projectCostSummary {
+  background-color: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  padding: 16px;
+}
+
+html.v3 #qldaControlRoomPanel .control-room-truth-grid > *,
+html.v3 #qldaControlRoomPanel .control-room-action-card,
+html.v3 #qldaControlRoomPanel .control-room-cause-item,
+html.v3 #qldaControlRoomPanel .triage-card {
+  background-color: var(--v3-raised);
+  border: 1px solid var(--v3-border);
+  padding: 12px 14px;
+}
+html.v3 #qldaControlRoomPanel .control-room-cause-item { border-left: 1px solid var(--v3-border); }
+html.v3 #qldaControlRoomPanel .control-room-lanes {
+  background: transparent;
+  border: 0;
+}
+html.v3 #qldaControlRoomPanel .triage-item {
+  background-color: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  padding: 10px 12px;
+}
+
+/* KPI: số mono, nhãn nhỏ muted */
+html.v3 #qldaControlRoomPanel .control-room-health-card strong,
+html.v3 #qldaControlRoomPanel .triage-count,
+html.v3 #qldaControlRoomPanel .triage-value,
+html.v3 #qldaControlRoomPanel .control-room-action-card strong,
+html.v3 #deliveryMetricsPanel .delivery-metric strong,
+html.v3 .staff-summary strong,
+html.v3 #projectCostSummary .cost-total-card strong {
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--v3-ink);
+}
+html.v3 #deliveryMetricsPanel .delivery-metric,
+html.v3 #qldaControlRoomPanel .control-room-health-card {
+  background-color: var(--v3-surface);
+  background-image: none !important;
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+html.v3 #deliveryMetricsPanel .delivery-metric span,
+html.v3 #deliveryMetricsPanel .delivery-metric small {
+  color: var(--v3-muted);
+  font-size: 12px;
+}
+html.v3 #deliveryMetricsPanel .delivery-block { border-color: var(--v3-border); }
+
+/* KPI hiện dần: tối đa 6 bậc, 30ms mỗi bậc */
+html.v3 #statsGrid > .stat-card,
+html.v3 #deliveryMetricsPanel .delivery-metric,
+html.v3 #qldaControlRoomPanel .control-room-health-card {
+  animation: v3-rise 300ms var(--v3-ease) both;
+}
+html.v3 #statsGrid > .stat-card:nth-child(2),
+html.v3 #deliveryMetricsPanel .delivery-metric:nth-child(2) { animation-delay: 30ms; }
+html.v3 #statsGrid > .stat-card:nth-child(3),
+html.v3 #deliveryMetricsPanel .delivery-metric:nth-child(3) { animation-delay: 60ms; }
+html.v3 #statsGrid > .stat-card:nth-child(4),
+html.v3 #deliveryMetricsPanel .delivery-metric:nth-child(4) { animation-delay: 90ms; }
+html.v3 #statsGrid > .stat-card:nth-child(5),
+html.v3 #deliveryMetricsPanel .delivery-metric:nth-child(5) { animation-delay: 120ms; }
+html.v3 #statsGrid > .stat-card:nth-child(n+6),
+html.v3 #deliveryMetricsPanel .delivery-metric:nth-child(n+6) { animation-delay: 150ms; }
+
+/* 4a. Tổng quan — bỏ vạch màu/glow trang trí */
+html.v3 #qldaControlRoomPanel .control-room-cause-item::before,
+html.v3 #qldaControlRoomPanel .control-room-action-card::before,
+html.v3 #qldaControlRoomPanel .triage-card::before { content: none !important; }
+
+/* 4b. Công việc */
+html.v3 .task-list-panel .project-task-table-head {
+  background: var(--v3-raised);
+  background-image: none !important;
+  border-bottom: 1px solid var(--v3-border);
+  border-radius: 8px 8px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--v3-muted);
+}
+html.v3 .task-list-panel .project-task-card {
+  background-color: var(--v3-surface);
+  background-image: none !important;
+  border: 1px solid var(--v3-border);
+  border-left: 1px solid var(--v3-border) !important;
+  border-radius: 10px;
+  box-shadow: none !important;
+  transition: border-color var(--v3-fast) var(--v3-ease), background-color var(--v3-fast) var(--v3-ease);
+}
+html.v3 .task-list-panel .project-task-card::before,
+html.v3 .task-list-panel .project-task-card::after { content: none !important; }
+html.v3 .task-list-panel .project-task-card:hover {
+  background-color: var(--v3-surface);
+  border-color: var(--v2-control);
+}
+html.v3 .task-list-panel .project-task-card .progress-track,
+html.v3 .wbs-execution-rail .progress-track {
+  background: var(--v3-border);
+  background-image: none;
+  height: 6px;
+  border-radius: 999px;
+}
+html.v3 .task-list-panel .project-task-card .progress-fill,
+html.v3 .wbs-execution-rail .progress-fill {
+  background: var(--v3-accent-bright);
+  background-image: none;
+  border-radius: 999px;
+}
+html.v3 .wbs-execution-rail {
+  background: transparent;
+  border: 0;
+}
+html.v3 .wbs-execution-rail::before {
+  background: var(--v3-rule);
+  background-image: none;
+}
+
+/* 4c. Chấm công */
+html.v3 #detailAttendancePanel .ops-panel {
+  background-color: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none !important;
+}
+html.v3 #detailAttendancePanel .staff-summary {
+  background-color: var(--v3-raised);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+}
+html.v3 #detailAttendancePanel .staff-summary span,
+html.v3 #detailAttendancePanel .staff-summary small {
+  color: var(--v3-muted);
+  font-size: 12px;
+}
+
+/* 4d. Chi phí — bỏ toàn bộ gradient */
+html.v3 .cost-tabs {
+  background: transparent;
+  border-bottom: 1px solid var(--v3-border);
+  border-radius: 0;
+  padding: 0;
+  gap: 2px;
+}
+html.v3 .cost-tabs button {
+  position: relative;
+  height: 36px;
+  padding: 0 12px;
+  background: none;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--v3-muted);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+  transition: color var(--v3-fast) var(--v3-ease);
+}
+html.v3 .cost-tabs button::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--v3-accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--v3-mid) var(--v3-ease);
+}
+html.v3 .cost-tabs button.active,
+html.v3 .cost-tabs button[aria-selected="true"] {
+  color: var(--v3-ink);
+  font-weight: 700;
+}
+html.v3 .cost-tabs button.active::after,
+html.v3 .cost-tabs button[aria-selected="true"]::after { transform: scaleX(1); }
+
+html.v3 #projectCostSummary article,
+html.v3 #projectCostSummary .cost-total-card,
+html.v3 #projectCostSummary .cost-summary-card {
+  background-image: none !important;
+  box-shadow: none !important;
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  background-color: var(--v3-surface);
+}
+html.v3 #projectCostSummary article::after,
+html.v3 #projectCostSummary article::before { content: none !important; }
+html.v3 #projectCostSummary .cost-total-card {
+  background-color: var(--v3-accent) !important;
+  border-color: var(--v3-accent) !important;
+}
+html.v3 #projectCostSummary .cost-total-card span,
+html.v3 #projectCostSummary .cost-total-card strong { color: #fff !important; }
+html.v3 #projectCostSummary span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--v3-muted);
+}
+html.v3 #projectCostSummary .cost-total-card span { color: rgba(255, 255, 255, .85) !important; }
+
+/* hộp profile lương: gradient → mặt phẳng, viền đứt */
+html.v3 #projectCostSummary .salary-profile-box,
+html.v3 #salaryProfileBox.salary-profile-box,
+html.v3 .salary-profile-box {
+  background-image: none !important;
+  background-color: var(--v3-raised);
+  border: 1px dashed var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none !important;
+}
+html.v3 .salary-profile-box .salary-profile-head span,
+html.v3 .salary-profile-box .salary-profile-card span,
+html.v3 .salary-profile-box .salary-profile-card small { color: var(--v3-muted); }
+html.v3 .salary-profile-box strong {
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--v3-ink);
+}
+html.v3 .cost-positive { color: var(--v3-done-ink) !important; }
+html.v3 .cost-negative { color: var(--v3-late-ink) !important; }
+
+/* 4e. Nhân sự */
+html.v3 .staff-rich-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  background: var(--v3-surface);
+}
+html.v3 .staff-rich-table thead th {
+  background: var(--v3-raised);
+  background-image: none;
+  color: var(--v3-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--v3-border);
+  white-space: nowrap;
+  text-align: left;
+}
+html.v3 .staff-rich-table tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--v3-rule);
+  font-size: 13px;
+  color: var(--v3-ink-2);
+  background: transparent;
+}
+html.v3 .staff-rich-table tbody tr { transition: background-color var(--v3-fast) var(--v3-ease); }
+html.v3 .staff-rich-table tbody tr:hover > td { background: #f3f9fc; }
+html.v3 .staff-rich-table tbody td.num,
+html.v3 .staff-rich-table tbody td.numeric {
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* 5. CHẾ ĐỘ TỐI — chữ trên nền accent đổi sang mực đậm -------------------- */
+
+html[data-theme="dark"].v3 #projectsView #projectsTable tbody tr:hover > td,
+html[data-theme="dark"].v3 .staff-rich-table tbody tr:hover > td { background: #1b2229; }
+
+html[data-theme="dark"].v3 .management-detail #managedProjectTitle {
+  color: #0f1216 !important;
+  -webkit-text-fill-color: #0f1216 !important;
+}
+html[data-theme="dark"].v3 .management-detail #managedProjectMeta { color: rgba(15, 18, 22, .78) !important; }
+html[data-theme="dark"].v3 .management-detail .management-head .project-control-button {
+  background: rgba(15, 18, 22, .10) !important;
+  border-color: rgba(15, 18, 22, .30) !important;
+  color: #0f1216 !important;
+}
+html[data-theme="dark"].v3 .management-detail .management-head .project-control-button:hover {
+  background: rgba(15, 18, 22, .18) !important;
+  border-color: rgba(15, 18, 22, .45) !important;
+}
+html[data-theme="dark"].v3 .management-detail .management-head .project-control-button:focus-visible { outline-color: #0f1216; }
+html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control,
+html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control span { color: #0f1216 !important; }
+html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control .progress-track { background: rgba(15, 18, 22, .18); }
+html[data-theme="dark"].v3 .management-detail .management-head .project-progress-control .progress-fill { background: #0f1216; }
+
+html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > button.active,
+html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > button.is-active,
+html[data-theme="dark"].v3 #mobileProjectHub.project-hub .project-hub__groups > button[aria-selected="true"] { color: #0f1216 !important; }
+
+html[data-theme="dark"].v3 #projectCostSummary .cost-total-card span,
+html[data-theme="dark"].v3 #projectCostSummary .cost-total-card strong { color: #0f1216 !important; }
+html[data-theme="dark"].v3 #projectCostSummary .cost-total-card span { color: rgba(15, 18, 22, .78) !important; }

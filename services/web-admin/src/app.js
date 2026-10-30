@@ -19916,6 +19916,8 @@ function renderUserTable() {
 
     row.children[0].querySelector(".project-title").textContent = user.fullName;
     row.children[0].querySelector(".project-note").textContent = `${user.employeeCode} - @${user.username}`;
+    // v3: chữ cái đầu của tên (tiếng Việt: tên là từ cuối) làm avatar bằng CSS (td[data-initial]::before).
+    row.children[0].dataset.initial = (String(user.fullName || "").trim().split(/\s+/).pop() || "?").charAt(0).toLocaleUpperCase("vi");
     row.querySelector(".user-email").textContent = user.email;
     row.querySelector(".user-phone").textContent = user.phone || "Chưa có SĐT";
     row.querySelector(".user-title").textContent = `${user.title} · ${user.department}`;

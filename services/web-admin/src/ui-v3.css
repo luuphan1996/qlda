@@ -122,15 +122,8 @@ html.v3-desktop .sidebar {
   border-bottom: 1px solid var(--v3-border) !important;
   box-shadow: 0 1px 0 rgba(20, 32, 51, 0.02) !important;
 }
-html.v3-desktop .sidebar::after {
-  /* dải màu mảnh trên cùng — chữ ký "bảng khởi hành" ở dạng tươi */
-  content: "" !important;
-  display: block !important;
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: var(--v3-accent-bright);
-}
+/* (bỏ dải màu 3px đầu thanh trên — impeccable detect: "side-tab stripe") */
+html.v3-desktop .sidebar::after { content: none !important; }
 html.v3-desktop .brand {
   flex: 0 0 auto;
   min-height: 0 !important;
@@ -275,10 +268,7 @@ html.v3-desktop .v3-rail {
 .v3-rail-item:hover { background: var(--sidebar-hover); color: var(--v3-ink); }
 .v3-rail-item:active { transform: scale(0.985); }
 .v3-rail-item.is-on { background: var(--v3-accent-soft); color: var(--v3-accent-ink); font-weight: 600; }
-.v3-rail-item.is-on::before {
-  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0;
-  background: var(--v3-accent);
-}
+
 .v3-rail-item:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 1px; }
 .v3-rail-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v3-rail-count, .v3-rail-pct { font: 600 12px/1 var(--v3-mono); color: var(--v3-muted); font-variant-numeric: tabular-nums; }
@@ -407,7 +397,7 @@ html.v3 .board-none  { background: var(--v3-raised);   color: var(--v3-muted); }
 
 /* 5b. Dòng mới / vừa thay đổi: sáng lên và giữ tới khi người dùng mở. */
 html.v3 [data-board-key] { position: relative; }
-html.v3 [data-board-key].is-changed { background: var(--v3-change-soft) !important; box-shadow: inset 4px 0 0 var(--v3-change) !important; }
+html.v3 [data-board-key].is-changed { background: var(--v3-change-soft) !important; }
 html.v3 .board-flag {
   position: absolute;
   top: 8px; right: 10px;
@@ -509,7 +499,7 @@ html.v3 .work-item-row > .work-item-context { grid-area: ctx; }
 html.v3 .work-item-row > .work-item-row-foot { grid-area: foot; display: flex; }
 html.v3 .work-item-row > .work-item-row-foot time { display: none; }  /* hạn đã nằm ở ô đầu dòng */
 html.v3 .work-item-row:hover { background: #f3f9fc !important; }
-html.v3 .work-item-row.is-selected { background: var(--v3-accent-soft) !important; box-shadow: inset 4px 0 0 var(--v3-accent) !important; }
+html.v3 .work-item-row.is-selected { background: var(--v3-accent-soft) !important; box-shadow: inset 0 0 0 1px var(--v3-accent-track, #c7ecf4) !important; }
 html.v3 .work-item-row.is-approved { opacity: 0.7; }
 
 /* Nhãn trạng thái việc theo nghĩa. */
@@ -590,3 +580,24 @@ html.v3 #workSummaryDueToday { color: var(--v3-wait-ink); }
   html.v3 .work-approval-row > .board-cell { flex-basis: 56px; }
   html.v3 .work-approval-open { flex: 1 1 100%; }
 }
+
+/* 6. Avatar chữ cái trong bảng tài khoản (app.js gắn td[data-initial]). */
+html.v3 .user-admin-table td[data-initial] { position: relative; padding-left: 56px !important; }
+html.v3 .user-admin-table td[data-initial]::before {
+  content: attr(data-initial);
+  position: absolute; left: 14px; top: 50%;
+  width: 32px; height: 32px; margin-top: -16px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--v3-accent-soft); color: var(--v3-accent-ink);
+  font-weight: 700; font-size: 13px;
+}
+
+/* 7. Dọn gradient còn sót (UAT tổng thể 30/10): thẻ "Hôm nay của tôi", Hợp đồng, Nghiệm thu. */
+html.v3 #appShell :is(.my-today-card, .panel-heading, .inline-panel-heading, .contract-subtabs > button, .contract-readonly-grid > article, .acceptance-subtabs > button) {
+  background-image: none !important;
+}
+html.v3 #appShell .my-today-card { background-color: var(--v3-surface) !important; border: 1px solid var(--v3-border) !important; border-radius: 10px !important; box-shadow: none !important; }
+html.v3 #appShell .contract-readonly-grid > article { background-color: var(--v3-surface) !important; border: 1px solid var(--v3-border) !important; border-radius: 10px !important; box-shadow: none !important; }
+html.v3 #appShell :is(.contract-subtabs, .acceptance-subtabs) > button { background-color: transparent !important; border-radius: 999px !important; box-shadow: none !important; }
+html.v3 #appShell :is(.contract-subtabs, .acceptance-subtabs) > button.active { background-color: var(--v3-ink) !important; color: #fff !important; border-color: var(--v3-ink) !important; }

@@ -1,1 +1,700 @@
-/* ui-v3-admin.css — giao diện v3 (đợt 3-4). Nạp sau ui-v3.css. */
+/* ui-v3-admin.css — giao diện v3 (đợt 3-4). Nạp sau ui-v3.css.
+   Phạm vi: Tài liệu (handbook), Quản trị tài khoản + ma trận quyền,
+   popup/biểu mẫu dùng chung (app-modal, project-form, user-form),
+   và làm phẳng ba màn Tài sản / Cấu hình / Biểu mẫu báo cáo.
+   Chỉ dùng token --v3-*; không đổi kích thước khung popup (720/780/920). */
+
+/* 0. NỀN CHUNG ------------------------------------------------------------- */
+html.v3 :is(#handbookView, #usersView, #assetRoomView, #systemSettingsView, #reportTemplatesView) button:focus-visible,
+html.v3 :is(#handbookView, #usersView, #assetRoomView, #systemSettingsView, #reportTemplatesView) a:focus-visible,
+html.v3 .app-modal-card :is(button, a, input, select, textarea):focus-visible,
+html.v3 .project-form :is(button, a, input, select, textarea):focus-visible,
+html.v3 .user-form :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: 2px;
+}
+
+/* 1. TÀI LIỆU — tab, huy hiệu, thẻ tài liệu --------------------------------- */
+html.v3 .handbook-tabs {
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--v3-border);
+  border-radius: 0;
+}
+
+html.v3 .handbook-tab {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--v3-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color var(--v3-fast) var(--v3-ease),
+              border-color var(--v3-fast) var(--v3-ease),
+              background var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .handbook-tab:hover {
+  color: var(--v3-ink);
+  background: var(--v3-raised);
+}
+
+html.v3 .handbook-tab.active {
+  color: var(--v3-ink);
+  font-weight: 700;
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--v3-accent);
+}
+
+html.v3 .handbook-sub-tabs { gap: 6px; }
+
+html.v3 .handbook-sub-tab {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--v3-border);
+  border-radius: 999px;
+  background: var(--v3-surface);
+  color: var(--v3-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background var(--v3-fast) var(--v3-ease),
+              border-color var(--v3-fast) var(--v3-ease),
+              color var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .handbook-sub-tab:hover {
+  border-color: var(--v3-accent);
+  color: var(--v3-ink);
+}
+
+html.v3 .handbook-sub-tab.active {
+  background: var(--v3-ink);
+  border-color: var(--v3-ink);
+  color: var(--v3-surface);
+}
+
+html.v3 .handbook-badge {
+  min-height: 26px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
+  box-shadow: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+
+html.v3 .handbook-panel {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html.v3 .handbook-panel-head { border-bottom: 1px solid var(--v3-rule); }
+html.v3 .handbook-panel-head h3 { font-size: 15px; font-weight: 700; color: var(--v3-ink); }
+
+html.v3 .handbook-toolbar {
+  gap: 8px;
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--v3-rule);
+  border-radius: 0;
+}
+
+html.v3 .handbook-toolbar input[type="search"],
+html.v3 .handbook-toolbar select {
+  height: 36px;
+  min-height: 36px;
+  border: 1px solid var(--v3-border);
+  border-radius: 8px;
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+  font-size: 13px;
+}
+
+/* Thẻ tài liệu: phẳng, viền mảnh, nhấc 1px khi rê chuột */
+html.v3 .handbook-document-card {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 14px 16px;
+  transition: border-color var(--v3-fast) var(--v3-ease),
+              transform var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .handbook-document-card:hover {
+  border-color: var(--v3-accent);
+  transform: translateY(-1px);
+}
+
+html.v3 .handbook-document-card strong {
+  display: block;
+  margin: 6px 0 4px;
+  color: var(--v3-ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+}
+
+html.v3 .handbook-document-card p {
+  margin: 4px 0;
+  color: var(--v3-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+html.v3 .handbook-document-card small {
+  color: var(--v3-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* nhãn danh mục (con trực tiếp) — tông nhạt accent */
+html.v3 .handbook-document-card > span.status-badge {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  padding: 2px 8px;
+}
+
+/* nhãn hiệu lực — theo bộ màu trạng thái v3 */
+html.v3 .handbook-document-card span.status-badge.handbook-effective-effective {
+  background: var(--v3-done-bg);
+  border-color: transparent;
+  color: var(--v3-done-ink);
+}
+
+html.v3 .handbook-document-card span.status-badge.handbook-effective-future {
+  background: var(--v3-new-bg);
+  border-color: transparent;
+  color: var(--v3-new-ink);
+}
+
+html.v3 .handbook-document-card span.status-badge.handbook-effective-draft,
+html.v3 .handbook-document-card span.status-badge.handbook-effective-archived {
+  background: var(--v3-raised);
+  border-color: transparent;
+  color: var(--v3-muted);
+}
+
+html.v3 .handbook-document-card .row-actions { gap: 4px; align-items: center; }
+
+html.v3 .handbook-document-list { gap: 10px; }
+
+/* 2. QUẢN TRỊ TÀI KHOẢN ---------------------------------------------------- */
+html.v3 .user-admin-tabs {
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--v3-border);
+}
+
+html.v3 .user-admin-tabs > button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--v3-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color var(--v3-fast) var(--v3-ease),
+              border-color var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .user-admin-tabs > button:hover { color: var(--v3-ink); }
+
+html.v3 .user-admin-tabs > button.active {
+  background: transparent;
+  color: var(--v3-ink);
+  font-weight: 700;
+  border-bottom-color: var(--v3-accent);
+}
+
+html.v3 .user-list-panel {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html.v3 .user-toolbar .search-box input,
+html.v3 .user-toolbar .filter-box select,
+html.v3 .user-toolbar select {
+  border: 1px solid var(--v3-border);
+  border-radius: 8px;
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+  font-size: 13px;
+}
+
+html.v3-desktop .user-toolbar .search-box input,
+html.v3-desktop .user-toolbar .filter-box select,
+html.v3-desktop .management-search input,
+html.v3-desktop .search-box input[type="search"] {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+
+/* Vai trò: một tông accent duy nhất, không đỏ/hồng */
+html.v3 .role-pill {
+  min-height: 22px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+html.v3 .role-pill strong {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--v3-accent-ink);
+  margin-right: 3px;
+}
+
+html.v3 td .role-pill { min-width: 0; }
+
+/* Trạng thái tài khoản */
+html.v3 .user-status-active {
+  background: var(--v3-done-bg);
+  color: var(--v3-done-ink);
+}
+
+html.v3 .user-status-locked,
+html.v3 .user-status-inactive {
+  background: var(--v3-raised);
+  color: var(--v3-muted);
+}
+
+/* 3. MA TRẬN QUYỀN --------------------------------------------------------- */
+html.v3 .role-matrix-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  min-width: 760px;
+}
+
+html.v3 .role-matrix-table thead th {
+  padding: 9px 8px;
+  background: var(--v3-raised);
+  border-bottom: 1px solid var(--v3-border);
+  color: var(--v3-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+html.v3 .role-matrix-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--v3-rule);
+  text-align: center;
+  color: var(--v3-ink-2);
+}
+
+html.v3 .role-matrix-table tbody td:first-child,
+html.v3 .role-matrix-table thead th:first-child {
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+  font-weight: 600;
+  text-align: left;
+}
+
+html.v3 .role-matrix-table thead th:first-child {
+  background: var(--v3-raised);
+  color: var(--v3-muted);
+  font-weight: 700;
+}
+
+html.v3 .role-matrix-table tbody tr:hover td { background: var(--v3-raised); }
+html.v3 .role-matrix-table tbody tr:hover td:first-child { background: var(--v3-raised); }
+
+html.v3 .role-matrix-group td {
+  padding: 12px 8px 6px;
+  background: var(--v3-raised);
+  border-bottom: 1px solid var(--v3-border);
+  color: var(--v3-ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-align: left;
+}
+
+html.v3 .role-matrix-group:hover td { background: var(--v3-raised); }
+
+html.v3 .permission-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+html.v3 .permission-mark.allowed { background: transparent; color: var(--v3-done-ink); }
+html.v3 .permission-mark.scoped { background: transparent; color: var(--v3-wait-ink); }
+html.v3 .permission-mark.denied { background: transparent; color: var(--v3-muted); }
+
+html.v3 .role-matrix-legend { font-size: 12px; color: var(--v3-muted); }
+html.v3 .role-matrix-legend .permission-mark { width: 18px; height: 18px; font-size: 11px; }
+html.v3 .role-matrix-note { color: var(--v3-muted); font-size: 11px; font-weight: 500; }
+
+/* 4. POPUP DÙNG CHUNG ------------------------------------------------------ */
+html.v3 .app-modal-overlay {
+  background: rgba(15, 23, 42, .38) !important;   /* styles.css:10661 dùng nền đậm + blur 10px */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.v3[data-theme="dark"] .app-modal-overlay { background: rgba(0, 0, 0, .62) !important; }
+html.v3 #projectForm > .panel-heading h3, html.v3 #userForm > .panel-heading h3 { font-size: 17px !important; font-weight: 700 !important; }
+
+html.v3 .app-modal-card {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px -16px rgba(15, 23, 42, .3);
+}
+
+html.v3 .app-modal-head {
+  padding: 14px 20px;
+  gap: 12px;
+  background: var(--v3-surface);
+  background-image: none;
+  border-bottom: 1px solid var(--v3-border);
+}
+
+html.v3 .app-modal-head h3,
+html.v3 .app-modal-head h4 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  color: var(--v3-ink);
+}
+
+html.v3 .app-modal-body { padding: 18px 20px; gap: 14px; }
+
+html.v3 .app-modal-foot {
+  padding: 12px 20px;
+  gap: 8px;
+  justify-content: flex-end;
+  background: var(--v3-surface);
+  border-top: 1px solid var(--v3-rule);
+}
+
+html.v3 .app-modal-foot > .modal-hint,
+html.v3 .app-modal-foot > p { margin-right: auto; color: var(--v3-muted); font-size: 12px; }
+
+/* nút đóng: tròn 32px, không viền */
+html.v3-desktop .app-modal-head .icon-round-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--v3-muted);
+  flex: 0 0 auto;
+  transition: background var(--v3-fast) var(--v3-ease),
+              color var(--v3-fast) var(--v3-ease);
+}
+
+html.v3-desktop .app-modal-head .icon-round-btn:hover {
+  background: var(--v3-raised);
+  color: var(--v3-ink);
+  border-color: transparent;
+}
+
+/* 4a. project-form / user-form / task-form / asset-form */
+html.v3 .project-form:not(.is-hidden),
+html.v3 .user-form:not(.is-hidden),
+html.v3 .task-form:not(.is-hidden),
+html.v3 .asset-form:not(.is-hidden) {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px -16px rgba(15, 23, 42, .3);
+}
+
+html.v3 .project-form:not(.is-hidden) > .panel-heading,
+html.v3 .user-form:not(.is-hidden) > .panel-heading,
+html.v3 .task-form:not(.is-hidden) > .panel-heading,
+html.v3 .asset-form:not(.is-hidden) > .panel-heading {
+  margin-bottom: 20px;
+  padding: 14px var(--gutter);
+  background: var(--v3-surface);
+  border-bottom: 1px solid var(--v3-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.v3 .project-form > .panel-heading h3,
+html.v3 .user-form > .panel-heading h3,
+html.v3 .task-form > .panel-heading h3,
+html.v3 .asset-form > .panel-heading h3 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  color: var(--v3-ink);
+}
+
+html.v3-desktop .project-form > .panel-heading .form-close-btn,
+html.v3-desktop .user-form > .panel-heading .form-close-btn,
+html.v3-desktop .task-form > .panel-heading .form-close-btn,
+html.v3-desktop .asset-form > .panel-heading .form-close-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--v3-muted);
+}
+
+html.v3-desktop .project-form > .panel-heading .form-close-btn:hover,
+html.v3-desktop .user-form > .panel-heading .form-close-btn:hover,
+html.v3-desktop .task-form > .panel-heading .form-close-btn:hover,
+html.v3-desktop .asset-form > .panel-heading .form-close-btn:hover {
+  background: var(--v3-raised);
+  color: var(--v3-ink);
+}
+
+/* 4b. Trường biểu mẫu */
+html.v3 .modal-field > span,
+html.v3 .modal-field > label > span,
+html.v3 .project-form .form-row > label > span,
+html.v3 .user-form .form-row > label > span,
+html.v3 .modal-field > label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--v3-ink-2);
+}
+
+html.v3 .modal-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.v3 .modal-field select,
+html.v3 .project-form .form-row input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html.v3 .project-form .form-row select,
+html.v3 .user-form .form-row input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html.v3 .user-form .form-row select {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--v3-border);
+  border-radius: 8px;
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  transition: border-color var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .modal-field textarea,
+html.v3 .project-form textarea,
+html.v3 .user-form textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--v3-border);
+  border-radius: 8px;
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+html.v3 .modal-field input:not([type="checkbox"]):not([type="radio"]):focus,
+html.v3 .modal-field select:focus,
+html.v3 .modal-field textarea:focus,
+html.v3 .project-form .form-row input:focus,
+html.v3 .project-form .form-row select:focus,
+html.v3 .user-form .form-row input:focus,
+html.v3 .user-form .form-row select:focus {
+  outline: none;
+  border-color: var(--v3-accent);
+  box-shadow: none;
+}
+
+html.v3 .modal-field input:disabled,
+html.v3 .modal-field select:disabled,
+html.v3 .modal-field input[readonly] {
+  background: var(--v3-raised);
+  color: var(--v3-muted);
+}
+
+html.v3 .modal-hint { color: var(--v3-muted); font-size: 12px; line-height: 1.5; }
+html.v3 .modal-error { color: var(--v3-late-ink); font-size: 12.5px; font-weight: 500; }
+
+/* lỗi nhập liệu */
+html.v3 .modal-field [aria-invalid="true"],
+html.v3 .app-modal-body [aria-invalid="true"],
+html.v3 .project-form [aria-invalid="true"],
+html.v3 .user-form [aria-invalid="true"],
+html.v3 .modal-field input:user-invalid,
+html.v3 .modal-field select:user-invalid,
+html.v3 .modal-field textarea:user-invalid {
+  border-color: var(--v3-late-ink);
+}
+
+html.v3 .modal-field:has([aria-invalid="true"]) > span,
+html.v3 .modal-field:has(input:user-invalid) > span { color: var(--v3-late-ink); }
+
+/* 4c. Chân biểu mẫu */
+html.v3 .form-actions {
+  border-top: 1px solid var(--v3-rule);
+  padding-top: 14px;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* 5. TÀI SẢN / CẤU HÌNH / BIỂU MẪU BÁO CÁO — làm phẳng ------------------- */
+html.v3 .asset-overview-dashboard { box-shadow: none; }
+
+html.v3 .asset-room-shell,
+html.v3 .asset-overview-filters,
+html.v3 .asset-kpi,
+html.v3 .asset-inventory-panel,
+html.v3 .asset-overview-panel,
+html.v3 .system-settings-shell,
+html.v3 .report-templates-shell,
+html.v3 .rpt-card,
+html.v3 .backup-config-band,
+html.v3 .backup-status-banner {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html.v3 .asset-kpi,
+html.v3 .rpt-card {
+  transition: border-color var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .asset-kpi:hover,
+html.v3 .rpt-card:hover { border-color: var(--v3-accent); }
+
+/* ui-v2.css đặt bo góc bằng !important → buộc phải thắng để về 10px */
+html.v3 .user-list-panel,
+html.v3 .handbook-panel,
+html.v3 .rpt-card,
+html.v3 .asset-kpi,
+html.v3 .asset-room-shell,
+html.v3 .asset-overview-filters,
+html.v3 .backup-config-band,
+html.v3 .system-settings-shell,
+html.v3 .report-templates-shell,
+html.v3 .backup-metric-grid article {
+  border-radius: 10px !important;
+}
+
+html.v3 .asset-tabs {
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--v3-border);
+  border-radius: 0;
+}
+
+html.v3 .asset-tab {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--v3-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color var(--v3-fast) var(--v3-ease),
+              border-color var(--v3-fast) var(--v3-ease);
+}
+
+html.v3 .asset-tab:hover { color: var(--v3-ink); background: var(--v3-raised); }
+
+html.v3 .asset-tab.active {
+  background: transparent;
+  color: var(--v3-ink);
+  font-weight: 700;
+  border-bottom-color: var(--v3-accent);
+}
+
+html.v3 .backup-metric-grid article {
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html.v3 .backup-metric-grid article strong {
+  font-family: var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--v3-ink);
+}
+
+html.v3 .backup-metric-grid article > span,
+html.v3 .backup-metric-grid article > small { color: var(--v3-muted); }
+
+/* đầu bảng kiểu v3 cho các màn quản trị */
+html.v3 :is(#assetRoomView, #systemSettingsView, #reportTemplatesView) thead th {
+  background: var(--v3-raised);
+  color: var(--v3-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--v3-border);
+}
+
+html.v3 :is(#assetRoomView, #systemSettingsView, #reportTemplatesView) tbody td {
+  border-bottom: 1px solid var(--v3-rule);
+  color: var(--v3-ink-2);
+}
+
+html.v3 :is(#assetRoomView, #systemSettingsView, #reportTemplatesView) table { border-radius: 10px; }
+
+/* 6. ĐIỆN THOẠI ------------------------------------------------------------ */
+@media (max-width: 720px) {
+  html.v3 .handbook-tab,
+  html.v3 .asset-tab,
+  html.v3 .user-admin-tabs > button { min-height: 44px; }
+
+  html.v3 .app-modal-head { padding: 12px 16px; }
+  html.v3 .app-modal-body { padding: 16px; }
+  html.v3 .app-modal-foot { padding: 12px 16px; }
+  html.v3 .app-modal-card { border-radius: 12px; }
+  html.v3 .handbook-document-card:hover { transform: none; }
+}
