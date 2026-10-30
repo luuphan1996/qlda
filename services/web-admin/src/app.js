@@ -1021,6 +1021,17 @@ function bootstrapAssetUi() {
     panel.id = "detailEquipmentPanel";
     panel.innerHTML = `
       <section class="project-equipment-shell">
+        ${document.documentElement.classList.contains('ui-new') ? `<div class="panel-heading equipment-panel-heading">
+          <div>
+            <p class="eyebrow">Thiết bị dự án</p>
+            <h3>Thiết bị &amp; tài sản phục vụ dự án</h3>
+            <p class="panel-description">Tài sản công ty có QR và thiết bị thuê/mượn, theo dõi theo nguồn, trạng thái, loại thiết bị và chi phí.</p>
+          </div>
+          <div class="equipment-segment-actions">
+            <button class="ghost-button" id="exportProjectEquipmentBtn" type="button">${iconSvg("download")} Xuất Excel</button>
+            <button class="primary-button" id="newExternalEquipmentBtn" type="button">+ Lô thiết bị thuê/mượn</button>
+          </div>
+        </div>` : ''}
         <div class="equipment-segment-bar">
           <nav class="equipment-segments" aria-label="Bộ lọc thiết bị dự án">
             <button class="equipment-segment active" type="button" data-equipment-filter="all">Tổng quan thiết bị</button>
@@ -1028,10 +1039,10 @@ function bootstrapAssetUi() {
             <button class="equipment-segment" type="button" data-equipment-filter="company">Tài sản công ty</button>
             <button class="equipment-segment" type="button" data-equipment-filter="external">Thuê/Mượn</button>
           </nav>
-          <div class="equipment-segment-actions">
+          ${document.documentElement.classList.contains('ui-new') ? '' : `<div class="equipment-segment-actions">
             <button class="ghost-button" id="exportProjectEquipmentBtn" type="button">${iconSvg("download")} Xuất Excel</button>
             <button class="primary-button" id="newExternalEquipmentBtn" type="button">+ Lô thiết bị thuê/mượn</button>
-          </div>
+          </div>`}
         </div>
         <section class="asset-panel project-equipment-all-panel" id="projectEquipmentAllPanel">
           <div class="panel-heading inline-panel-heading">
@@ -1664,7 +1675,7 @@ function bootstrapOperationalUi() {
           <span class="summary-chip" id="deliveryMetricsRange"></span>
         </div>
         <div class="delivery-metric-grid" id="deliveryMetricGrid"></div>
-        <div class="delivery-split">
+        <div class="delivery-split delivery-split--scurve">
           <section class="delivery-block">
             <div class="lane-heading"><span>Kế hoạch vs thực tế</span><strong>Đường cong S</strong></div>
             <div class="delivery-chart" id="sCurveChart"></div>

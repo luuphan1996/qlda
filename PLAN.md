@@ -75,7 +75,7 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 | G3 | UAT giao diện thực tế 29/10 (bộ skill RampStack) và phương án tối ưu 4 đợt | ✅ 29/10 | `livrables/bao-cao/phuong-an-toi-uu-giao-dien-uat-2026-10-29.md`. Gate vẫn chặn 10/13 dự án trên prod |
 | G4 | Đợt 0: merge và deploy `fix/toi-uu-dot-1` (tắt gate), sau đó UAT vòng 2 các form chấm công và chi phí | ⏸ | Chờ người dùng duyệt |
 | G5 | Đợt 1–3: Hôm nay theo vai trò, điều hướng và điện thoại, design token | ⏸ | Chờ chốt 5 câu hỏi ở mục 6 của báo cáo |
-| G6 | Giao diện v3 bố cục (30/10): icon Lucide (chỉ UI mới), ẩn dải thống kê, thu gọn cột dự án (phím `[`), menu dự án căn giữa có animation, co giãn HD→4K | 🔄 30/10 | Branch `feature/giao-dien-v3-bo-cuc`; đã kiểm trên stack thử 7 độ phân giải. Chờ người dùng xem ảnh, duyệt push/PR |
+| G6 | Giao diện v3 bố cục (30/10): icon Lucide (chỉ UI mới), ẩn dải thống kê, thu gọn cột dự án (phím `[`), menu dự án căn giữa có animation, co giãn HD→4K | 🔄 30/10 | Branch `feature/giao-dien-v3-bo-cuc`; đã kiểm trên stack thử 7 độ phân giải. Chờ người dùng xem ảnh, duyệt push/PR. Bổ sung đồng bộ nội dung 13 tab đã kiểm 91 trường hợp (HD/FHD/2K/4K/mobile/dark/classic), không tràn ngang hay pageerror; heading desktop 16px, card pad20/radius8 |
 
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 

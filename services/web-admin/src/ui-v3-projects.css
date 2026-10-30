@@ -1135,3 +1135,410 @@ html[data-theme="dark"].v3-desktop #mobileProjectHub.project-hub .project-hub__g
   html.v3-desktop #projectsView > .content-grid > .project-list { max-width: 2800px; }
   html.v3-desktop .management-detail { max-width: 2800px; }
 }
+/* ==========================================================================
+   8. ĐỒNG NHẤT 13 TAB CHI TIẾT DỰ ÁN ----------------------------------------
+   Một khung thẻ, một hàng tiêu đề, một thang chữ, một bảng, một empty state cho
+   overview · config · tasks · staff · attendance · audit · cost · equipment ·
+   production · timeline · contracts · risk · acceptance.
+   Chỉ html.v3-desktop .management-detail: classic và mobile giữ nguyên; không
+   đổi cấu trúc nghiệp vụ, không đụng hình học Gantt/plan-sheet.
+   ========================================================================== */
+
+/* 8a. Khung: mọi khối nội dung hiển thị là card trắng pad 20 · radius 8 ------ */
+html.v3-desktop .management-detail .detail-tab-panel > .ops-panel,
+html.v3-desktop .management-detail .detail-tab-panel .asset-panel,
+html.v3-desktop .management-detail .detail-tab-panel .setup-info-panel,
+html.v3-desktop .management-detail .detail-tab-panel .task-list-panel,
+html.v3-desktop .management-detail .detail-tab-panel .task-form:not(.is-hidden) {
+  background: var(--v3-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  padding: 20px !important;
+}
+
+/* wrapper nhiều khối (overview/config/tasks/equipment) vẫn trong suốt, chỉ xếp dọc */
+html.v3-desktop .management-detail .project-operational-panel,
+html.v3-desktop .management-detail .project-equipment-shell,
+html.v3-desktop .management-detail .task-workspace,
+html.v3-desktop .management-detail .setup-section:not(.is-hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+html.v3-desktop .management-detail .project-operational-panel > .ops-panel:only-child { flex: 0 0 auto; }
+
+/* 8b. Hàng tiêu đề: eyebrow 11 · h3 16 · mô tả 13 · nút phải ------------------ */
+html.v3-desktop .management-detail .panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 0;
+  margin: 0 0 14px;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .panel-heading > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+html.v3-desktop .management-detail .panel-heading .eyebrow {
+  display: block !important;
+  margin: 0 0 3px;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--v3-muted);
+}
+html.v3-desktop .management-detail .panel-heading h3,
+html.v3-desktop .management-detail .task-list-header h3,
+html.v3-desktop .management-detail .cost-panel-head h3,
+html.v3-desktop .management-detail .panel-heading .panel-title {
+  margin: 0;
+  font-size: 16px !important;
+  line-height: 1.35 !important;
+  font-weight: 600 !important;
+  color: var(--v3-ink) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html.v3-desktop .management-detail .panel-description,
+html.v3-desktop .management-detail .panel-subtitle,
+html.v3-desktop .management-detail .panel-subcopy {
+  margin: 4px 0 0;
+  font-size: 13px !important;
+  line-height: 1.55;
+  color: var(--v3-muted) !important;
+  max-width: 84ch;
+}
+
+/* cụm nút/ô lọc ở mọi hàng tiêu đề: cùng nhịp 8px, cùng cao 40 */
+html.v3-desktop .management-detail .panel-actions,
+html.v3-desktop .management-detail .task-primary-actions,
+html.v3-desktop .management-detail .equipment-segment-actions,
+html.v3-desktop .management-detail .form-head-actions,
+html.v3-desktop .management-detail .toolbar-actions,
+html.v3-desktop .management-detail .row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+html.v3-desktop .management-detail .panel-heading .ghost-button,
+html.v3-desktop .management-detail .panel-heading .primary-button,
+html.v3-desktop .management-detail .panel-actions .ghost-button,
+html.v3-desktop .management-detail .panel-actions .primary-button,
+html.v3-desktop .management-detail .task-primary-actions .ghost-button,
+html.v3-desktop .management-detail .task-primary-actions .primary-button,
+html.v3-desktop .management-detail .equipment-segment-actions .ghost-button,
+html.v3-desktop .management-detail .equipment-segment-actions .primary-button,
+html.v3-desktop .management-detail .toolbar-actions .ghost-button,
+html.v3-desktop .management-detail .toolbar-actions .primary-button,
+html.v3-desktop .management-detail .cost-panel-head .ghost-button,
+html.v3-desktop .management-detail .cost-panel-head .primary-button,
+html.v3-desktop .management-detail .contract-entry-head .ghost-button,
+html.v3-desktop .management-detail .contract-entry-head .primary-button,
+html.v3-desktop .management-detail .simple-risk-title .ghost-button,
+html.v3-desktop .management-detail .simple-risk-title .primary-button {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  font-weight: 500;
+}
+html.v3-desktop .management-detail .panel-heading .icon-button,
+html.v3-desktop .management-detail .form-head-actions .icon-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px !important;
+}
+html.v3-desktop .management-detail .panel-heading select,
+html.v3-desktop .management-detail .panel-heading input,
+html.v3-desktop .management-detail .panel-actions select {
+  height: 40px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* hàng tiêu đề của khối con (danh sách/bảng trong thân tab) cùng một nhịp */
+html.v3-desktop .management-detail .task-list-header,
+html.v3-desktop .management-detail .cost-panel-head,
+html.v3-desktop .management-detail .contract-entry-head,
+html.v3-desktop .management-detail .simple-risk-title,
+html.v3-desktop .management-detail .plan-status-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .contract-entry-head h4,
+html.v3-desktop .management-detail .simple-risk-title strong {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--v3-ink);
+}
+html.v3-desktop .management-detail .cost-panel-head small,
+html.v3-desktop .management-detail .task-list-header small,
+html.v3-desktop .management-detail .simple-risk-title small {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+
+/* 8c. Thẻ số liệu: radius 8 · pad 14 · gap 12 ------------------------------- */
+html.v3-desktop .management-detail .ops-metric-card,
+html.v3-desktop .management-detail .asset-kpi,
+html.v3-desktop .management-detail .product-intelligence-kpi,
+html.v3-desktop .management-detail .delivery-metric,
+html.v3-desktop .management-detail .equipment-action-card,
+html.v3-desktop .management-detail .asset-chart-card,
+html.v3-desktop .management-detail .project-task-card,
+html.v3-desktop .management-detail .audit-log-card,
+html.v3-desktop .management-detail .checklist-item,
+html.v3-desktop .management-detail .cost-panel,
+html.v3-desktop .management-detail .salary-profile-box,
+html.v3-desktop .management-detail #contractSummaryStrip > article,
+html.v3-desktop .management-detail #projectStaffApiSummary > article,
+html.v3-desktop .management-detail #projectCostSummary > article {
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+html.v3-desktop .management-detail .ops-metric-card,
+html.v3-desktop .management-detail .asset-kpi,
+html.v3-desktop .management-detail .product-intelligence-kpi,
+html.v3-desktop .management-detail .delivery-metric,
+html.v3-desktop .management-detail #contractSummaryStrip > article,
+html.v3-desktop .management-detail #projectStaffApiSummary > article,
+html.v3-desktop .management-detail #projectCostSummary > article {
+  padding: 14px !important;
+  border: 1px solid var(--v3-border);
+}
+html.v3-desktop .management-detail .ops-metric-card > span,
+html.v3-desktop .management-detail .asset-kpi > span,
+html.v3-desktop .management-detail #contractSummaryStrip > article span,
+html.v3-desktop .management-detail #projectStaffApiSummary > article span,
+html.v3-desktop .management-detail #projectCostSummary > article span {
+  font-size: 12px !important;
+  color: var(--v3-muted) !important;
+}
+html.v3-desktop .management-detail .ops-metric-card > small,
+html.v3-desktop .management-detail #contractSummaryStrip > article small,
+html.v3-desktop .management-detail #projectCostSummary > article small {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+html.v3-desktop .management-detail .ops-metric-grid,
+html.v3-desktop .management-detail .equipment-overview,
+html.v3-desktop .management-detail .product-intelligence-kpis,
+html.v3-desktop .management-detail .delivery-metric-grid,
+html.v3-desktop .management-detail .project-health-strip,
+html.v3-desktop .management-detail .contract-summary-strip,
+html.v3-desktop .management-detail .staff-summary,
+html.v3-desktop .management-detail #projectCostSummary {
+  gap: 12px !important;
+}
+
+/* 8d. Bảng: một kiểu header/ô cho mọi bảng trong thân tab ------------------- */
+html.v3-desktop .management-detail .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  overscroll-behavior-x: contain;
+}
+html.v3-desktop .management-detail .table-wrap table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+html.v3-desktop .management-detail .table-wrap thead th {
+  background: var(--v3-raised) !important;
+  background-image: none !important;
+  color: var(--v3-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid var(--v3-border) !important;
+  white-space: nowrap;
+}
+html.v3-desktop .management-detail .table-wrap tbody td {
+  font-size: 13px !important;
+  padding: 11px 14px !important;
+  color: var(--v3-ink-2);
+  border-bottom: 1px solid var(--v3-rule) !important;
+  vertical-align: top;
+}
+html.v3-desktop .management-detail .table-wrap tbody tr:last-child td { border-bottom: 0 !important; }
+html.v3-desktop .management-detail .table-wrap tbody tr:hover td { background-color: var(--v3-raised) !important; }
+html.v3-desktop .management-detail .table-wrap tbody td small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+/* bảng rộng (S-curve, thiết bị) giữ nguyên cột, cuộn trong khung thẻ */
+html.v3-desktop .management-detail .table-wrap > table[style*="min-width"] { max-width: none; }
+
+/* 8e. Empty state: một component duy nhất ---------------------------------- */
+html.v3-desktop .management-detail .empty-state,
+html.v3-desktop .management-detail .empty-state.inline-empty {
+  padding: 28px 20px !important;
+  border: 1px dashed var(--v3-border) !important;
+  border-radius: 8px !important;
+  background: none !important;
+  color: var(--v3-muted);
+  text-align: center;
+}
+html.v3-desktop .management-detail .empty-state strong {
+  font-size: 15px !important;
+  font-weight: 600;
+  color: var(--v3-ink) !important;
+}
+html.v3-desktop .management-detail .empty-state p {
+  font-size: 13px !important;
+  line-height: 1.6;
+  color: var(--v3-muted) !important;
+  max-width: 420px;
+}
+html.v3-desktop .management-detail .empty-hint {
+  font-size: 12.5px !important;
+  line-height: 1.55;
+  color: var(--v3-muted) !important;
+}
+
+/* 8f. Thanh tab/segment trong tab: một kiểu gạch chân 36 -------------------- */
+html.v3-desktop .management-detail .equipment-segment-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .equipment-segments,
+html.v3-desktop .management-detail .contract-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--v3-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html.v3-desktop .management-detail .equipment-segment,
+html.v3-desktop .management-detail .contract-subtabs button,
+html.v3-desktop .management-detail .cost-tabs button {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--v3-muted);
+  font-size: 13px !important;
+  font-weight: 500;
+}
+html.v3-desktop .management-detail .equipment-segment.active,
+html.v3-desktop .management-detail .contract-subtabs button.active,
+html.v3-desktop .management-detail .contract-subtabs button[aria-selected="true"],
+html.v3-desktop .management-detail .cost-tabs button.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--v3-ink) !important;
+  border-bottom-color: var(--v3-accent);
+}
+html.v3-desktop .management-detail .cost-tabs {
+  border-bottom: 1px solid var(--v3-border);
+  padding: 0;
+  gap: 2px;
+}
+
+/* 8g. Thanh lọc của tab (audit, chấm công) cùng nhịp ------------------------ */
+html.v3-desktop .management-detail .detail-tab-panel .list-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 0;
+  margin: 0 0 12px;
+  border: 0;
+  background: none;
+}
+html.v3-desktop .management-detail .list-toolbar label > span {
+  font-size: 12px;
+  color: var(--v3-muted);
+}
+html.v3-desktop .management-detail .list-toolbar select,
+html.v3-desktop .management-detail .list-toolbar input {
+  height: 36px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* 8h. S-curve overview: cho bảng rộng một hàng riêng thay vì bóp trong 726px - */
+html.v3-desktop .management-detail .delivery-split--scurve > .delivery-block:first-child {
+  grid-column: 1 / -1;
+}
+html.v3-desktop .management-detail .delivery-chart,
+html.v3-desktop .management-detail .delivery-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+html.v3-desktop .management-detail .delivery-chart .table-wrap { border: 0 !important; }
+
+/* 8i. Chữ nền của thân tab: 13px, màu ink-2 -------------------------------- */
+html.v3-desktop .management-detail .detail-tab-panel {
+  color: var(--v3-ink-2);
+}
+html.v3-desktop .management-detail .detail-tab-panel p,
+html.v3-desktop .management-detail .detail-tab-panel li,
+html.v3-desktop .management-detail .detail-tab-panel dd {
+  font-size: 13px;
+}
+
+/* 8j. Timeline: trả lại cỡ chữ/nút chuẩn cho hàng tiêu đề kế hoạch --------- */
+html.v3-desktop .management-detail .project-plan-page .project-plan-heading {
+  padding: 0;
+  margin: 0 0 12px;
+  gap: 12px;
+}
+html.v3-desktop .management-detail .project-plan-page .project-plan-heading .panel-actions .ghost-button {
+  font-size: 13px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 14px;
+}
+html.v3-desktop .management-detail .project-plan-page .project-plan-heading select {
+  min-width: 160px;
+  font-size: 13px;
+  height: 40px;
+}
