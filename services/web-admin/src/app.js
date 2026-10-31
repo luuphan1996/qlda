@@ -4,6 +4,125 @@ const IDENTITY_BASE_URL = "/api/identity";
 const NOTIFY_BASE_URL = "/api/notify";
 const SESSION_KEY = "tkda-session";
 
+// ----- RUNTIME FEATURE FLAGS: tạm ngưng thông báo & đầu việc điều hành -----
+// Backend chốt interface: GET /runtime-features (đã xác thực) trả 4 boolean.
+// Fail-closed: chưa tải được flags (lỗi mạng/timeout/response lạ) thì coi như
+// ĐANG tạm ngưng, để shell không render lộ và không gọi endpoint đã tắt.
+const RUNTIME_FEATURE_KEYS = Object.freeze([
+  "operationalNotificationsEnabled",
+  "workInboxEnabled",
+  "recurringWorkEnabled",
+  "operationsCenterEnabled",
+]);
+
+function normalizeRuntimeFeatures(raw) {
+  const enabled = {};
+  RUNTIME_FEATURE_KEYS.forEach((key) => { enabled[key] = raw?.[key] === true; });
+  return enabled;
+}
+
+let runtimeFeatures = normalizeRuntimeFeatures(null);
+
+function runtimeFeatureEnabled(key) {
+  return runtimeFeatures[key] === true;
+}
+function notificationsPaused() {
+  return !runtimeFeatureEnabled("operationalNotificationsEnabled");
+}
+function workInboxPaused() {
+  return !runtimeFeatureEnabled("workInboxEnabled");
+}
+function recurringWorkPaused() {
+  return !runtimeFeatureEnabled("recurringWorkEnabled");
+}
+function operationsCenterPaused() {
+  return !runtimeFeatureEnabled("operationsCenterEnabled");
+}
+function anyOperationalFeaturePaused() {
+  return notificationsPaused() || workInboxPaused() || recurringWorkPaused() || operationsCenterPaused();
+}
+
+function canUseWorkInboxByRole() {
+  return ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"]
+    .includes(session?.user?.roleKey || "");
+}
+
+// Chỉ đặt class lên <body>. An toàn tuyệt đối khi gọi ở dòng nạp script đầu tiên:
+// không đụng tới `session`/`notifItems` (những `let` khai báo sau, sẽ ném TDZ).
+function applyRuntimeFeatureRootClasses() {
+  const root = document.body;
+  if (!root) return;
+  root.classList.toggle("operational-center-paused", anyOperationalFeaturePaused());
+  root.classList.toggle("notifications-paused", notificationsPaused());
+  root.classList.toggle("work-inbox-paused", workInboxPaused());
+  root.classList.toggle("recurring-work-paused", recurringWorkPaused());
+  root.classList.toggle("operations-center-paused", operationsCenterPaused());
+}
+
+// Ẩn/hiện nav, chuông, compose... Phụ thuộc `session` nên CHỈ gọi sau khi phiên
+// đã khởi tạo (từ loadRuntimeFeatures/showApp).
+function applyRuntimeFeatureClasses() {
+  applyRuntimeFeatureRootClasses();
+  if (!session?.user) return;
+  // Nav/mobile links tạo động nên phải query lại mỗi lần.
+  document.querySelector('[data-view="work-items"]')?.classList.toggle("is-hidden", workInboxPaused() || !canUseWorkInboxByRole());
+  document.querySelector('[data-mobile-nav="work-items"]')?.classList.toggle("is-hidden", workInboxPaused() || !canUseWorkInboxByRole());
+  const bell = document.querySelector("#notifBellBtn");
+  if (bell) {
+    bell.classList.toggle("is-hidden", notificationsPaused());
+    if (notificationsPaused()) bell.setAttribute("aria-hidden", "true");
+    else bell.removeAttribute("aria-hidden");
+  }
+  document.querySelector("#notifPanel")?.classList.add("is-hidden");
+  document.querySelector("#openComposeBtn")?.classList.toggle("is-hidden", notificationsPaused() || !canSendNotifications(session?.user));
+  document.querySelector("#rscSchedulePanel")?.classList.toggle("is-hidden", recurringWorkPaused());
+}
+
+// Xoá cache điều hành trong RAM khi tạm ngưng. Không đụng DB/localStorage:
+// không đánh dấu đã đọc, không ghi cờ hoàn thành giả.
+function clearOperationalRuntimeCaches() {
+  if (workInboxPaused() || operationsCenterPaused()) {
+    operationsToday = { items: [], totals: {} };
+    operationsTodayLoaded = false;
+    operationalWorkItems = [];
+    operationalWorkSummary = {};
+    workInboxMineOpenCount = null;
+    selectedOperationalWorkItem = null;
+    projectOperationalWorkItems = [];
+    projectOperationalWorkSummary = {};
+  }
+  if (notificationsPaused()) {
+    notifItems = [];
+    notifShowAll = false;
+    if (notifTimer) { clearInterval(notifTimer); notifTimer = null; }
+    setBadge(0);
+  }
+  renderActionCenterBadges();
+  renderWorkApprovalQueue();
+}
+
+async function loadRuntimeFeatures() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  let raw = null;
+  try {
+    raw = await requestJson(`${API_BASE_URL}/runtime-features`, { signal: controller.signal });
+  } catch (error) {
+    // Timeout/lỗi mạng: giữ nguyên trạng thái tạm ngưng, tuyệt đối không chặn đăng nhập.
+    console.warn("[runtime-features] giữ trạng thái tạm ngưng:", error?.message || String(error));
+  } finally {
+    clearTimeout(timer);
+  }
+  runtimeFeatures = normalizeRuntimeFeatures(raw);
+  applyRuntimeFeatureClasses();
+  clearOperationalRuntimeCaches();
+  return runtimeFeatures;
+}
+
+// Fail-closed ngay từ frame đầu: body đã tồn tại vì app.js nạp cuối <body>.
+// Chỉ class root — chưa được chạm session (TDZ).
+applyRuntimeFeatureRootClasses();
+
 // Chỉ tải thư viện nặng khi chức năng tương ứng thực sự được dùng. Màn hình
 // đăng nhập không còn phải tải/parse Chart.js và bộ giải mã QR hơn 450 KB.
 const vendorScriptPromises = new Map();
@@ -1846,7 +1965,7 @@ function bootstrapReportTemplatesUi() {
         </header>
         <div class="rpt-list" id="rptList"></div>
       </section>
-      <section class="report-templates-shell" aria-label="Lịch tạo báo cáo" style="margin-top:20px">
+      <section class="report-templates-shell" id="rscSchedulePanel" aria-label="Lịch tạo báo cáo" style="margin-top:20px">
         <header class="rpt-head">
           <div>
             <p class="eyebrow">Tự động hoá</p>
@@ -2357,6 +2476,11 @@ async function saveReportTemplate() {
 
 // ---- Admin: report generation schedule (Lịch tạo & giao báo cáo) ------------
 async function loadReportSchedules({ force = false } = {}) {
+  if (recurringWorkPaused()) {
+    reportSchedules = [];
+    renderReportSchedulesList();
+    return [];
+  }
   const key = "view:reports:schedules";
   const commitSchedules = (items) => {
     reportSchedules = Array.isArray(items) ? items : [];
@@ -2747,6 +2871,14 @@ function handleProjectHubKeydown(event) {
 function renderMobileTodayBrief() {
   const host = document.querySelector("#mobileTodayBrief");
   if (!host) return;
+  const showOperations = !operationsCenterPaused();
+  const showWork = !workInboxPaused();
+  if (!showOperations && !showWork) {
+    host.classList.add("is-hidden");
+    host.innerHTML = "";
+    return;
+  }
+  host.classList.remove("is-hidden");
   const role = session?.user?.roleKey || "";
   const roleTitle = roleHomeProfiles.find((item) => item.key === role)?.title || session?.user?.role?.name || "Người dùng";
   const attentionProjects = projects.filter((project) => !isCompletedProject(project) && ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)).length;
@@ -2755,9 +2887,9 @@ function renderMobileTodayBrief() {
   host.innerHTML = `
     <div class="mobile-today-copy"><span>${escapeHtml(roleTitle)}</span><h3>Hôm nay cần xử lý gì?</h3><p>${escapeHtml(mobileRoleFocus[role] || "Theo dõi công việc và dự án trong phạm vi được giao")}</p></div>
     <div class="mobile-today-metrics">
-      <button type="button" data-mobile-today="operations"><span>Cần xử lý</span><strong>${operationTotal}</strong></button>
+      ${showOperations ? `<button type="button" data-mobile-today="operations"><span>Cần xử lý</span><strong>${operationTotal}</strong></button>` : ""}
       <button type="button" data-mobile-today="projects"><span>Dự án chú ý</span><strong>${attentionProjects}</strong></button>
-      <button type="button" data-mobile-today="work"><span>Việc &amp; duyệt</span><strong>${workAttention}</strong></button>
+      ${showWork ? `<button type="button" data-mobile-today="work"><span>Việc &amp; duyệt</span><strong>${workAttention}</strong></button>` : ""}
     </div>
   `;
 }
@@ -2774,7 +2906,7 @@ function getMobileQuickActions() {
     action("receive-equipment", "Nhận thiết bị", "qr", ["project-admin", "project-manager", "project-leader"]),
     action("risk", "Rủi ro/Vấn đề", "risk", ["department-leadership", "project-admin", "project-manager"]),
     action("acceptance", "Nghiệm thu", "done", ["department-leadership", "project-admin", "project-manager", "project-leader"]),
-  ].filter((item) => item.visible);
+  ].filter((item) => item.visible && !(workInboxPaused() && ["work-mine", "work-create"].includes(item.key)));
 }
 
 function getMobileMoreItems() {
@@ -2794,8 +2926,8 @@ function getMobileMoreItems() {
   if (canManageUsers() || currentUserHasPermission("user:read")) {
     rows.push({ key: "users", label: "Quản trị tài khoản", icon: "users" });
   }
-  if (selectedProjectId) rows.push({ key: "audit", label: "Nhật ký dự án", icon: "history" });
-  return rows;
+  if (selectedProjectId && !workInboxPaused()) rows.push({ key: "audit", label: "Nhật ký dự án", icon: "history" });
+  return rows.filter((row) => !(row.key === "notifications" && notificationsPaused()));
 }
 
 function openMobileSheet(kind = "actions") {
@@ -4941,6 +5073,12 @@ async function applyRoute() {
     return;
   }
   if (route.section === "work-items") {
+    if (workInboxPaused()) {
+      warnRouteDenied("Khu vực Việc & duyệt đang tạm ngưng theo lịch vận hành.");
+      switchView("summary");
+      window.location.hash = "#/summary";
+      return;
+    }
     switchView("work-items");
     if (!operationsTodayLoaded) loadOperationsToday().then(() => { renderWorkApprovalQueue(); renderActionCenterBadges(); }).catch(() => {});
     const requestedView = route.params.get("view");
@@ -5011,6 +5149,9 @@ async function showApp() {
   if (sessionRequiresPasswordChange()) { openForcePasswordModal(); return; }
   if (session?.user?.accountSetupRequired) { showAccountSetupScreen(); return; }
   document.querySelector('#accountSetupScreen')?.classList.add('is-hidden');
+  // Nạp cờ vận hành TRƯỚC khi dựng shell/nav: fail-closed, shell không lộ lối
+  // vào các khu vực đang tạm ngưng rồi mới ẩn.
+  await loadRuntimeFeatures();
   loginScreen.classList.add("is-hidden");
   appShell.classList.remove("is-hidden");
   // Biểu đồ không chặn việc hiển thị shell và dữ liệu chính.
@@ -5019,7 +5160,7 @@ async function showApp() {
   document.querySelector('#mobileSidebarBtn')?.classList.remove('is-hidden');
   renderSessionUser();
   applyAssetManagementAccess();
-  const canUseWorkInbox = ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"].includes(session?.user?.roleKey || "");
+  const canUseWorkInbox = !workInboxPaused() && ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"].includes(session?.user?.roleKey || "");
   document.querySelector('[data-view="work-items"]')?.classList.toggle("is-hidden", !canUseWorkInbox);
   document.querySelector('[data-mobile-nav="work-items"]')?.classList.toggle("is-hidden", !canUseWorkInbox);
   if (!canUseWorkInbox && getRoute().section === "work-items") window.location.hash = "#/summary";
@@ -5136,6 +5277,13 @@ async function loadProjects({ force = false, background = false } = {}) {
 }
 
 async function loadOperationsToday({ force = false, background = false } = {}) {
+  if (operationsCenterPaused()) {
+    operationsToday = { items: [], totals: {} };
+    operationsTodayLoaded = false;
+    renderOperationsToday();
+    renderActionCenterBadges();
+    return operationsToday;
+  }
   const query = new URLSearchParams();
   if (operationsCategoryFilter && operationsCategoryFilter !== "all") query.set("category", operationsCategoryFilter);
   if (operationsQueueFilter && operationsQueueFilter !== "all") query.set("queue", operationsQueueFilter);
@@ -5165,6 +5313,15 @@ async function loadOperationsToday({ force = false, background = false } = {}) {
 }
 
 async function loadWorkInbox(preferredId = "", { force = false, background = false } = {}) {
+  if (workInboxPaused()) {
+    operationalWorkItems = [];
+    operationalWorkSummary = {};
+    workInboxMineOpenCount = null;
+    selectedOperationalWorkItem = null;
+    renderWorkInbox();
+    renderActionCenterBadges();
+    return;
+  }
   // Việc & duyệt chỉ tính dự án đang thực hiện (cùng việc nội bộ phòng).
   const query = new URLSearchParams({ view: activeWorkInboxView, projectStatus: "active" });
   const projectId = document.querySelector("#workProjectFilter")?.value || "";
@@ -5216,6 +5373,11 @@ async function loadWorkInbox(preferredId = "", { force = false, background = fal
 }
 
 async function loadOperationalWorkDetail(id, { force = false } = {}) {
+  if (workInboxPaused()) {
+    selectedOperationalWorkItem = null;
+    renderOperationalWorkDetail();
+    return;
+  }
   if (!id) return;
   const key = `view:work-detail:${id}`;
   const commitDetail = (detail) => {
@@ -5250,7 +5412,7 @@ function assertActiveProjectLoad(projectId) {
 }
 
 async function loadProjectOperationalWork(projectId = selectedProjectId) {
-  const canUseWorkInbox = ["project-admin", "department-leadership", "project-manager", "project-leader"]
+  const canUseWorkInbox = !workInboxPaused() && ["project-admin", "department-leadership", "project-manager", "project-leader"]
     .includes(session?.user?.roleKey || "");
   if (!projectId || !canUseWorkInbox) {
     projectOperationalWorkItems = [];
@@ -7587,7 +7749,9 @@ const OPERATIONAL_WORK_CLOSED_STATUSES = ["completed", "approved", "cancelled"];
  * một kiểu (cảnh báo vận hành, việc quá hạn...) nên cùng lúc hiện nhiều số khác nhau.
  */
 function getActionCenterSummary() {
-  const operationsLoaded = Boolean(operationsTodayLoaded);
+  // Khu vực đang tạm ngưng: không có số liệu, không hiện badge (tránh "0 việc" gây hiểu nhầm).
+  if (workInboxPaused()) return { workItems: 0, awaitingApproval: null, alerts: 0, loaded: false, total: 0 };
+  const operationsLoaded = Boolean(operationsTodayLoaded) && !operationsCenterPaused();
   // null = /operations/today chưa về, khác hẳn "0 hồ sơ chờ duyệt".
   // Đếm theo đúng danh sách khu Chờ duyệt (chỉ dự án đang thực hiện).
   const awaitingApproval = operationsLoaded ? getWorkApprovalRows().length : null;
@@ -26762,6 +26926,8 @@ function switchView(view) {
   if (view === "assets" && !canAccessAssetManagement()) {
     view = "management";
   }
+  // Cờ vận hành có thể bật trong lúc đang mở app: ép về Tổng quan.
+  if (view === "work-items" && workInboxPaused()) view = "summary";
   if (activeView !== view) {
     dataCoordinator.cancelMatching("view:");
     if (activeView === "projectDetail") dataCoordinator.cancelMatching("project:");
@@ -29781,7 +29947,7 @@ function renderSessionUser() {
   }
   paintAvatar(topAvatar, u);
   paintAvatar(menuAvatar, u);
-  openComposeBtn?.classList.toggle("is-hidden", !canSendNotifications(u));
+  openComposeBtn?.classList.toggle("is-hidden", notificationsPaused() || !canSendNotifications(u));
   // Huy hiệu khảo sát bám theo tài khoản đang đăng nhập; dữ liệu tải nền một lần.
   renderSessionSurveyLevel();
   renderSurveyLeaderboard();
@@ -29803,6 +29969,11 @@ userMenuBtn?.addEventListener("click", (e) => {
 });
 notifBellBtn?.addEventListener("click", (e) => {
   e.stopPropagation();
+  if (notificationsPaused()) {
+    closeAllPops();
+    Toast.info("Thông báo đang tạm ngưng theo lịch vận hành.");
+    return;
+  }
   const willOpen = notifPanel.classList.contains("is-hidden");
   closeAllPops();
   notifPanel.classList.toggle("is-hidden", !willOpen);
@@ -29915,10 +30086,18 @@ let notifItems = [];
 let notifShowAll = false;
 
 function startNotifications() {
+  // RealtimeSync vẫn chạy vô điều kiện: nó phục vụ cả dữ liệu dự án, không chỉ thông báo.
+  RealtimeSync.start();
+  if (notificationsPaused()) {
+    if (notifTimer) { clearInterval(notifTimer); notifTimer = null; }
+    notifItems = [];
+    notifShowAll = false;
+    setBadge(0);
+    return;
+  }
   refreshUnread();
   if (notifTimer) clearInterval(notifTimer);
   notifTimer = setInterval(refreshUnread, 45000);
-  RealtimeSync.start();
 }
 function stopNotifications() {
   if (notifTimer) clearInterval(notifTimer);
@@ -29932,6 +30111,10 @@ function setBadge(count) {
   notifBadge.classList.toggle("is-hidden", !count);
 }
 async function refreshUnread() {
+  if (notificationsPaused()) {
+    setBadge(0);
+    return;
+  }
   try {
     const data = await requestJson(`${NOTIFY_BASE_URL}/unread-count`);
     setBadge(data.count || 0);
@@ -29946,6 +30129,10 @@ function timeAgo(iso) {
   return formatDate(new Date(iso).toISOString().slice(0, 10));
 }
 async function loadNotifList() {
+  if (notificationsPaused()) {
+    closeAllPops();
+    return;
+  }
   try {
     notifItems = await requestJson(NOTIFY_BASE_URL);
     notifShowAll = false;
@@ -30411,6 +30598,7 @@ function getComposeExpiresAt() {
 }
 
 function openComposeModal() {
+  if (notificationsPaused()) { closeAllPops(); return; }
   const u = session?.user;
   if (!u || !canSendNotifications(u)) return;
   closeAllPops();
@@ -30445,6 +30633,7 @@ function closeComposeModal() { composeModal.classList.add("is-hidden"); }
 
 async function sendCompose() {
   composeError.textContent = "";
+  if (notificationsPaused()) { composeError.textContent = "Thông báo đang tạm ngưng theo lịch vận hành."; return; }
   const scope = composeScope.value;
   const payload = {
     scope,
