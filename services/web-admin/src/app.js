@@ -8644,7 +8644,7 @@ function renderTablePager(host, { total = 0, page = 1, pageSize = 25, label = "d
     : "";
   host.innerHTML = `
     <span class="table-pager-range" role="status" aria-live="polite">${formatNumber(from)}–${formatNumber(to)} / ${formatNumber(total)} ${escapeHtml(label)}</span>
-    <div class="row-actions table-pager-nav">
+    <div class="table-pager-nav">
       ${btn(1, "«", current <= 1, "Trang đầu")}
       ${btn(current - 1, "Trước", current <= 1, "Trang trước")}
       <strong>${current}/${pages}</strong>
