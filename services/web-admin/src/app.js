@@ -7547,13 +7547,19 @@ function renderDashboard() {
   renderStatusBreakdown();
   renderRecommendations(attentionProjects);
   renderProjectHealthList(sorted);
-  renderStatusChart();
-  renderDeadlineChart();
-  renderPmChart();
+  // UI mới giữ 3 biểu đồ trong mục thu gọn: chỉ vẽ khi người dùng mở details,
+  // tránh chart tính kích thước trong khối đang ẩn. UI cũ vẫn vẽ như trước.
+  const analysisVisible = !todayProjectsUiReady() || document.querySelector("#todayAnalysis")?.open === true;
+  if (analysisVisible) {
+    renderStatusChart();
+    renderDeadlineChart();
+    renderPmChart();
+  }
   renderCommandCenter(attentionProjects);
   renderOperationsToday();
   applySummaryRoleLayout();
   renderConversationGreeting();
+  renderOrganizedToday();
 }
 
 /* gd-W1a — Trang "Hôm nay" xếp lại theo vai trò và thẻ "Hôm nay của tôi". */
@@ -7854,6 +7860,269 @@ document.addEventListener("submit", handleConversationPreferencesSubmit);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") renderConversationGreeting();
 });
+
+// ----- Hôm nay: một danh sách dự án đang theo dõi + phân tích thu gọn (UI mới) -----
+// Module QldaToday (nạp trước app) chọn/sắp xếp trên chính `projects` đã lọc quyền;
+// app chỉ vẽ. Thiếu module hoặc helper lỗi thì giữ nguyên UI cũ, không chặn Hôm nay.
+const TODAY_PROJECTS_PAGER = "today-projects";
+const TODAY_PROJECT_FILTERS = ["attention", "tracking"];
+const TODAY_ANALYSIS_ROLES = ["project-admin", "department-leadership", "project-manager"];
+const TODAY_ANALYSIS_PANELS = [".panel-status", ".panel-deadline", ".panel-pm"];
+let todayProjectFilter = "attention";
+let todayProjectsUserId = "";
+
+function todayProjectsHelper() {
+  const helper = window.QldaToday;
+  return helper && typeof helper.build === "function" ? helper : null;
+}
+
+function todayProjectsUiReady() {
+  return isConversationUiNew() && Boolean(todayProjectsHelper());
+}
+
+function todayAnalysisAllowed() {
+  return TODAY_ANALYSIS_ROLES.includes(summaryRoleKey());
+}
+
+function todayProjectsModel() {
+  const helper = todayProjectsHelper();
+  if (!helper) return null;
+  try {
+    const model = helper.build({
+      projects: (projects || []).slice(),
+      signalOf: getProjectSignal,
+      progressOf: getProgress,
+      priorityOf: getPriorityScore,
+      isCompleted: isCompletedProject,
+    });
+    if (!model || typeof model !== "object") return null;
+    return {
+      attention: Array.isArray(model.attention) ? model.attention : [],
+      tracking: Array.isArray(model.tracking) ? model.tracking : [],
+      counts: {
+        attention: Number(model.counts?.attention || 0),
+        tracking: Number(model.counts?.tracking || 0),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function todayProjectGuidance(signalKey) {
+  if (signalKey === "overdue") return "Mở dự án để đối chiếu khối lượng còn lại và nguyên nhân chậm.";
+  if (signalKey === "paused") return "Mở dự án để xác nhận vướng mắc trước khi điều chỉnh kế hoạch.";
+  if (signalKey === "due-soon") return "Mở dự án để kiểm tra khối lượng còn lại trước hạn.";
+  return "Mở dự án xem dữ liệu chi tiết.";
+}
+
+function todayProjectRow(item) {
+  const project = item?.project || {};
+  const signal = item?.signal || getProjectSignal(project);
+  const signalKey = String(signal?.key || "active");
+  const progress = Math.round(clampProgressPercent(item?.progress ?? getProgress(project)));
+  const deadline = formatDate(project.endDate);
+  const href = project.id ? escapeHtml(projectDetailHash(project.id)) : "";
+  const row = document.createElement("article");
+  row.className = "today-project-row";
+  row.dataset.projectId = String(project.id ?? "");
+  row.innerHTML = `
+    <div class="main">
+      <span class="status-badge status-${escapeHtml(signalKey)}">${escapeHtml(String(signal?.label || ""))}</span>
+      <h4 class="today-project-name">${escapeHtml(String(project.name || project.projectCode || ""))}</h4>
+      <p class="today-project-meta">${escapeHtml(String(project.manager || "Chưa có PM"))} · ${escapeHtml(String(project.investor || "Chưa có chủ đầu tư"))}</p>
+    </div>
+    <div class="progress">
+      <span class="today-project-progress">${progress}%</span>
+      <div class="progress-track"><div class="progress-fill prog-${escapeHtml(signalKey)}" style="width: ${progress}%"></div></div>
+      <small class="today-project-deadline">${deadline ? `Hạn ${escapeHtml(deadline)}` : "Chưa có hạn"}</small>
+    </div>
+    <p class="guidance">${escapeHtml(todayProjectGuidance(signalKey))}</p>
+    <div class="actions">
+      ${href ? `<a class="ghost-button today-project-open" href="${href}">Mở dự án</a>` : ""}
+    </div>
+  `;
+  return row;
+}
+
+function onTodayProjectsClick(event) {
+  const button = event.target.closest("[data-today-project-filter]");
+  if (!button) return;
+  const next = String(button.dataset.todayProjectFilter || "");
+  if (!TODAY_PROJECT_FILTERS.includes(next) || next === todayProjectFilter) return;
+  todayProjectFilter = next;
+  resetClientPage(TODAY_PROJECTS_PAGER);
+  renderOrganizedToday();
+}
+
+function ensureTodayProjectsSection() {
+  let section = document.querySelector("#todayProjectsSection");
+  if (section) return section;
+  section = document.createElement("section");
+  section.id = "todayProjectsSection";
+  section.className = "today-projects-section";
+  section.setAttribute("aria-labelledby", "todayProjectsHeading");
+  section.innerHTML = `
+    <div class="today-projects-heading">
+      <p class="eyebrow">Danh mục</p>
+      <h3 id="todayProjectsHeading">Dự án đang theo dõi</h3>
+      <p class="today-projects-note">Chỉ gồm dự án chưa hoàn thành trong phạm vi quyền của bạn.</p>
+    </div>
+    <div class="today-project-filters" role="group" aria-label="Lọc dự án đang theo dõi"></div>
+    <div class="today-project-list" id="todayProjectList"></div>
+    <footer class="today-projects-footer">
+      <a class="ghost-button today-projects-all" href="/qlda">Xem danh mục dự án</a>
+    </footer>
+  `;
+  section.addEventListener("click", onTodayProjectsClick);
+  return section;
+}
+
+function todayProjectsEmptyState(model) {
+  const wrap = document.createElement("div");
+  wrap.className = "empty-state today-projects-empty";
+  if (todayProjectFilter === "attention") {
+    wrap.innerHTML = `
+      <strong>Hiện chưa có dự án cần chú ý theo dữ liệu đã tải.</strong>
+      <p>Vẫn có thể xem các dự án chưa hoàn thành trong phạm vi của bạn.</p>
+      <button class="ghost-button" type="button" data-today-project-filter="tracking">Xem dự án chưa hoàn thành (${model.counts.tracking})</button>
+    `;
+    return wrap;
+  }
+  wrap.innerHTML = `<strong>Chưa có dự án chưa hoàn thành trong phạm vi quyền của bạn.</strong>`;
+  return wrap;
+}
+
+function renderTodayAnalysisCharts() {
+  renderStatusChart();
+  renderDeadlineChart();
+  renderPmChart();
+  [statusChart, deadlineChart, pmChart].forEach((chart) => chart?.resize?.());
+}
+
+function restoreTodayAnalysisPanels() {
+  const grid = document.querySelector("#summaryView .dashboard-grid");
+  if (!grid) return;
+  TODAY_ANALYSIS_PANELS.forEach((selector) => {
+    const panel = document.querySelector(`#todayAnalysis ${selector}`);
+    if (panel) grid.appendChild(panel);
+  });
+}
+
+// Khối phân tích dùng lại đúng 3 panel biểu đồ cũ (di chuyển node, không nhân bản).
+// Chỉ vai trò điều hành danh mục mới thấy; Leader/Support ẩn để ưu tiên tác nghiệp.
+function mountTodayAnalysis(host, section, card) {
+  const existing = document.querySelector("#todayAnalysis");
+  if (!todayAnalysisAllowed()) {
+    if (existing) {
+      restoreTodayAnalysisPanels();
+      existing.remove();
+    }
+    return null;
+  }
+  let details = existing;
+  if (!details) {
+    details = document.createElement("details");
+    details.id = "todayAnalysis";
+    details.className = "today-analysis";
+    details.innerHTML = `
+      <summary>Phân tích danh mục</summary>
+      <div class="today-analysis-grid"></div>
+    `;
+    // Không tự mở sau khi dữ liệu làm mới: chỉ vẽ biểu đồ khi người dùng mở.
+    details.addEventListener("toggle", () => {
+      if (!details.open) return;
+      renderTodayAnalysisCharts();
+      requestAnimationFrame(() => {
+        [statusChart, deadlineChart, pmChart].forEach((chart) => chart?.resize?.());
+      });
+    });
+  }
+  const grid = details.querySelector(".today-analysis-grid");
+  TODAY_ANALYSIS_PANELS.forEach((selector) => {
+    const panel = document.querySelector(`#summaryView .dashboard-grid ${selector}`) || grid.querySelector(selector);
+    if (panel && panel.parentElement !== grid) grid.appendChild(panel);
+  });
+  const anchor = card ? card.nextElementSibling : section.nextElementSibling;
+  if (details.parentElement !== host || details !== anchor) host.insertBefore(details, anchor);
+  return details;
+}
+
+function renderOrganizedToday() {
+  const host = document.querySelector("#summaryView");
+  if (!host) return;
+  if (!todayProjectsUiReady()) {
+    // Helper W2 chưa nạp: giữ UI cũ (biểu đồ + priority + health như trước).
+    host.classList.remove("today-organized");
+    const stale = document.querySelector("#todayProjectsSection");
+    if (stale) stale.remove();
+    const details = document.querySelector("#todayAnalysis");
+    if (details) {
+      restoreTodayAnalysisPanels();
+      details.remove();
+    }
+    return;
+  }
+  const model = todayProjectsModel();
+  if (!model) {
+    host.classList.remove("today-organized");
+    return;
+  }
+  host.classList.add("today-organized");
+
+  // applySummaryRoleLayout đôn priority/health ra khỏi lưới cũ. UI mới đã có danh
+  // sách riêng nên trả chúng về lưới để CSS ẩn cả khối, tránh hiển thị lặp.
+  const legacyGrid = host.querySelector(".dashboard-grid");
+  if (legacyGrid) {
+    Array.from(host.children).forEach((child) => {
+      if (child.classList.contains("panel-priority") || child.classList.contains("panel-health")) {
+        legacyGrid.appendChild(child);
+      }
+    });
+  }
+
+  const userId = String(session?.user?.id ?? "");
+  if (userId !== todayProjectsUserId) {
+    todayProjectsUserId = userId;
+    resetClientPage(TODAY_PROJECTS_PAGER);
+  }
+
+  const section = ensureTodayProjectsSection();
+  const greeting = document.querySelector("#conversationGreeting");
+  if (greeting && greeting.parentElement === host && host.firstElementChild !== greeting) {
+    host.insertBefore(greeting, host.firstElementChild);
+  }
+  const anchor = greeting && greeting.parentElement === host ? greeting.nextElementSibling : host.firstElementChild;
+  if (section !== anchor) host.insertBefore(section, anchor);
+
+  const filterHost = section.querySelector(".today-project-filters");
+  filterHost.innerHTML = [
+    ["attention", "Cần chú ý", model.counts.attention],
+    ["tracking", "Chưa hoàn thành", model.counts.tracking],
+  ].map(([key, label, count]) => `
+    <button class="today-project-filter${key === todayProjectFilter ? " is-active" : ""}" type="button"
+      data-today-project-filter="${key}" aria-pressed="${key === todayProjectFilter}">${label}<span class="today-project-count">${count}</span></button>
+  `).join("");
+
+  const list = section.querySelector(".today-project-list");
+  list.innerHTML = "";
+  const rows = todayProjectFilter === "attention" ? model.attention : model.tracking;
+  const pagerHost = ensurePagerHost(list, "todayProjectsPager");
+  const pageRows = paginateClientRows(TODAY_PROJECTS_PAGER, rows, {
+    host: pagerHost,
+    label: "dự án",
+    rerender: renderOrganizedToday,
+  });
+  pageRows.forEach((item) => list.appendChild(todayProjectRow(item)));
+  if (!rows.length) list.appendChild(todayProjectsEmptyState(model));
+
+  // Lời chào luôn đứng đầu; danh sách ngay sau đó, rồi thẻ "Hôm nay của tôi" (nếu có).
+  const card = document.querySelector("#myTodayCard");
+  if (card && card.parentElement === host && card.previousElementSibling !== section) {
+    host.insertBefore(card, section.nextElementSibling);
+  }
+  mountTodayAnalysis(host, section, card && card.parentElement === host ? card : null);
+}
 
 async function openAttendanceCreateFromRoute(route) {
   const projectId = route?.id;
@@ -27419,6 +27688,7 @@ function switchView(view) {
     pageEyebrow.textContent = "Điều hành theo vai trò";
     pageTitle.textContent = "Hôm nay";
     applySummaryRoleLayout();
+    renderOrganizedToday();
     loadOperationsToday().catch((error) => Toast.info(`Lỗi tải điều hành: ${error.message}`));
   } else if (view === "management") {
     pageEyebrow.textContent = "Điều phối";
