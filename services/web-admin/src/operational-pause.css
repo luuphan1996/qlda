@@ -1,0 +1,59 @@
+/* =====================================================================
+   operational-pause.css — ẩn lối vào các khu vực đang tạm ngưng vận hành.
+   Nguồn sự thật là 4 cờ từ GET /api/projects/runtime-features; app.js gắn
+   class lên <body> (fail-closed: chưa tải được cờ ⇒ coi như đang tạm ngưng).
+   Áp cho cả giao diện classic (styles.css) và giao diện mới (ui-v2/ui-v3)
+   lẫn mobile (mobile-compact/ui-v3-mobile) nên chỉ dùng selector thuộc tính,
+   không phụ thuộc layout cụ thể. KHÔNG ẩn toast/lỗi.
+   ===================================================================== */
+
+/* ---- Việc & duyệt / Giao việc ---------------------------------------- */
+body.work-inbox-paused #appShell a[data-view="work-items"],
+body.work-inbox-paused .nav-list a[data-view="work-items"],
+body.work-inbox-paused nav [data-view="work-items"],
+body.work-inbox-paused [data-mobile-nav="work-items"],
+body.work-inbox-paused [data-mobile-action="work-mine"],
+body.work-inbox-paused [data-mobile-action="work-create"],
+body.work-inbox-paused [data-mobile-today="work"],
+body.work-inbox-paused [data-mytoday-action="work"],
+body.work-inbox-paused [data-command-action="work"],
+body.work-inbox-paused #newWorkItemBtn,
+body.work-inbox-paused #workItemModal,
+body.work-inbox-paused #workActionModal,
+body.work-inbox-paused #workInboxNavCount,
+body.work-inbox-paused #mobileWorkBadge,
+body.work-inbox-paused #workApprovalQueue,
+body.work-inbox-paused #workInboxView {
+  display: none !important;
+}
+
+/* ---- Thông báo: chuông, panel, soạn tin -------------------------------- */
+body.notifications-paused #notifBellBtn,
+body.notifications-paused #notifPanel,
+body.notifications-paused #notifBadge,
+body.notifications-paused #openComposeBtn,
+body.notifications-paused #composeModal,
+body.notifications-paused [data-mobile-action="notifications"] {
+  display: none !important;
+}
+
+/* ---- Trung tâm điều hành hôm nay -------------------------------------- */
+body.operations-center-paused #operationsTodayPanel,
+body.operations-center-paused #qldaCommandCenter,
+body.operations-center-paused [data-command-action="operations"],
+body.operations-center-paused [data-mobile-action="operations"],
+body.operations-center-paused [data-mobile-today="operations"] {
+  display: none !important;
+}
+
+/* ---- Lịch tạo & giao báo cáo (định kỳ) -------------------------------- */
+body.recurring-work-paused #rscSchedulePanel {
+  display: none !important;
+}
+
+/* Mobile: ẩn luôn ô "Hôm nay" nếu không còn số liệu nào để hiện. */
+@media (max-width: 900px) {
+  body.operational-center-paused #mobileTodayBrief:empty {
+    display: none !important;
+  }
+}
