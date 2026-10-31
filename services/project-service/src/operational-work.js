@@ -1,4 +1,9 @@
 const { randomUUID } = require("crypto");
+const {
+  PAUSED_CODE,
+  PAUSED_WORK_ERROR,
+  isOperationalCenterPaused,
+} = require("./operational-feature-policy");
 
 const PRIVILEGED_ROLES = new Set(["project-admin", "department-leadership"]);
 const ROOT_CREATOR_ROLES = new Set(["project-admin", "department-leadership", "project-manager"]);
@@ -301,6 +306,30 @@ function createOperationalWorkService({
   getNonWorkingDaySet,
   getProjectControlRoom,
 }) {
+  // ===== Kill-switch trung tâm điều hành =====
+  // Chốt chặn tầng service: HTTP route đã bị chặn ở server.js, nhưng service này
+  // còn được gọi TRỰC TIẾP từ tiến trình khác (workspace-pilot: tạo việc từ tin
+  // nhắn / biên bản họp). Guard ở đây bảo đảm không có đường nào sinh đầu việc
+  // mới trong thời gian tạm ngưng, kể cả khi gọi ngoài HTTP.
+  function operationalPausedError() {
+    const error = createHttpError(PAUSED_WORK_ERROR, 423);
+    error.code = PAUSED_CODE;
+    return error;
+  }
+
+  function assertOperationalActive() {
+    if (isOperationalCenterPaused()) throw operationalPausedError();
+  }
+
+  // Không tạo đầu việc định kỳ, không gửi nhắc việc (trả object mới mỗi lần gọi
+  // để caller không vô tình chia sẻ/mutate trạng thái chung).
+  function emptyScanResult() {
+    return {
+      materialized: { created: 0, skipped: 0, configurationErrors: 0 },
+      reminders: { created: 0, skipped: 0, recipients: 0 },
+    };
+  }
+
   async function safeNotify(notification, recipients) {
     try {
       return await createNotification(notification, [...new Set((recipients || []).filter(Boolean))]);
@@ -532,6 +561,7 @@ function createOperationalWorkService({
   }
 
   async function createWorkItem(payload, actor) {
+    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền giao đầu việc.", 403);
     validateCorePayload(payload);
     const recipient = payload.recipient || (payload.assigneeId ? { type: "user", id: payload.assigneeId } : null);
@@ -715,6 +745,7 @@ function createOperationalWorkService({
   }
 
   async function transition(id, actor, action, payload = {}) {
+    assertOperationalActive();
     const client = await pool.connect();
     let row;
     let submission = null;
@@ -837,6 +868,7 @@ function createOperationalWorkService({
   }
 
   async function updateWorkItem(id, actor, payload = {}) {
+    assertOperationalActive();
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -1413,6 +1445,7 @@ function createOperationalWorkService({
   }
 
   async function upsertReportFieldTemplate(payload = {}, actor) {
+    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền cấu hình biểu mẫu báo cáo.", 403);
     const name = cleanText(payload.name);
     if (!name) throw createHttpError("Vui lòng nhập tên biểu mẫu.");
@@ -1450,6 +1483,7 @@ function createOperationalWorkService({
   }
 
   async function deleteReportFieldTemplate(id, actor) {
+    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền xoá biểu mẫu báo cáo.", 403);
     if (!ROOT_CREATOR_ROLES.has(roleOf(actor))) {
       const old = await pool.query("SELECT project_id FROM operational_report_field_templates WHERE id=$1", [id]);
@@ -1462,6 +1496,7 @@ function createOperationalWorkService({
   }
 
   async function attachFile(workItemId, attachmentId, purpose, actor) {
+    assertOperationalActive();
     const row = await getWorkItemRow(workItemId);
     if (!row) throw createHttpError("Không tìm thấy đầu việc.", 404);
     if (!await canAccessWorkItem(actor, row, { write: true })) throw createHttpError("Bạn không có quyền đính kèm file cho đầu việc này.", 403);
@@ -1473,6 +1508,7 @@ function createOperationalWorkService({
   }
 
   async function addComment(workItemId, actor, payload = {}) {
+    assertOperationalActive();
     const row = await getWorkItemRow(workItemId);
     if (!row) throw createHttpError("Không tìm thấy đầu việc.", 404);
     if (!await canAccessWorkItem(actor, row)) throw createHttpError("Bạn không có quyền trao đổi trong đầu việc này.", 403);
@@ -1562,6 +1598,7 @@ function createOperationalWorkService({
   }
 
   async function upsertTemplate(payload = {}, actor, id = "") {
+    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền cấu hình lịch báo cáo.", 403);
     const projectId = cleanText(payload.projectId);
     if (!projectId) throw createHttpError("Vui lòng chọn dự án cho lịch báo cáo.");
@@ -1616,6 +1653,7 @@ function createOperationalWorkService({
   }
 
   async function deleteTemplate(id, actor) {
+    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền xoá lịch báo cáo.", 403);
     const row = await pool.query("SELECT project_id FROM operational_work_templates WHERE id=$1", [id]);
     if (!row.rowCount) throw createHttpError("Không tìm thấy lịch báo cáo.", 404);
@@ -1627,6 +1665,9 @@ function createOperationalWorkService({
   // Opt-in: only projects with an active schedule row in operational_work_templates
   // get auto-generated reports. Time / weekdays / deadline come from that row.
   async function materializeRecurringWork(now = new Date()) {
+    // Tạm ngưng: trả 0 NGAY, trước mọi truy vấn template/recipient và trước khi
+    // mở transaction — không đọc, không ghi, không phát thông báo.
+    if (isOperationalCenterPaused()) return { created: 0, skipped: 0, configurationErrors: 0 };
     const local = vietnamParts(now);
     const templates = await pool.query(
       `SELECT t.*, p.name AS project_name
@@ -1707,6 +1748,8 @@ function createOperationalWorkService({
   }
 
   async function scanReminders(now = new Date()) {
+    // Tạm ngưng: không quét đầu việc đến hạn, không gửi nhắc việc.
+    if (isOperationalCenterPaused()) return { created: 0, skipped: 0, recipients: 0 };
     const rows = await pool.query(
       `${WORK_ITEM_SELECT}
        WHERE wi.status = ANY($1::text[]) AND wi.origin = 'manual' AND wi.due_at <= $2`,
@@ -1734,6 +1777,9 @@ function createOperationalWorkService({
   }
 
   async function scan(now = new Date()) {
+    // Tạm ngưng: worker vẫn được gọi (dùng chung với scan deadline/champion),
+    // nhưng phần đầu việc định kỳ + nhắc việc trả rỗng và KHÔNG chạm DB.
+    if (isOperationalCenterPaused()) return emptyScanResult();
     const materialized = await materializeRecurringWork(now);
     const reminders = await scanReminders(now);
     return { materialized, reminders };

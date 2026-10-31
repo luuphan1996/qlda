@@ -22,6 +22,13 @@ const {
   actorAssignmentPatterns,
 } = require("./access-scope");
 const { createOperationalWorkService } = require("./operational-work");
+const {
+  PAUSED_CODE: OPERATIONAL_PAUSED_CODE,
+  PAUSED_WORK_ERROR: OPERATIONAL_PAUSED_WORK_ERROR,
+  PAUSED_NOTIFICATION_ERROR: OPERATIONAL_PAUSED_NOTIFICATION_ERROR,
+  getRuntimeFeatures,
+  isOperationalCenterPaused,
+} = require("./operational-feature-policy");
 const { buildExecutiveActions } = require("./executive-actions");
 const { progress: buildDetailedSCurve } = require("../../../platforms/shared-libraries/node/project-scurve");
 const { isCompanyAttendance } = require("../../../platforms/shared-libraries/node/attendance-personnel");
@@ -3650,6 +3657,10 @@ async function resolveRecipients({ scope, projectId, roleKey, userIds }) {
 
 // Tạo thông báo + fan-out tới người nhận. Trả về số người nhận.
 async function createNotification(notif, recipientIds) {
+  // Kill-switch: chặn NGAY ĐẦU, trước mọi truy vấn/INSERT/fan-out. Nhờ vậy mọi
+  // nguồn (manual, sự kiện dự án, cảnh báo sức khoẻ, champion, deadline, đầu việc
+  // định kỳ) đều dừng phát thông báo mà không phải sửa từng luồng.
+  if (isOperationalCenterPaused()) return { id: null, recipients: 0 };
   if (notif.projectId && projectNotificationPolicy.isExecutionReminder(notif)) {
     const current = await pool.query("SELECT status, completed FROM projects WHERE id=$1", [notif.projectId]);
     if (!current.rowCount || projectNotificationPolicy.isCompleted(current.rows[0])) return { id: null, recipients: 0 };
@@ -5901,6 +5912,47 @@ async function applyBuilderPayloadOnApproval(projectId, versionId, actor) {
 function isCompletedProjectRow(project) {
   if (!project) return false;
   return project.status === "completed" || project.completed === true;
+}
+
+// ===== Kill-switch trung tâm điều hành =====
+// 423 Locked: giữ đúng contract JSON đã thoả thuận (error + code) để frontend
+// nhận diện được trạng thái tạm ngưng thay vì hiểu nhầm là lỗi quyền.
+function sendOperationalPaused(res, message) {
+  sendJson(res, 423, { error: message, code: OPERATIONAL_PAUSED_CODE });
+}
+
+function emptyOperationsToday(actor = null) {
+  // Cùng bộ khoá với listOperationsToday() để UI đọc không lỗi khi tạm ngưng;
+  // mọi số đếm = 0, không đưa tồn đọng cũ vào hàng đợi.
+  return {
+    generatedAt: new Date().toISOString(),
+    roleKey: actor?.role_key || "",
+    paused: true,
+    totals: {
+      all: 0,
+      high: 0,
+      medium: 0,
+      byCategory: {},
+      queues: { overdue: 0, dueToday: 0, blocked: 0, awaitingApproval: 0, attention: 0 },
+    },
+    selectedCategory: "all",
+    selectedQueue: "all",
+    filteredTotal: 0,
+    limit: 80,
+    returned: 0,
+    limited: false,
+    notificationStats: { created: 0, skipped: 0, recipients: 0, urgentAlerts: 0, mediumAlerts: 0, notifiableAlerts: 0 },
+    items: [],
+    closedProjectPendingApprovals: { total: 0, projects: [] },
+  };
+}
+
+function emptyWorkScanResult() {
+  // Không tạo đầu việc định kỳ, không gửi nhắc việc; giữ nguyên dữ liệu cũ.
+  return {
+    materialized: { created: 0, skipped: 0, configurationErrors: 0 },
+    reminders: { created: 0, skipped: 0, recipients: 0 },
+  };
 }
 
 async function listOperationsToday(actor = null, options = {}) {
@@ -18187,16 +18239,22 @@ async function handleRequest(req, res) {
         sendJson(res, 403, { error: "Worker token không hợp lệ" });
         return;
       }
+      // Khi tạm ngưng: vẫn chạy các scan nghiệp vụ riêng (deadline dự án, champion)
+      // vì chúng phục vụ cảnh báo/khác ngoài trung tâm điều hành; phần tạo đầu việc
+      // định kỳ + nhắc việc + hàng đợi "Hôm nay" trả rỗng, không phát thông báo.
+      // Worker daemon KHÔNG bị dừng (dùng chung cho các scan khác).
+      const operationalPaused = isOperationalCenterPaused();
       await scanDeadlines();
       await scanSurveyChampion();
-      const workItems = await operationalWork.scan();
-      const result = await listOperationsToday(null, { notify: true });
+      const workItems = operationalPaused ? emptyWorkScanResult() : await operationalWork.scan();
+      const result = operationalPaused ? emptyOperationsToday(null) : await listOperationsToday(null, { notify: true });
       sendJson(res, 200, {
         status: "ok",
         generatedAt: result.generatedAt,
         totals: result.totals,
         notificationStats: result.notificationStats,
         workItems,
+        operationalPaused,
       });
       return;
     }
@@ -18213,6 +18271,15 @@ async function handleRequest(req, res) {
 
     if (accountStartupStep(actor)) {
       sendJson(res, 403, { code:"ACCOUNT_SETUP_REQUIRED", step:accountStartupStep(actor), error:"Hoàn tất xác minh email và thông tin cá nhân trước khi vào quản lý dự án." }); return;
+    }
+
+    // Công tắc tính năng điều hành cho UI — contract ĐÃ CHỐT với frontend:
+    // GET /api/projects/runtime-features -> 4 boolean. Đặt sau xác thực + kiểm tra
+    // đổi mật khẩu/thiết lập tài khoản, TRƯỚC các route projectId chung để
+    // "runtime-features" không bị hiểu nhầm là mã dự án.
+    if (req.method === "GET" && parts[0] === "projects" && parts[1] === "runtime-features" && parts.length === 2) {
+      sendJson(res, 200, getRuntimeFeatures());
+      return;
     }
 
     // Memo quyền dự án chỉ cho request đọc: request ghi có thể đổi thành viên
@@ -18425,6 +18492,10 @@ async function handleRequest(req, res) {
       }
     }
     if (parts[0] === "projects" && parts[1] === "work-items") {
+      // Kill-switch: chặn TOÀN BỘ API đầu việc điều hành (list/detail/tạo/sửa/
+      // chuyển trạng thái/bình luận/tệp/báo cáo) TRƯỚC khi đọc body hoặc ghi dữ
+      // liệu, để không phát sinh side effect trong thời gian tạm ngưng.
+      if (isOperationalCenterPaused()) { sendOperationalPaused(res, OPERATIONAL_PAUSED_WORK_ERROR); return; }
       const workItemId = parts[2] || "";
       const action = parts[3] || "";
       if (!workItemId && req.method === "GET") {
@@ -18495,6 +18566,9 @@ async function handleRequest(req, res) {
     }
 
     if (parts[0] === "projects" && parts[1] === "work-item-templates") {
+      // Mẫu đầu việc là nguồn sinh việc định kỳ: chỉ chặn ghi khi tạm ngưng,
+      // vẫn cho đọc để không vỡ màn hình cấu hình đang mở.
+      if (req.method !== "GET" && isOperationalCenterPaused()) { sendOperationalPaused(res, OPERATIONAL_PAUSED_WORK_ERROR); return; }
       const templateId = parts[2] || "";
       if (!templateId && req.method === "GET") {
         sendJson(res, 200, await operationalWork.listTemplates(actor, { projectId: url.searchParams.get("projectId") || "" }));
@@ -18521,6 +18595,8 @@ async function handleRequest(req, res) {
     }
 
     if (parts[0] === "projects" && parts[1] === "report-field-templates") {
+      // Biểu mẫu báo cáo thuộc cụm tính năng điều hành: đọc vẫn được, ghi thì 423.
+      if (req.method !== "GET" && isOperationalCenterPaused()) { sendOperationalPaused(res, OPERATIONAL_PAUSED_WORK_ERROR); return; }
       const templateId = parts[2] || "";
       if (!templateId && req.method === "GET") {
         sendJson(res, 200, await operationalWork.listReportFieldTemplates(actor, { projectId: url.searchParams.get("projectId") || "" }));
@@ -18547,6 +18623,12 @@ async function handleRequest(req, res) {
     }
 
     if (parts[0] === "projects" && parts[1] === "operations" && parts[2] === "today" && req.method === "GET") {
+      // Tạm ngưng: trả shape rỗng tương thích UI, không tính sức khoẻ dự án, không
+      // đưa tồn đọng cũ vào hàng đợi và không sinh thông báo (không side effect).
+      if (isOperationalCenterPaused()) {
+        sendJson(res, 200, emptyOperationsToday(actor));
+        return;
+      }
       sendJson(res, 200, await listOperationsToday(actor, {
         category: url.searchParams.get("category") || "",
         queue: url.searchParams.get("queue") || "",
@@ -19400,6 +19482,14 @@ async function handleRequest(req, res) {
 
     // ============ NOTIFICATIONS ROUTES ============
     if (parts[0] === "notifications") {
+      // Kill-switch: ẩn toàn bộ thông báo cũ khi đọc (không xoá dữ liệu), chặn
+      // mọi thao tác đánh dấu đã đọc/soạn-gửi bằng 423 trước khi đọc body.
+      if (isOperationalCenterPaused()) {
+        if (req.method === "GET" && !parts[1]) { sendJson(res, 200, []); return; }
+        if (req.method === "GET" && parts[1] === "unread-count") { sendJson(res, 200, { count: 0 }); return; }
+        sendOperationalPaused(res, OPERATIONAL_PAUSED_NOTIFICATION_ERROR);
+        return;
+      }
       // GET /notifications  -> danh sách của tôi
       if (!parts[1] && req.method === "GET") {
         sendJson(res, 200, await listNotificationsForUser(actor, { limit: 40 }));
