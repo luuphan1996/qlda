@@ -5351,6 +5351,7 @@ async function showApp() {
   document.querySelector('#mobileSidebarBtn')?.classList.remove('is-hidden');
   renderSessionUser();
   applyAssetManagementAccess();
+  renderConversationGreeting();
   const canUseWorkInbox = !workInboxPaused() && ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"].includes(session?.user?.roleKey || "");
   document.querySelector('[data-view="work-items"]')?.classList.toggle("is-hidden", !canUseWorkInbox);
   document.querySelector('[data-mobile-nav="work-items"]')?.classList.toggle("is-hidden", !canUseWorkInbox);
@@ -5432,6 +5433,7 @@ async function handleLogout() {
   projectOperationalWorkItems = [];
   projectOperationalWorkSummary = {};
   selectedProjectId = "";
+  document.querySelector("#conversationGreeting")?.remove();
   renderAll();
   showLogin();
 }
@@ -7551,6 +7553,7 @@ function renderDashboard() {
   renderCommandCenter(attentionProjects);
   renderOperationsToday();
   applySummaryRoleLayout();
+  renderConversationGreeting();
 }
 
 /* gd-W1a — Trang "Hôm nay" xếp lại theo vai trò và thẻ "Hôm nay của tôi". */
@@ -7691,6 +7694,162 @@ function applySummaryRoleLayout() {
     if (priority) host.insertBefore(priority, operations ? operations.nextElementSibling : host.firstElementChild);
   }
 }
+
+// ----- Lời chào / cách xưng hô theo tài khoản (chỉ UI mới html.v3) -----
+// Preference chỉ nằm trong localStorage của trình duyệt hiện tại, khóa theo id
+// tài khoản. Không ghi hồ sơ lên server và không mượn username khi thiếu id —
+// nếu thiếu id thì coi như chưa có preference, tránh lẫn sang tài khoản khác.
+function isConversationUiNew() {
+  return document.documentElement.classList.contains("v3");
+}
+
+function conversationPreferencesKey() {
+  const userId = session?.user?.id;
+  if (userId === undefined || userId === null || String(userId).trim() === "") return "";
+  return `tkda.conversation.${String(userId)}`;
+}
+
+function normalizeConversationDisplayName(value) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  return Array.from(text).slice(0, 40).join("").trim();
+}
+
+function normalizeConversationHonorific(value) {
+  const picked = String(value || "").trim().toLowerCase();
+  return ["", "anh", "chị", "em"].includes(picked) ? picked : "";
+}
+
+function readConversationPreferences() {
+  const fallback = { displayName: "", honorific: "" };
+  const key = conversationPreferencesKey();
+  if (!key) return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return {
+      displayName: normalizeConversationDisplayName(parsed?.displayName),
+      honorific: normalizeConversationHonorific(parsed?.honorific),
+    };
+  } catch {
+    // Chế độ riêng tư / localStorage bị chặn: dùng lời chào mặc định.
+    return fallback;
+  }
+}
+
+function getConversationModel() {
+  const helper = window.QldaConversation;
+  if (!helper || typeof helper.greeting !== "function" || !session?.user) return null;
+  const prefs = readConversationPreferences();
+  try {
+    const greeting = helper.greeting({
+      fullName: session.user.fullName || "",
+      displayName: prefs.displayName,
+      honorific: prefs.honorific,
+      now: new Date(),
+    });
+    if (!greeting || typeof greeting !== "object") return null;
+    return { prefs, greeting };
+  } catch {
+    return null;
+  }
+}
+
+function renderConversationGreeting() {
+  const host = document.querySelector("#summaryView");
+  const existing = document.querySelector("#conversationGreeting");
+  if (!host || !isConversationUiNew()) {
+    existing?.remove();
+    return;
+  }
+  const model = getConversationModel();
+  if (!model) {
+    // Helper W1 chưa nạp: giữ UI cũ thay vì dựng lời chào nửa vời.
+    existing?.remove();
+    return;
+  }
+  const userId = String(session?.user?.id ?? "");
+  let section = existing;
+  if (!section || section.dataset.userId !== userId) {
+    section?.remove();
+    section = document.createElement("section");
+    section.className = "conversation-greeting";
+    section.id = "conversationGreeting";
+    section.dataset.userId = userId;
+    section.innerHTML = `
+      <div class="conversation-greeting-copy">
+        <h2></h2>
+        <p class="conversation-greeting-lead"></p>
+      </div>
+      <div class="conversation-actions">
+        <button class="ghost-button" type="button" data-conversation-action="projects">Xem dự án</button>
+      </div>
+      <details class="conversation-preferences">
+        <summary>Cách xưng hô</summary>
+        <form class="conversation-preferences-fields">
+          <label>Tên hiển thị<input type="text" name="displayName" maxlength="40" autocomplete="off"></label>
+          <label>Xưng hô
+            <select name="honorific">
+              <option value="">Không chọn</option>
+              <option value="anh">Anh</option>
+              <option value="chị">Chị</option>
+              <option value="em">Em</option>
+            </select>
+          </label>
+          <button class="ghost-button conversation-preferences-save" type="submit">Lưu</button>
+          <p class="conversation-preferences-note">Chỉ lưu trên trình duyệt này cho tài khoản hiện tại.</p>
+        </form>
+      </details>
+    `;
+    host.insertBefore(section, host.firstElementChild);
+  } else if (host.firstElementChild !== section) {
+    // applySummaryRoleLayout có thể đôn thẻ khác lên đầu; lời chào luôn đứng đầu.
+    host.insertBefore(section, host.firstElementChild);
+  }
+  const title = section.querySelector(".conversation-greeting-copy h2");
+  const lead = section.querySelector(".conversation-greeting-lead");
+  if (title) title.textContent = String(model.greeting.title || "");
+  if (lead) lead.textContent = String(model.greeting.lead || "");
+  const nameInput = section.querySelector('[name="displayName"]');
+  const honorificSelect = section.querySelector('[name="honorific"]');
+  if (nameInput && document.activeElement !== nameInput) nameInput.value = model.prefs.displayName;
+  if (honorificSelect && document.activeElement !== honorificSelect) honorificSelect.value = model.prefs.honorific;
+}
+
+function handleConversationGreetingClick(event) {
+  const button = event.target.closest("[data-conversation-action]");
+  if (!button) return;
+  if (button.dataset.conversationAction === "projects") {
+    navigateToRoute("/qlda").catch((error) => Toast.error(error.message));
+  }
+}
+
+function handleConversationPreferencesSubmit(event) {
+  const form = event.target.closest?.(".conversation-preferences-fields");
+  if (!form) return;
+  event.preventDefault();
+  const key = conversationPreferencesKey();
+  if (!key) return;
+  const prefs = {
+    displayName: normalizeConversationDisplayName(form.querySelector('[name="displayName"]')?.value),
+    honorific: normalizeConversationHonorific(form.querySelector('[name="honorific"]')?.value),
+  };
+  try {
+    localStorage.setItem(key, JSON.stringify(prefs));
+  } catch {
+    // Không lưu được (chế độ riêng tư): giữ nguyên preference cũ, không báo lỗi ồn.
+    return;
+  }
+  renderConversationGreeting();
+  if (document.querySelector("#controlRoomTriage")) renderOperationsTriage(getOperationsDiagnosis());
+  if (document.querySelector("#leaderCostList")) renderLeaderCosts();
+}
+
+document.addEventListener("click", handleConversationGreetingClick);
+document.addEventListener("submit", handleConversationPreferencesSubmit);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") renderConversationGreeting();
+});
 
 async function openAttendanceCreateFromRoute(route) {
   const projectId = route?.id;
@@ -9902,15 +10061,68 @@ function getOperationsDiagnosis() {
     cost: controlRoomCost, costAllowed: hasFullProjectCostAccess() });
 }
 
+function renderTriageLegacyRow(item) {
+  return `<article class="triage-row triage-${escapeHtml(item.severity)}">
+    <div><span class="triage-tag">${item.group === "data" ? "DỮ LIỆU" : item.group === "schedule" ? "TIẾN ĐỘ" : "CHI PHÍ"}</span><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.evidence || "")}</p>
+    <small>Phụ trách: ${escapeHtml(item.owner)} · ${item.severity === "high" ? "Ưu tiên xử lý hôm nay" : "Cần xác minh / bổ sung"}</small></div>
+    <div><ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol><button class="ghost-button" type="button" data-open-detail-tab="${escapeHtml(item.actionTab)}">Mở nơi xử lý →</button></div></article>`;
+}
+
+// CTA chỉ trỏ tới tab người dùng thật sự mở được. Tab "cost" còn phải qua
+// canViewProjectCost; không cấp quyền chỉ vì câu hướng dẫn có nhắc chi phí.
+function conversationAllowedTriageActions(actions) {
+  const allowedTabs = new Set(getMobileProjectSections().map((section) => section.key));
+  const costAllowed = canViewProjectCost(getSelectedProject());
+  const seen = new Set();
+  const out = [];
+  (Array.isArray(actions) ? actions : []).forEach((action) => {
+    const tab = String(action?.tab || "").trim();
+    if (!tab || seen.has(tab) || !allowedTabs.has(tab)) return;
+    if (tab === "cost" && !costAllowed) return;
+    seen.add(tab);
+    out.push({ tab, label: String(action?.label || "Xem chi tiết") });
+  });
+  return out;
+}
+
+function renderOperationsTriageLegacy(host, groups, rows) {
+  host.innerHTML = `<div class="triage-filters" role="group" aria-label="Lọc vấn đề">${groups.map(([key, label, count]) => `<button type="button" data-triage-filter="${key}" aria-pressed="${controlRoomFilter === key}">${label}<b>${count}</b></button>`).join("")}</div>
+    <p class="triage-note">${projectControlRoom?.generatedAt ? `Cập nhật ${escapeHtml(new Date(projectControlRoom.generatedAt).toLocaleString("vi-VN"))}. ` : ""}Số đếm là vấn đề, một việc có thể vừa thiếu dữ liệu vừa chậm. ${hasFullProjectCostAccess() ? "Tiền đối chiếu từng dòng dự toán; quỹ công được theo dõi riêng." : "Số tiền chi phí ẩn theo quyền truy cập."}</p>
+    ${rows.length ? rows.slice(0, 5).map(renderTriageLegacyRow).join("") + (rows.length > 5 ? `<details class="triage-more"><summary>Xem thêm ${rows.length - 5} vấn đề</summary>${rows.slice(5).map(renderTriageLegacyRow).join("")}</details>` : "") : `<p class="empty-hint">Không phát hiện vấn đề trong nhóm này từ dữ liệu đã tải.</p>`}`;
+}
+
 function renderOperationsTriage(diagnosis) {
   const host = document.querySelector("#controlRoomTriage");
   if (!host) return;
   const groups = [["all", "Tất cả", diagnosis.items.length], ["data", "Thiếu / lỗi dữ liệu", diagnosis.counts.data], ["schedule", "Chậm / đang vướng", diagnosis.counts.schedule], ["cost", "Vượt tiền / ngày công", diagnosis.counts.cost]];
   const rows = diagnosis.items.filter((x) => controlRoomFilter === "all" || x.group === controlRoomFilter);
-  const renderRow = (item) => `<article class="triage-row triage-${escapeHtml(item.severity)}">
-    <div><span class="triage-tag">${item.group === "data" ? "DỮ LIỆU" : item.group === "schedule" ? "TIẾN ĐỘ" : "CHI PHÍ"}</span><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.evidence || "")}</p>
-    <small>Phụ trách: ${escapeHtml(item.owner)} · ${item.severity === "high" ? "Ưu tiên xử lý hôm nay" : "Cần xác minh / bổ sung"}</small></div>
-    <div><ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol><button class="ghost-button" type="button" data-open-detail-tab="${escapeHtml(item.actionTab)}">Mở nơi xử lý →</button></div></article>`;
+  const helper = window.QldaConversation;
+  // Classic hoặc thiếu helper W1: giữ nguyên cách render cũ, kể cả steps/CTA cũ.
+  const model = isConversationUiNew() && helper && typeof helper.guidance === "function" ? getConversationModel() : null;
+  if (!model) {
+    renderOperationsTriageLegacy(host, groups, rows);
+    return;
+  }
+  const renderRow = (item) => {
+    let guide = null;
+    try {
+      guide = helper.guidance(item, { subject: String(model.greeting.subject || "") });
+    } catch {
+      guide = null;
+    }
+    if (!guide || typeof guide !== "object" || (!guide.title && !guide.body && !Array.isArray(guide.actions))) {
+      return renderTriageLegacyRow(item);
+    }
+    const actions = conversationAllowedTriageActions(guide.actions);
+    const tag = item.group === "data" ? "DỮ LIỆU" : item.group === "schedule" ? "TIẾN ĐỘ" : "CHI PHÍ";
+    return `<article class="triage-row triage-${escapeHtml(item.severity)}">
+      <div><span class="triage-tag">${tag}</span><strong>${escapeHtml(guide.title || item.title)}</strong>
+      ${guide.body ? `<p>${escapeHtml(guide.body)}</p>` : ""}
+      ${item.evidence ? `<p class="conversation-evidence">${escapeHtml(item.evidence)}</p>` : ""}
+      ${guide.followUp ? `<p class="conversation-follow-up">${escapeHtml(guide.followUp)}</p>` : ""}
+      <small>Phụ trách: ${escapeHtml(item.owner)} · ${item.severity === "high" ? "Ưu tiên xử lý hôm nay" : "Cần xác minh / bổ sung"}</small></div>
+      <div>${actions.length ? `<div class="conversation-actions">${actions.map((action) => `<button class="ghost-button" type="button" data-open-detail-tab="${escapeHtml(action.tab)}">${escapeHtml(action.label)}</button>`).join("")}</div>` : ""}</div></article>`;
+  };
   host.innerHTML = `<div class="triage-filters" role="group" aria-label="Lọc vấn đề">${groups.map(([key, label, count]) => `<button type="button" data-triage-filter="${key}" aria-pressed="${controlRoomFilter === key}">${label}<b>${count}</b></button>`).join("")}</div>
     <p class="triage-note">${projectControlRoom?.generatedAt ? `Cập nhật ${escapeHtml(new Date(projectControlRoom.generatedAt).toLocaleString("vi-VN"))}. ` : ""}Số đếm là vấn đề, một việc có thể vừa thiếu dữ liệu vừa chậm. ${hasFullProjectCostAccess() ? "Tiền đối chiếu từng dòng dự toán; quỹ công được theo dõi riêng." : "Số tiền chi phí ẩn theo quyền truy cập."}</p>
     ${rows.length ? rows.slice(0, 5).map(renderRow).join("") + (rows.length > 5 ? `<details class="triage-more"><summary>Xem thêm ${rows.length - 5} vấn đề</summary>${rows.slice(5).map(renderRow).join("")}</details>` : "") : `<p class="empty-hint">Không phát hiện vấn đề trong nhóm này từ dữ liệu đã tải.</p>`}`;
@@ -16924,6 +17136,16 @@ function renderLeaderCosts() {
     return;
   }
   if (empty) empty.style.display = "none";
+  const conversationUiNew = isConversationUiNew();
+  const conversationModel = conversationUiNew ? getConversationModel() : null;
+  let approvalHintText = "";
+  if (conversationModel && typeof window.QldaConversation?.approvalHint === "function") {
+    try {
+      approvalHintText = String(window.QldaConversation.approvalHint({ subject: String(conversationModel.greeting.subject || "") }) || "").trim();
+    } catch {
+      approvalHintText = "";
+    }
+  }
   list.innerHTML = items.map((item, index) => {
     const amount = getLeaderCostAmount(item);
     const statusLabel = getLeaderCostStatusLabel(item.status);
@@ -16933,7 +17155,16 @@ function renderLeaderCosts() {
     const lineCount = Array.isArray(item.lines) ? item.lines.length : 1;
     const canApprove = canApproveLeaderCostItem(item);
     const canDelete = canDeleteCostRequest(item);
-    const approveTitle = canAdminApproveLeaderCost(item) ? "Admin duyệt cuối và gán dự toán" : "PM duyệt";
+    const canAdminApprove = canAdminApproveLeaderCost(item);
+    const approveTitle = canAdminApprove ? "Admin duyệt cuối và gán dự toán" : "PM duyệt";
+    const approveButton = canApprove
+      ? (conversationUiNew
+        ? `<button class="icon-button" data-cost-action="approve-leader" data-id="${item.id}" title="${approveTitle}">✓<span class="conversation-approval-label">${escapeHtml(canAdminApprove ? "Duyệt & gán dự toán" : "PM duyệt")}</span></button>`
+        : `<button class="icon-button" data-cost-action="approve-leader" data-id="${item.id}" title="${approveTitle}">✓</button>`)
+      : "";
+    const approvalHint = conversationUiNew && canApprove && approvalHintText
+      ? `<p class="conversation-approval-hint">${escapeHtml(approvalHintText)}</p>`
+      : "";
     return `
       <tr class="payment-row ${statusClass}" data-cost-view="leader" data-id="${item.id}" title="Bấm để xem chi tiết">
         <td>${index + 1}</td>
@@ -16945,9 +17176,10 @@ function renderLeaderCosts() {
         <td><strong>${formatMoney(amount)} đ</strong></td>
         <td><span class="status-pill ${statusClass}">${statusLabel}</span></td>
         <td>
+          ${approvalHint}
           <div class="row-actions">
             ${canSubmitLeaderCostItem(item) ? `<button class="icon-button" data-cost-action="submit-leader" data-id="${item.id}" title="Gửi duyệt">↗</button>` : ""}
-            ${canApprove ? `<button class="icon-button" data-cost-action="approve-leader" data-id="${item.id}" title="${approveTitle}">✓</button>` : ""}
+            ${approveButton}
             ${canRejectLeaderCostItem(item) ? `<button class="icon-button danger" data-cost-action="reject-leader" data-id="${item.id}" title="Từ chối">×</button>` : ""}
             ${canDelete ? `<button class="icon-button danger" data-cost-action="delete-leader" data-id="${item.id}" title="Xóa phiếu ${item.status === "approved" ? "đã duyệt" : "bị từ chối"}">🗑</button>` : ""}
           </div>
