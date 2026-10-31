@@ -95,6 +95,13 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 - Architect tự chạy `npm run check` exit 0; `git diff --check` exit 0; Playwright `check.cjs` exit 0 (1280/1366/1920/2560/3840 và mobile390 × light/dark, không tràn ngang/lỗi JS). Kiểm tương tác cả 5 mục không đổi kích thước, focus2px, reduced-motion0s, badge đỏ/trắng. So sánh computed style menu classic/mobile với CSS baseline không đổi.
 - Script, ảnh, kết quả: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/menu-chinh-noi-bat/`. Stack thử39580; chặn request ghi. Chưa push hoặc triển khai production.
 
+### Khôi phục menu chính giãn đều sau PR #14
+
+- Phiên `menu-chinh-dan-deu`, branch `fix/menu-chinh-dan-deu`, base `0ba2951446918d5be4a90ee71476e3baecd6f6a4`; người dùng đã duyệt giữ màu/viền nhưng khôi phục bố cục trải đều.
+- Khảo sát chỉ đọc `nav-fill-survey`, attempt1, session `sa-0-cc139b48`; Architect xác minh diff PR14: `flex:0 0 auto` làm tab co cụm về trái. Bản vá nhỏ do Architect sửa một rule: `flex:1 1 0`, `min-width:0`, căn giữa nhãn; không đổi màu, route/quyền hoặc CSS mobile/classic. Tăng cache CSS trong index.html.
+- Architect tự kiểm `npm run check` exit0; Playwright `menu-chinh-dan-deu/check.cjs` exit0: 933/1040/1280/1366/1920/2560/3840 × sáng/tối, các tab rộng bằng nhau, đầu/cuối bám mép nav (gap0), nội dung nằm trong tab, không tràn ngang/lỗi JS. Mobile390 không đổi. Kiểm tương tác lại cả 5 mục, active màu đúng và kích thước ổn định; classic/mobile computed styles so với baseline không đổi.
+- Bằng chứng: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/menu-chinh-dan-deu/` và `menu-chinh-noi-bat/interaction-results.json`. Stack thử39580, chặn request ghi. Chưa push/triển khai production.
+
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 
 | Việc | Trạng thái | Bằng chứng / giới hạn |
