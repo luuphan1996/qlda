@@ -16582,7 +16582,20 @@ function renderPaymentRows() {
     const lines = getPaymentDetailLines(item);
     lines.forEach((line, lineIndex) => rows.push({ item, line, lineIndex }));
   });
-  body.innerHTML = rows.map(({ item, line, lineIndex }, index) => {
+  // Phân trang client: bảng chỉ để xem (thao tác qua modal), nên cắt trang chỉ
+  // ảnh hưởng phần hiển thị. STT giữ index gốc trong toàn bộ danh sách, còn
+  // trạng thái rỗng/tổng số vẫn tính trên `rows` đầy đủ.
+  const paymentPagerSignature = [selectedProjectId, month, activeCostTab].join("|");
+  if (renderPaymentRows.__pagerSignature !== paymentPagerSignature) {
+    resetClientPage("cost-payments");
+    renderPaymentRows.__pagerSignature = paymentPagerSignature;
+  }
+  const paymentPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "paymentRowsPager");
+  const indexedRows = rows.map((entry, index) => ({ ...entry, index }));
+  const pagedRows = paginateClientRows("cost-payments", indexedRows, {
+    host: paymentPagerHost, label: "khoản", rerender: renderPaymentRows,
+  });
+  body.innerHTML = pagedRows.map(({ item, line, lineIndex, index }) => {
     const evidenceCount = (line.evidence || []).length;
     const statusLabel = getPaymentStatusLabel(item.status);
     const statusClass = getPaymentStatusClass(item.status);
@@ -17346,7 +17359,19 @@ function renderEstimateRows() {
     setActiveBtn.classList.toggle("is-hidden", !canEditProjectEstimate() || !versionId || versionId === view.activeVersionId);
   }
   const rows = getEstimateRowsForVersion(versionId);
-  body.innerHTML = renderEstimateTableRows(rows);
+  // Phân trang client: bảng dự toán là bảng xem (mọi chỉnh sửa đi qua modal
+  // nhập/dán Excel đọc từ state), nên chỉ cắt phần hiển thị. Tổng ở tfoot và
+  // các cột Đã chi/Còn lại vẫn tính trên toàn bộ `rows`.
+  const estimatePagerSignature = [selectedProjectId, versionId, activeCostTab].join("|");
+  if (renderEstimateRows.__pagerSignature !== estimatePagerSignature) {
+    resetClientPage("cost-estimate");
+    renderEstimateRows.__pagerSignature = estimatePagerSignature;
+  }
+  const estimatePagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "estimateRowsPager");
+  const pagedRows = paginateClientRows("cost-estimate", rows, {
+    host: estimatePagerHost, label: "khoản", rerender: renderEstimateRows,
+  });
+  body.innerHTML = renderEstimateTableRows(pagedRows);
   const total = calculateEstimateRowsTotal(rows);
   totalEl.textContent = `${formatMoney(total)} đ`;
   const spent = getEstimateSpentTotal();
