@@ -1947,15 +1947,23 @@ function reportTypeLabel(workType) {
 function renderReportTemplatesList() {
   const host = document.querySelector("#rptList");
   if (!host) return;
+  const pagerHost = ensurePagerHost(host, "rptListPager");
   if (!reportFieldTemplates.length) {
     host.innerHTML = `<div class="empty-state inline-empty"><strong>Chưa có biểu mẫu</strong><p>Tạo biểu mẫu để Leader điền báo cáo theo đầu mục.</p></div>`;
+    renderTablePager(pagerHost, { total: 0, page: 1, pageSize: getStoredPageSize("report-templates"), label: "biểu mẫu", action: "report-templates" });
     return;
   }
   const projectName = (id) => {
     const p = projects.find((item) => item.id === id);
     return p ? (p.projectCode ? `${p.projectCode} - ${p.name}` : p.name) : "Dự án";
   };
-  host.innerHTML = reportFieldTemplates.map((tpl) => {
+  // Phân trang client trên danh sách biểu mẫu đang có.
+  const pageTemplates = paginateClientRows("report-templates", reportFieldTemplates, {
+    host: pagerHost,
+    label: "biểu mẫu",
+    rerender: renderReportTemplatesList,
+  });
+  host.innerHTML = pageTemplates.map((tpl) => {
     const fields = Array.isArray(tpl.fields) ? tpl.fields : [];
     const numberCount = fields.filter((f) => f.type === "number").length;
     const cumulativeCount = fields.filter((f) => f.type === "number" && f.cumulative).length;
@@ -3436,12 +3444,13 @@ let checkinAttendanceMeta = null;
 let attendanceQrScanSession = null;
 let projectAuditLogs = [];
 // Trạng thái trang Nhật ký. Máy chủ là nguồn chuẩn (envelope + phân trang); client
-// chỉ giữ đúng một trang 50 dòng đang xem, không tải 200 rồi lọc mò ở client nữa.
-const AUDIT_PAGE_SIZE = 50;
+// chỉ giữ đúng một trang đang xem, không tải 200 rồi lọc mò ở client nữa.
+// Số dòng/trang do người dùng chọn (10/20/50), nhớ theo bảng qua helper chung.
+let auditPageSize = getStoredPageSize("audit-logs", 20);
 let auditPage = {
   total: 0,
   offset: 0,
-  limit: 50,
+  limit: auditPageSize,
   hasMore: false,
   actorOptions: [],
   loading: false,
@@ -3581,12 +3590,12 @@ try {
 } catch {}
 let assetRoomFiltersRestored = false;
 let assetInventoryPage = Number(localStorage.getItem("tkda.assetInventoryPage") || 1) || 1;
-const assetInventoryPageSize = 25;
+let assetInventoryPageSize = getStoredPageSize("asset-inventory", 20);
 let shipmentPage = Number(localStorage.getItem("tkda.assetShipmentPage") || 1) || 1;
-const shipmentPageSize = 20;
+let shipmentPageSize = getStoredPageSize("asset-shipment", 20);
 let shipmentMeta = { total: 0, page: 1, pageSize: shipmentPageSize, summary: {} };
 let userTablePage = Number(localStorage.getItem("tkda.userTablePage") || 1) || 1;
-const userTablePageSize = 25;
+let userTablePageSize = getStoredPageSize("users", 20);
 let activeEquipmentFilter = "all";
 let transferScannedAssetIds = new Set();
 let transferSelectedAssetIds = new Set();
@@ -6012,7 +6021,7 @@ async function loadAuditLogs(projectId = selectedProjectId, { offset } = {}) {
   const params = new URLSearchParams({
     projectId,
     envelope: "1",
-    limit: String(AUDIT_PAGE_SIZE),
+    limit: String(auditPageSize),
     offset: String(nextOffset),
   });
   Object.entries(auditLogFilters).forEach(([key, value]) => {
@@ -6967,10 +6976,22 @@ function renderStats() {
 function renderProjects() {
   const visibleProjects = getFilteredProjects().sort((a, b) => getPriorityScore(a) - getPriorityScore(b));
   const canDelete = canDeleteProjects();
-  tableBody.closest("table")?.classList.remove("project-actions-hidden");
+  const table = tableBody.closest("table");
+  table?.classList.remove("project-actions-hidden");
   tableBody.innerHTML = "";
 
-  visibleProjects.forEach((project, index) => {
+  // Phân trang client: số đếm/empty-state vẫn tính trên TẤT CẢ dòng khớp bộ lọc,
+  // chỉ các dòng của trang hiện tại được vẽ; STT nối tiếp theo trang.
+  const pagerHost = ensurePagerHost(table || tableBody, "projectTablePager");
+  const pageRows = paginateClientRows("projects", visibleProjects, {
+    host: pagerHost,
+    label: "dự án",
+    rerender: renderProjects,
+  });
+  const page = clientPagerPageMap().get("projects") || 1;
+  const pageSize = getStoredPageSize("projects");
+
+  pageRows.forEach((project, index) => {
     const signal = getProjectSignal(project);
     const canChangeStatus = canUpdateProjectInformation(project);
     const isCompleted = getProjectStatus(project) === "completed";
@@ -7014,7 +7035,7 @@ function renderProjects() {
       </td>
     `;
 
-    row.children[0].textContent = index + 1;
+    row.children[0].textContent = (page - 1) * pageSize + index + 1;
     row.children[1].querySelector(".project-title").textContent = project.name;
     row.children[1].querySelector(".mobile-project-code").textContent = `Mã: ${project.projectCode || "Chưa thiết lập"}`;
     row.children[2].textContent = project.investor;
@@ -7693,6 +7714,13 @@ function renderWorkInbox() {
   renderActionCenterBadges();
   const rows = getVisibleOperationalWorkItems();
   const meta = document.querySelector("#workListMeta");
+  // Phân trang client: meta vẫn là "khớp bộ lọc / tổng", danh sách chỉ vẽ trang hiện tại.
+  const pagerHost = ensurePagerHost(list, "workItemListPager");
+  const pageRows = paginateClientRows("work-items", rows, {
+    host: pagerHost,
+    label: "đầu việc",
+    rerender: renderWorkInbox,
+  });
   if (meta) meta.textContent = `${rows.length}/${operationalWorkItems.length} đầu việc`;
   if (!rows.length) {
     const summary = getActionCenterSummary();
@@ -7707,7 +7735,7 @@ function renderWorkInbox() {
     syncMobileWorkInboxState();
     return;
   }
-  list.innerHTML = rows.map((item) => `
+  list.innerHTML = pageRows.map((item) => `
     <button class="work-item-row ${workItemStatusClass(item)} ${selectedOperationalWorkItem?.id === item.id ? "is-selected" : ""}" type="button" data-work-item-id="${escapeHtml(item.id)}" data-board-key="wi:${escapeHtml(item.id)}" data-board-sig="${boardSig(item.status, item.effectiveDueAt, item.updatedAt, item.latestSubmission?.version)}">
       ${boardDueCell(item.effectiveDueAt, { overdue: item.overdue, done: ["completed", "approved", "cancelled"].includes(item.status) })}
       <span class="work-item-row-top"><strong>${escapeHtml(item.code)}</strong><span class="work-priority work-priority-${escapeHtml(item.priority)}">${escapeHtml(knownUiLabel(operationalWorkPriorityLabels, item.priority))}</span></span>
@@ -8553,21 +8581,116 @@ function formatNumber(value) {
   return decPart === "00" ? formatted : `${formatted},${decPart}`;
 }
 
-function renderTablePager(host, { total = 0, page = 1, pageSize = 25, label = "dòng", action = "" } = {}) {
+// ===== PHÂN TRANG DÙNG CHUNG ==================================================
+// Mỗi bảng có một mã `action` (vd "users", "projects"). Người dùng chọn 10/20/50
+// dòng/trang; lựa chọn nhớ theo từng bảng trong localStorage `tkda.pageSize.<action>`.
+// Hằng số viết trong hàm (không dùng const cấp module) để gọi được từ bất kỳ đâu
+// trong file mà không vướng TDZ.
+function pageSizeOptions() { return [10, 20, 50]; }
+
+function getStoredPageSize(action, fallback = 20) {
+  const options = pageSizeOptions();
+  try {
+    const saved = Number(localStorage.getItem(`tkda.pageSize.${action}`));
+    if (options.includes(saved)) return saved;
+  } catch { /* chế độ riêng tư */ }
+  return options.includes(Number(fallback)) ? Number(fallback) : 20;
+}
+
+function setStoredPageSize(action, size) {
+  const value = Number(size);
+  if (!pageSizeOptions().includes(value)) return getStoredPageSize(action);
+  try { localStorage.setItem(`tkda.pageSize.${action}`, String(value)); } catch { /* bỏ qua */ }
+  return value;
+}
+
+// action -> { onPage(page), onPageSize(size) }. Bảng cũ (users, asset-*) giữ
+// listener click riêng; chỉ cần đăng ký onPageSize. Bảng mới đăng ký cả hai.
+// Map lười (không dùng const cấp module) để hàm render chạy sớm cũng không vướng TDZ.
+function pagerRegistryMap() { return (globalThis.__tkdaPagerRegistry ||= new Map()); }
+function registerPager(action, handlers = {}) {
+  pagerRegistryMap().set(action, { ...(pagerRegistryMap().get(action) || {}), ...handlers });
+}
+
+// Tạo (một lần) khối chứa thanh phân trang ngay sau `anchor`.
+function ensurePagerHost(anchor, id) {
+  if (!anchor) return null;
+  let host = document.getElementById(id);
+  if (!host) {
+    host = document.createElement("nav");
+    host.id = id;
+    host.className = "table-pager";
+    anchor.insertAdjacentElement("afterend", host);
+  }
+  return host;
+}
+
+function renderTablePager(host, { total = 0, page = 1, pageSize = 25, label = "dòng", action = "", pageSizes = pageSizeOptions() } = {}) {
   if (!host) return;
-  const pages = Math.max(Math.ceil(total / pageSize), 1);
-  const current = Math.min(Math.max(page, 1), pages);
-  const from = total ? ((current - 1) * pageSize) + 1 : 0;
-  const to = Math.min(current * pageSize, total);
+  const size = Math.max(Number(pageSize) || 25, 1);
+  const pages = Math.max(Math.ceil(total / size), 1);
+  const current = Math.min(Math.max(Number(page) || 1, 1), pages);
+  const from = total ? ((current - 1) * size) + 1 : 0;
+  const to = Math.min(current * size, total);
+  const sizes = Array.isArray(pageSizes) ? pageSizes : [];
+  // Ít dòng hơn mức nhỏ nhất thì không cần thanh phân trang.
+  const smallest = sizes.length ? Math.min(...sizes) : size;
+  host.hidden = total <= smallest && current === 1;
+  host.classList.add("table-pager");
+  host.setAttribute("aria-label", `Phân trang ${label}`);
+  const btn = (target, text, disabled, title) => `<button class="small-button" type="button" data-pager-action="${escapeHtml(action)}" data-page="${target}" title="${title}" aria-label="${title}" ${disabled ? "disabled" : ""}>${text}</button>`;
+  const sizeControl = sizes.length > 1
+    ? `<label class="table-pager-size"><span>Hiển thị</span><select data-pager-size="${escapeHtml(action)}" aria-label="Số dòng mỗi trang">${sizes.map((value) => `<option value="${value}" ${value === size ? "selected" : ""}>${value}</option>`).join("")}</select><span>dòng</span></label>`
+    : "";
   host.innerHTML = `
-    <span>${formatNumber(from)}-${formatNumber(to)} / ${formatNumber(total)} ${label}</span>
-    <div class="row-actions">
-      <button class="small-button" type="button" data-pager-action="${action}" data-page="${current - 1}" ${current <= 1 ? "disabled" : ""}>Trước</button>
+    <span class="table-pager-range" role="status" aria-live="polite">${formatNumber(from)}–${formatNumber(to)} / ${formatNumber(total)} ${escapeHtml(label)}</span>
+    <div class="table-pager-nav">
+      ${btn(1, "«", current <= 1, "Trang đầu")}
+      ${btn(current - 1, "Trước", current <= 1, "Trang trước")}
       <strong>${current}/${pages}</strong>
-      <button class="small-button" type="button" data-pager-action="${action}" data-page="${current + 1}" ${current >= pages ? "disabled" : ""}>Sau</button>
+      ${btn(current + 1, "Sau", current >= pages, "Trang sau")}
+      ${btn(pages, "»", current >= pages, "Trang cuối")}
     </div>
+    ${sizeControl}
   `;
 }
+
+// Phân trang phía client cho mảng đã lọc/sắp xếp sẵn. Trả về các dòng của trang
+// hiện tại và tự vẽ thanh phân trang. `rerender` phải là hàm vẽ lại bảng đó.
+// Đổi bộ lọc → gọi resetClientPage(action) để về trang 1.
+function clientPagerPageMap() { return (globalThis.__tkdaClientPagerPages ||= new Map()); }
+function resetClientPage(action) { clientPagerPageMap().set(action, 1); }
+function paginateClientRows(action, rows = [], { host, label = "dòng", rerender } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const pageSize = getStoredPageSize(action);
+  const pages = Math.max(Math.ceil(list.length / pageSize), 1);
+  const page = Math.min(Math.max(clientPagerPageMap().get(action) || 1, 1), pages);
+  clientPagerPageMap().set(action, page);
+  if (typeof rerender === "function" && !pagerRegistryMap().get(action)?.onPage) {
+    registerPager(action, {
+      onPage: (next) => { clientPagerPageMap().set(action, next); rerender(); },
+      onPageSize: (next) => { setStoredPageSize(action, next); clientPagerPageMap().set(action, 1); rerender(); },
+    });
+  }
+  renderTablePager(host, { total: list.length, page, pageSize, label, action });
+  return list.slice((page - 1) * pageSize, page * pageSize);
+}
+
+// Một listener cho mọi thanh phân trang đã đăng ký (bảng cũ vẫn dùng listener riêng cho click).
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-pager-action]");
+  if (!button || button.disabled) return;
+  const handler = pagerRegistryMap().get(button.dataset.pagerAction);
+  if (!handler?.onPage) return;
+  handler.onPage(Number(button.dataset.page || 1));
+  button.closest(".table-pager")?.scrollIntoView?.({ block: "nearest" });
+});
+document.addEventListener("change", (event) => {
+  const select = event.target.closest("[data-pager-size]");
+  if (!select) return;
+  const handler = pagerRegistryMap().get(select.dataset.pagerSize);
+  handler?.onPageSize?.(Number(select.value));
+});
 
 function formatPercent(value) {
   const number = Number(value || 0);
@@ -12811,13 +12934,37 @@ function handbookDocumentCardsMarkup(docs = []) {
   }).join("");
 }
 
+// Mỗi khối tài liệu trong Sổ tay có một action phân trang riêng và một hàm dựng
+// lại đúng mục đang mở (rerender tái dựng cả section để giữ bộ lọc/đường dẫn).
+function handbookDocumentPager(hostId) {
+  if (hostId === "handbookDeptList") return { action: "handbook-dept", label: "tài liệu", rerender: () => renderHandbookDeptSection() };
+  if (hostId === "handbookSurveyList") return { action: "handbook-survey", label: "tài liệu", rerender: () => renderHandbookSurveySection() };
+  if (hostId === "handbookProjectDocList") return { action: "handbook-project", label: "tài liệu", rerender: () => renderHandbookProjectDetail() };
+  return null;
+}
+
+// Ẩn thanh phân trang khi khối tài liệu tạm chuyển sang nội dung khác (thư mục,
+// danh sách nhân sự/tháng) để không còn thanh của lần vẽ trước.
+function hideHandbookPager(anchor) {
+  const host = anchor && document.getElementById(`${anchor.id}Pager`);
+  if (!host) return;
+  host.hidden = true;
+  host.innerHTML = "";
+}
+
 function renderHandbookDocumentCards(docs = [], host, emptyText = "") {
   if (!host) return;
+  const pager = handbookDocumentPager(host.id);
+  const pagerHost = pager ? ensurePagerHost(host, `${host.id}Pager`) : null;
   if (!docs.length) {
     host.innerHTML = `<div class="empty-state inline-empty"><strong>Chưa có tài liệu</strong><p>${escapeHtml(emptyText)}</p></div>`;
+    if (pager) renderTablePager(pagerHost, { total: 0, page: 1, pageSize: getStoredPageSize(pager.action), label: pager.label, action: pager.action });
     return;
   }
-  host.innerHTML = handbookDocumentCardsMarkup(docs);
+  const pageDocs = pager
+    ? paginateClientRows(pager.action, docs, { host: pagerHost, label: pager.label, rerender: pager.rerender })
+    : docs;
+  host.innerHTML = handbookDocumentCardsMarkup(pageDocs);
 }
 
 function fillHandbookCategoryFilter(selectEl, scope) {
@@ -13239,6 +13386,7 @@ function renderHandbookSurveySection({ loading = false, error = "" } = {}) {
       return;
     }
     list.innerHTML = `${handbookSurveyChampionBanner()}${handbookSurveyLevelLegend()}<div class="handbook-survey-directory">${handbookSurveyPeopleMarkup(groups)}</div>`;
+    hideHandbookPager(list);
     return;
   }
 
@@ -13280,6 +13428,7 @@ function renderHandbookSurveySection({ loading = false, error = "" } = {}) {
         </div>`
       : "";
     list.innerHTML = `${ownTitle}${levelCard}<div class="handbook-survey-directory handbook-survey-month-directory">${handbookSurveyMonthsMarkup(scopedGroup)}</div>`;
+    hideHandbookPager(list);
     return;
   }
 
@@ -13327,12 +13476,20 @@ function renderHandbookProjectPicker({ loading = false, error = "" } = {}) {
       .some((value) => String(value || "").toLowerCase().includes(keyword));
   });
   if (!visible.length) {
+    hideHandbookPager(grid);
     grid.innerHTML = `<div class="empty-state inline-empty"><strong>Không có dự án</strong><p>${escapeHtml(
       projects.length ? "Không có dự án khớp bộ lọc hiện tại." : "Bạn chưa được phân công dự án nào.",
     )}</p></div>`;
     return;
   }
-  grid.innerHTML = visible.map((project) => {
+  // Lưới chọn dự án cũng phân trang để không phải cuộn quá dài.
+  const pickerPagerHost = ensurePagerHost(grid, "handbookProjectGridPager");
+  const pageVisible = paginateClientRows("handbook-project-grid", visible, {
+    host: pickerPagerHost,
+    label: "dự án",
+    rerender: renderHandbookProjectPicker,
+  });
+  grid.innerHTML = pageVisible.map((project) => {
     const status = getProjectStatus(project);
     const count = counts[project.id] || 0;
     return `
@@ -13924,13 +14081,20 @@ function renderTaskBulkBar(visibleTasks = [], enabled = false) {
     taskTableBody.parentElement?.insertBefore(host, taskTableBody);
   }
   const allChosen = chosen.length === deletable.length && deletable.length > 0;
-  host.classList.toggle("is-active", chosen.length > 0);
+  // Lựa chọn sống ngoài trang hiện tại (và cả ngoài bộ lọc đang xem) vì xóa hàng
+  // loạt chạy trên toàn bộ selectedTaskIds — đếm đúng con số sẽ bị xóa.
+  const selectedCount = selectedTaskIds.size;
+  host.classList.toggle("is-active", selectedCount > 0);
   host.innerHTML = `
     <label class="task-bulk-all"><input type="checkbox" id="taskSelectAll" ${allChosen ? "checked" : ""}> Chọn tất cả (${formatNumber(deletable.length)})</label>
-    <span class="task-bulk-count">${chosen.length ? `Đã chọn <strong>${formatNumber(chosen.length)}</strong> công việc` : "Chưa chọn công việc nào"}</span>
-    <button class="ghost-button compact-button danger" type="button" id="taskBulkDeleteBtn" ${chosen.length ? "" : "disabled"}>Xóa đã chọn</button>
-    ${chosen.length ? `<button class="ghost-button compact-button" type="button" id="taskBulkClearBtn">Bỏ chọn</button>` : ""}
+    <span class="task-bulk-count">${selectedCount ? `Đã chọn <strong>${formatNumber(selectedCount)}</strong> công việc` : "Chưa chọn công việc nào"}</span>
+    <button class="ghost-button compact-button danger" type="button" id="taskBulkDeleteBtn" ${selectedCount ? "" : "disabled"}>Xóa đã chọn</button>
+    ${selectedCount ? `<button class="ghost-button compact-button" type="button" id="taskBulkClearBtn">Bỏ chọn</button>` : ""}
   `;
+  // Ô "chọn tất cả" đại diện cho TOÀN BỘ bộ lọc (không phải trang đang xem), nên
+  // trạng thái nửa chọn cũng phải tính trên toàn bộ danh sách lọc được.
+  const selectAllBox = host.querySelector("#taskSelectAll");
+  if (selectAllBox) selectAllBox.indeterminate = chosen.length > 0 && chosen.length < deletable.length;
 }
 
 /** Xóa hàng loạt: một lý do cho cả lượt, một bản ghi audit. */
@@ -13980,6 +14144,19 @@ function renderTaskTable() {
     return (getTaskDeadlineInfo(a).score - getTaskDeadlineInfo(b).score)
       || ((statusPriority[a.status] ?? 3) - (statusPriority[b.status] ?? 3))
       || (parseDate(a.endDate) - parseDate(b.endDate));
+  });
+  // Phân trang client: đổi dự án/bộ lọc/sort/từ khóa thì quay về trang 1; đổi
+  // trang chỉ vẽ lại đúng bảng này nên các lựa chọn trong selectedTaskIds giữ nguyên.
+  const taskPagerSignature = [selectedProjectId, taskKindFlow, getTaskStatusFilterValue(), sortMode, taskSearchInput?.value || ""].join("|");
+  if (renderTaskTable.__pagerSignature !== taskPagerSignature) {
+    resetClientPage("project-tasks");
+    renderTaskTable.__pagerSignature = taskPagerSignature;
+  }
+  const taskPagerHost = ensurePagerHost(taskTableBody, "projectTasksPager");
+  // Cắt trang trên mảng đã lọc/sort; các số đếm bên dưới vẫn tính trên toàn bộ
+  // visibleTasks nên tóm tắt tab không bị co theo trang.
+  const pagedTasks = paginateClientRows("project-tasks", visibleTasks, {
+    host: taskPagerHost, label: "công việc", rerender: renderTaskTable,
   });
   const isExternalFlow = taskKindFlow === "external";
   const officialVisibleTasks = visibleTasks.filter((task) => !isExternalTaskKind(task));
@@ -14047,7 +14224,7 @@ function renderTaskTable() {
     </div>
   `;
 
-  visibleTasks.forEach((task) => {
+  pagedTasks.forEach((task) => {
     const deadline = getTaskDeadlineInfo(task);
     const planned = Number(task.baselineVolume || task.workVolume || 0);
     const recordedCumulative = byTask.get(task.id) || 0;
@@ -14167,7 +14344,17 @@ function renderProjectStaff() {
   }
   const showExcluded = document.querySelector("#showExcludedProjectStaff")?.checked;
   const visibleStaff = projectStaff.filter((staff) => showExcluded || staff.hrProfile?.projectMembership?.status !== "excluded");
-  visibleStaff.forEach((staff) => {
+  // Phân trang client: đổi dự án hoặc bật/tắt hiện nhân sự loại khỏi dự án thì về trang 1.
+  const staffPagerSignature = [selectedProjectId, showExcluded ? 1 : 0].join("|");
+  if (renderProjectStaff.__pagerSignature !== staffPagerSignature) {
+    resetClientPage("project-staff");
+    renderProjectStaff.__pagerSignature = staffPagerSignature;
+  }
+  const staffPagerHost = ensurePagerHost(projectStaffTableBody.closest(".table-wrap") || projectStaffTableBody, "projectStaffPager");
+  const pagedStaff = paginateClientRows("project-staff", visibleStaff, {
+    host: staffPagerHost, label: "nhân sự", rerender: renderProjectStaff,
+  });
+  pagedStaff.forEach((staff) => {
     const row = document.createElement("tr");
     row.dataset.staffId = staff.id;
     row.className = "staff-row-clickable";
@@ -15163,23 +15350,22 @@ function renderAuditLogCard(log = {}) {
 }
 
 function renderAuditPager() {
-  const pager = document.querySelector("#auditLogPager");
-  if (!pager) return;
-  const range = pager.querySelector("[data-audit-range]");
-  const prev = pager.querySelector('[data-audit-page="prev"]');
-  const next = pager.querySelector('[data-audit-page="next"]');
+  const host = document.querySelector("#auditLogPager");
+  if (!host) return;
   const total = Math.max(0, Number(auditPage.total) || 0);
-  const shown = projectAuditLogs.length;
-  const start = shown ? auditPage.offset + 1 : 0;
-  const end = auditPage.offset + shown;
-  pager.hidden = !total && !shown;
-  if (range) {
-    if (auditPage.loading || !total) range.textContent = "";
-    else if (!shown) range.textContent = `Không có bản ghi trong ${formatNumber(total)} bản ghi`;
-    else range.textContent = `${formatNumber(start)}–${formatNumber(end)} / ${formatNumber(total)} bản ghi`;
+  const size = Math.max(Number(auditPageSize) || 20, 1);
+  const offset = Math.max(0, Number(auditPage.offset) || 0);
+  renderTablePager(host, {
+    total,
+    page: Math.floor(offset / size) + 1,
+    pageSize: size,
+    label: "bản ghi",
+    action: "audit-logs",
+  });
+  // Đang tải: khóa nút điều hướng để không chồng request (select cỡ trang vẫn dùng được).
+  if (auditPage.loading) {
+    host.querySelectorAll("button[data-pager-action]").forEach((button) => { button.disabled = true; });
   }
-  if (prev) prev.disabled = auditPage.loading || auditPage.offset <= 0;
-  if (next) next.disabled = auditPage.loading || (!auditPage.hasMore && end >= total);
 }
 
 function renderAuditLogs() {
@@ -15259,15 +15445,6 @@ function resetAuditFilters() {
   });
   renderAuditFilters();
   loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
-}
-
-function changeAuditPage(direction) {
-  if (auditPage.loading) return;
-  const nextOffset = direction === "next"
-    ? auditPage.offset + AUDIT_PAGE_SIZE
-    : Math.max(0, auditPage.offset - AUDIT_PAGE_SIZE);
-  if (nextOffset === auditPage.offset) return;
-  loadAuditLogs(auditPage.projectId || selectedProjectId, { offset: nextOffset }).catch(() => {});
 }
 
 function getCostStoreKey(projectId = selectedProjectId) {
@@ -25274,7 +25451,19 @@ function renderProjectEquipmentAllList() {
   if (!body || !empty) return;
   renderProjectEquipmentDashboardCharts();
   const rows = buildProjectEquipmentRows();
-  body.innerHTML = rows.map((row, index) => `
+  // Phân trang client: đổi dự án/segment thì về trang 1; số thứ tự giữ index gốc
+  // trong toàn bộ danh sách chứ không đánh lại theo trang.
+  const equipmentAllSignature = [selectedProjectId, activeEquipmentFilter].join("|");
+  if (renderProjectEquipmentAllList.__pagerSignature !== equipmentAllSignature) {
+    resetClientPage("project-equipment-all");
+    renderProjectEquipmentAllList.__pagerSignature = equipmentAllSignature;
+  }
+  const equipmentAllPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectEquipmentAllPager");
+  const indexedRows = rows.map((row, index) => ({ row, index }));
+  const pagedRows = paginateClientRows("project-equipment-all", indexedRows, {
+    host: equipmentAllPagerHost, label: "thiết bị", rerender: renderProjectEquipmentAllList,
+  });
+  body.innerHTML = pagedRows.map(({ row, index }) => `
     <tr>
       <td>${index + 1}</td>
       <td><span class="status-badge ${row.source === "Tài sản công ty" ? "asset-status-use" : "asset-status-transit"}">${escapeHtml(row.source)}</span></td>
@@ -25632,8 +25821,18 @@ function renderProjectCompanyAssets() {
   // Tài sản chưa khai vị trí riêng thì lấy vị trí dự án (Cấu hình → Thông tin
   // dự án) làm mặc định, đánh dấu rõ nguồn để khỏi nhầm với vị trí thật.
   const siteLocation = getSelectedProject()?.siteLocation || "";
+  // Phân trang client: đổi dự án/segment "Cần xử lý" thì về trang 1.
+  const companyAssetPagerSignature = [selectedProjectId, activeEquipmentFilter].join("|");
+  if (renderProjectCompanyAssets.__pagerSignature !== companyAssetPagerSignature) {
+    resetClientPage("project-company-assets");
+    renderProjectCompanyAssets.__pagerSignature = companyAssetPagerSignature;
+  }
+  const companyAssetPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectCompanyAssetsPager");
+  const pagedCompanyAssets = paginateClientRows("project-company-assets", rows, {
+    host: companyAssetPagerHost, label: "thiết bị", rerender: renderProjectCompanyAssets,
+  });
   body.innerHTML = "";
-  rows.forEach((asset) => {
+  pagedCompanyAssets.forEach((asset) => {
     const locationLabel = asset.location
       ? escapeHtml(asset.location)
       : siteLocation
@@ -25733,8 +25932,18 @@ function renderProjectExternalEquipment() {
   const rows = activeEquipmentFilter === "attention"
     ? projectExternalEquipment.filter((item) => getEquipmentWarning(item, "EXTERNAL") !== "Ổn định")
     : projectExternalEquipment;
+  // Phân trang client: đổi dự án/segment "Cần xử lý" thì về trang 1.
+  const externalEquipPagerSignature = [selectedProjectId, activeEquipmentFilter].join("|");
+  if (renderProjectExternalEquipment.__pagerSignature !== externalEquipPagerSignature) {
+    resetClientPage("project-external-equipment");
+    renderProjectExternalEquipment.__pagerSignature = externalEquipPagerSignature;
+  }
+  const externalEquipPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectExternalEquipmentPager");
+  const pagedExternalEquipment = paginateClientRows("project-external-equipment", rows, {
+    host: externalEquipPagerHost, label: "thiết bị", rerender: renderProjectExternalEquipment,
+  });
   body.innerHTML = "";
-  rows.forEach((item) => {
+  pagedExternalEquipment.forEach((item) => {
     const row = document.createElement("tr");
     row.innerHTML = `
       <td><strong>${item.temporaryCode}</strong><span class="asset-subline">${knownUiLabel(externalStatusLabels, item.status)}</span></td>
@@ -27126,9 +27335,15 @@ const debouncedLoadAssetRoomData = debounce(() => {
 }, 300);
 
 [projectNameFilter, projectInvestorFilter, projectStartFilter, projectEndFilter].forEach((filter) => {
-  filter?.addEventListener("input", debouncedRenderProjects);
+  filter?.addEventListener("input", () => {
+    resetClientPage("projects");
+    debouncedRenderProjects();
+  });
 });
-projectStatusFilter.addEventListener("change", renderProjects);
+projectStatusFilter.addEventListener("change", () => {
+  resetClientPage("projects");
+  renderProjects();
+});
 managementSearchInput.addEventListener("input", debouncedRenderManagementProjects);
 taskSearchInput?.addEventListener("input", debouncedRenderTaskTable);
 taskStatusFilter?.addEventListener("change", renderTaskTable);
@@ -28185,6 +28400,47 @@ document.querySelector("#userTablePager")?.addEventListener("click", (event) => 
   userTablePage = Number(button.dataset.page || 1);
   loadUserAdminData().catch((error) => Toast.error(error.message));
 });
+// Đổi số dòng/trang (10/20/50): nhớ theo bảng, quay về trang 1 rồi tải lại.
+// Query gửi máy chủ có pageSize nên cache của dataCoordinator sinh khóa mới ⇒ không
+// dùng lại snapshot của cỡ trang cũ.
+registerPager("asset-inventory", {
+  onPageSize: (size) => {
+    assetInventoryPageSize = setStoredPageSize("asset-inventory", size);
+    assetInventoryPage = 1;
+    localStorage.setItem("tkda.assetInventoryPage", "1");
+    loadAssetRoomData().catch((error) => Toast.error(error.message));
+  },
+});
+registerPager("asset-shipment", {
+  onPageSize: (size) => {
+    shipmentPageSize = setStoredPageSize("asset-shipment", size);
+    shipmentPage = 1;
+    localStorage.setItem("tkda.assetShipmentPage", "1");
+    loadAssetRoomData().catch((error) => Toast.error(error.message));
+  },
+});
+registerPager("users", {
+  onPageSize: (size) => {
+    userTablePageSize = setStoredPageSize("users", size);
+    userTablePage = 1;
+    localStorage.setItem("tkda.userTablePage", "1");
+    loadUserAdminData().catch((error) => Toast.error(error.message));
+  },
+});
+registerPager("audit-logs", {
+  onPage: (page) => {
+    // Đang tải thì bỏ qua để không chồng request (nút cũng đã bị khóa khi vẽ).
+    if (auditPage.loading) return;
+    const size = Math.max(Number(auditPageSize) || 20, 1);
+    const offset = Math.max(0, (Math.max(Number(page) || 1, 1) - 1) * size);
+    loadAuditLogs(selectedProjectId, { offset }).catch(() => {});
+  },
+  onPageSize: (size) => {
+    auditPageSize = setStoredPageSize("audit-logs", size);
+    auditPage = { ...auditPage, limit: auditPageSize, offset: 0 };
+    loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+  },
+});
 document.querySelectorAll(".equipment-segment").forEach((segment) => segment.addEventListener("click", () => {
   activeEquipmentFilter = segment.dataset.equipmentFilter || "all";
   renderProjectEquipment();
@@ -28338,12 +28594,14 @@ document.querySelector("#workInboxView")?.addEventListener("click", (event) => {
     activeWorkInboxView = tab.dataset.workView || "mine";
     localStorage.setItem("tkda.workInboxView", activeWorkInboxView);
     workSummaryFilter = "all";
+    resetClientPage("work-items");
     loadWorkInbox().catch((error) => Toast.error(error.message));
     return;
   }
   const summary = event.target.closest("[data-work-summary-filter]");
   if (summary) {
     workSummaryFilter = summary.dataset.workSummaryFilter || "all";
+    resetClientPage("work-items");
     renderWorkInbox();
     return;
   }
@@ -28390,10 +28648,22 @@ document.querySelector("#workInboxView")?.addEventListener("keydown", (event) =>
   }
 });
 const debouncedLoadWorkInbox = debounce(() => loadWorkInbox().catch((error) => Toast.error(error.message)), 220);
-document.querySelector("#workSearchInput")?.addEventListener("input", debouncedLoadWorkInbox);
-document.querySelector("#workProjectFilter")?.addEventListener("change", () => loadWorkInbox().catch((error) => Toast.error(error.message)));
-document.querySelector("#workStatusFilter")?.addEventListener("change", () => loadWorkInbox().catch((error) => Toast.error(error.message)));
-document.querySelector("#workPriorityFilter")?.addEventListener("change", () => loadWorkInbox().catch((error) => Toast.error(error.message)));
+document.querySelector("#workSearchInput")?.addEventListener("input", () => {
+  resetClientPage("work-items");
+  debouncedLoadWorkInbox();
+});
+document.querySelector("#workProjectFilter")?.addEventListener("change", () => {
+  resetClientPage("work-items");
+  loadWorkInbox().catch((error) => Toast.error(error.message));
+});
+document.querySelector("#workStatusFilter")?.addEventListener("change", () => {
+  resetClientPage("work-items");
+  loadWorkInbox().catch((error) => Toast.error(error.message));
+});
+document.querySelector("#workPriorityFilter")?.addEventListener("change", () => {
+  resetClientPage("work-items");
+  loadWorkInbox().catch((error) => Toast.error(error.message));
+});
 document.querySelector("#refreshBackupStatusBtn")?.addEventListener("click", () => {
   loadBackupSystemStatus().catch((error) => Toast.error(error.message));
 });
@@ -28485,12 +28755,7 @@ document.querySelector("#auditLogFilters")?.addEventListener("click", (event) =>
   event.preventDefault();
   resetAuditFilters();
 });
-// Ủy quyền cho hai khối tĩnh: nút phân trang và nút thử lại sau lỗi.
-document.querySelector("#auditLogPager")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-audit-page]");
-  if (!button) return;
-  changeAuditPage(button.dataset.auditPage);
-});
+// Ủy quyền cho khối tĩnh: nút thử lại sau lỗi (phân trang do helper chung lo).
 auditLogList?.addEventListener("click", (event) => {
   if (!event.target.closest("[data-audit-retry]")) return;
   loadAuditLogs(selectedProjectId, { offset: auditPage.offset || 0 }).catch(() => {});
@@ -28666,11 +28931,26 @@ document.querySelector("#handbookDeptPassword")?.addEventListener("keydown", (ev
     unlockHandbookDepartment();
   }
 });
-document.querySelector("#handbookSurveySearch")?.addEventListener("input", () => renderHandbookSurveySection());
-document.querySelector("#handbookSurveyCategory")?.addEventListener("change", () => renderHandbookSurveySection());
-document.querySelector("#handbookProjectSearch")?.addEventListener("input", () => renderHandbookProjectPicker());
-document.querySelector("#handbookProjectShowClosed")?.addEventListener("change", () => renderHandbookProjectPicker());
-document.querySelector("#handbookProjectDocCategory")?.addEventListener("change", () => renderHandbookProjectDetail());
+document.querySelector("#handbookSurveySearch")?.addEventListener("input", () => {
+  resetClientPage("handbook-survey");
+  renderHandbookSurveySection();
+});
+document.querySelector("#handbookProjectSearch")?.addEventListener("input", () => {
+  resetClientPage("handbook-project-grid");
+  renderHandbookProjectPicker();
+});
+document.querySelector("#handbookSurveyCategory")?.addEventListener("change", () => {
+  resetClientPage("handbook-survey");
+  renderHandbookSurveySection();
+});
+document.querySelector("#handbookProjectShowClosed")?.addEventListener("change", () => {
+  resetClientPage("handbook-project-grid");
+  renderHandbookProjectPicker();
+});
+document.querySelector("#handbookProjectDocCategory")?.addEventListener("change", () => {
+  resetClientPage("handbook-project");
+  renderHandbookProjectDetail();
+});
 document.querySelector("#saveProductionBtn")?.addEventListener("click", handleSaveProduction);
 document.querySelector("#refreshProductionBtn")?.addEventListener("click", async () => {
   try {
