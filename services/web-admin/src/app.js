@@ -3436,12 +3436,13 @@ let checkinAttendanceMeta = null;
 let attendanceQrScanSession = null;
 let projectAuditLogs = [];
 // Trạng thái trang Nhật ký. Máy chủ là nguồn chuẩn (envelope + phân trang); client
-// chỉ giữ đúng một trang 50 dòng đang xem, không tải 200 rồi lọc mò ở client nữa.
-const AUDIT_PAGE_SIZE = 50;
+// chỉ giữ đúng một trang đang xem, không tải 200 rồi lọc mò ở client nữa.
+// Số dòng/trang do người dùng chọn (10/20/50), nhớ theo bảng qua helper chung.
+let auditPageSize = getStoredPageSize("audit-logs", 20);
 let auditPage = {
   total: 0,
   offset: 0,
-  limit: 50,
+  limit: auditPageSize,
   hasMore: false,
   actorOptions: [],
   loading: false,
@@ -3581,12 +3582,12 @@ try {
 } catch {}
 let assetRoomFiltersRestored = false;
 let assetInventoryPage = Number(localStorage.getItem("tkda.assetInventoryPage") || 1) || 1;
-const assetInventoryPageSize = 25;
+let assetInventoryPageSize = getStoredPageSize("asset-inventory", 20);
 let shipmentPage = Number(localStorage.getItem("tkda.assetShipmentPage") || 1) || 1;
-const shipmentPageSize = 20;
+let shipmentPageSize = getStoredPageSize("asset-shipment", 20);
 let shipmentMeta = { total: 0, page: 1, pageSize: shipmentPageSize, summary: {} };
 let userTablePage = Number(localStorage.getItem("tkda.userTablePage") || 1) || 1;
-const userTablePageSize = 25;
+let userTablePageSize = getStoredPageSize("users", 20);
 let activeEquipmentFilter = "all";
 let transferScannedAssetIds = new Set();
 let transferSelectedAssetIds = new Set();
@@ -6012,7 +6013,7 @@ async function loadAuditLogs(projectId = selectedProjectId, { offset } = {}) {
   const params = new URLSearchParams({
     projectId,
     envelope: "1",
-    limit: String(AUDIT_PAGE_SIZE),
+    limit: String(auditPageSize),
     offset: String(nextOffset),
   });
   Object.entries(auditLogFilters).forEach(([key, value]) => {
@@ -15258,23 +15259,22 @@ function renderAuditLogCard(log = {}) {
 }
 
 function renderAuditPager() {
-  const pager = document.querySelector("#auditLogPager");
-  if (!pager) return;
-  const range = pager.querySelector("[data-audit-range]");
-  const prev = pager.querySelector('[data-audit-page="prev"]');
-  const next = pager.querySelector('[data-audit-page="next"]');
+  const host = document.querySelector("#auditLogPager");
+  if (!host) return;
   const total = Math.max(0, Number(auditPage.total) || 0);
-  const shown = projectAuditLogs.length;
-  const start = shown ? auditPage.offset + 1 : 0;
-  const end = auditPage.offset + shown;
-  pager.hidden = !total && !shown;
-  if (range) {
-    if (auditPage.loading || !total) range.textContent = "";
-    else if (!shown) range.textContent = `Không có bản ghi trong ${formatNumber(total)} bản ghi`;
-    else range.textContent = `${formatNumber(start)}–${formatNumber(end)} / ${formatNumber(total)} bản ghi`;
+  const size = Math.max(Number(auditPageSize) || 20, 1);
+  const offset = Math.max(0, Number(auditPage.offset) || 0);
+  renderTablePager(host, {
+    total,
+    page: Math.floor(offset / size) + 1,
+    pageSize: size,
+    label: "bản ghi",
+    action: "audit-logs",
+  });
+  // Đang tải: khóa nút điều hướng để không chồng request (select cỡ trang vẫn dùng được).
+  if (auditPage.loading) {
+    host.querySelectorAll("button[data-pager-action]").forEach((button) => { button.disabled = true; });
   }
-  if (prev) prev.disabled = auditPage.loading || auditPage.offset <= 0;
-  if (next) next.disabled = auditPage.loading || (!auditPage.hasMore && end >= total);
 }
 
 function renderAuditLogs() {
@@ -15354,15 +15354,6 @@ function resetAuditFilters() {
   });
   renderAuditFilters();
   loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
-}
-
-function changeAuditPage(direction) {
-  if (auditPage.loading) return;
-  const nextOffset = direction === "next"
-    ? auditPage.offset + AUDIT_PAGE_SIZE
-    : Math.max(0, auditPage.offset - AUDIT_PAGE_SIZE);
-  if (nextOffset === auditPage.offset) return;
-  loadAuditLogs(auditPage.projectId || selectedProjectId, { offset: nextOffset }).catch(() => {});
 }
 
 function getCostStoreKey(projectId = selectedProjectId) {
@@ -28280,6 +28271,47 @@ document.querySelector("#userTablePager")?.addEventListener("click", (event) => 
   userTablePage = Number(button.dataset.page || 1);
   loadUserAdminData().catch((error) => Toast.error(error.message));
 });
+// Đổi số dòng/trang (10/20/50): nhớ theo bảng, quay về trang 1 rồi tải lại.
+// Query gửi máy chủ có pageSize nên cache của dataCoordinator sinh khóa mới ⇒ không
+// dùng lại snapshot của cỡ trang cũ.
+registerPager("asset-inventory", {
+  onPageSize: (size) => {
+    assetInventoryPageSize = setStoredPageSize("asset-inventory", size);
+    assetInventoryPage = 1;
+    localStorage.setItem("tkda.assetInventoryPage", "1");
+    loadAssetRoomData().catch((error) => Toast.error(error.message));
+  },
+});
+registerPager("asset-shipment", {
+  onPageSize: (size) => {
+    shipmentPageSize = setStoredPageSize("asset-shipment", size);
+    shipmentPage = 1;
+    localStorage.setItem("tkda.assetShipmentPage", "1");
+    loadAssetRoomData().catch((error) => Toast.error(error.message));
+  },
+});
+registerPager("users", {
+  onPageSize: (size) => {
+    userTablePageSize = setStoredPageSize("users", size);
+    userTablePage = 1;
+    localStorage.setItem("tkda.userTablePage", "1");
+    loadUserAdminData().catch((error) => Toast.error(error.message));
+  },
+});
+registerPager("audit-logs", {
+  onPage: (page) => {
+    // Đang tải thì bỏ qua để không chồng request (nút cũng đã bị khóa khi vẽ).
+    if (auditPage.loading) return;
+    const size = Math.max(Number(auditPageSize) || 20, 1);
+    const offset = Math.max(0, (Math.max(Number(page) || 1, 1) - 1) * size);
+    loadAuditLogs(selectedProjectId, { offset }).catch(() => {});
+  },
+  onPageSize: (size) => {
+    auditPageSize = setStoredPageSize("audit-logs", size);
+    auditPage = { ...auditPage, limit: auditPageSize, offset: 0 };
+    loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+  },
+});
 document.querySelectorAll(".equipment-segment").forEach((segment) => segment.addEventListener("click", () => {
   activeEquipmentFilter = segment.dataset.equipmentFilter || "all";
   renderProjectEquipment();
@@ -28580,12 +28612,7 @@ document.querySelector("#auditLogFilters")?.addEventListener("click", (event) =>
   event.preventDefault();
   resetAuditFilters();
 });
-// Ủy quyền cho hai khối tĩnh: nút phân trang và nút thử lại sau lỗi.
-document.querySelector("#auditLogPager")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-audit-page]");
-  if (!button) return;
-  changeAuditPage(button.dataset.auditPage);
-});
+// Ủy quyền cho khối tĩnh: nút thử lại sau lỗi (phân trang do helper chung lo).
 auditLogList?.addEventListener("click", (event) => {
   if (!event.target.closest("[data-audit-retry]")) return;
   loadAuditLogs(selectedProjectId, { offset: auditPage.offset || 0 }).catch(() => {});
