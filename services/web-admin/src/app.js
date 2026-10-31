@@ -1947,15 +1947,23 @@ function reportTypeLabel(workType) {
 function renderReportTemplatesList() {
   const host = document.querySelector("#rptList");
   if (!host) return;
+  const pagerHost = ensurePagerHost(host, "rptListPager");
   if (!reportFieldTemplates.length) {
     host.innerHTML = `<div class="empty-state inline-empty"><strong>Chưa có biểu mẫu</strong><p>Tạo biểu mẫu để Leader điền báo cáo theo đầu mục.</p></div>`;
+    renderTablePager(pagerHost, { total: 0, page: 1, pageSize: getStoredPageSize("report-templates"), label: "biểu mẫu", action: "report-templates" });
     return;
   }
   const projectName = (id) => {
     const p = projects.find((item) => item.id === id);
     return p ? (p.projectCode ? `${p.projectCode} - ${p.name}` : p.name) : "Dự án";
   };
-  host.innerHTML = reportFieldTemplates.map((tpl) => {
+  // Phân trang client trên danh sách biểu mẫu đang có.
+  const pageTemplates = paginateClientRows("report-templates", reportFieldTemplates, {
+    host: pagerHost,
+    label: "biểu mẫu",
+    rerender: renderReportTemplatesList,
+  });
+  host.innerHTML = pageTemplates.map((tpl) => {
     const fields = Array.isArray(tpl.fields) ? tpl.fields : [];
     const numberCount = fields.filter((f) => f.type === "number").length;
     const cumulativeCount = fields.filter((f) => f.type === "number" && f.cumulative).length;
@@ -6968,10 +6976,22 @@ function renderStats() {
 function renderProjects() {
   const visibleProjects = getFilteredProjects().sort((a, b) => getPriorityScore(a) - getPriorityScore(b));
   const canDelete = canDeleteProjects();
-  tableBody.closest("table")?.classList.remove("project-actions-hidden");
+  const table = tableBody.closest("table");
+  table?.classList.remove("project-actions-hidden");
   tableBody.innerHTML = "";
 
-  visibleProjects.forEach((project, index) => {
+  // Phân trang client: số đếm/empty-state vẫn tính trên TẤT CẢ dòng khớp bộ lọc,
+  // chỉ các dòng của trang hiện tại được vẽ; STT nối tiếp theo trang.
+  const pagerHost = ensurePagerHost(table || tableBody, "projectTablePager");
+  const pageRows = paginateClientRows("projects", visibleProjects, {
+    host: pagerHost,
+    label: "dự án",
+    rerender: renderProjects,
+  });
+  const page = clientPagerPageMap().get("projects") || 1;
+  const pageSize = getStoredPageSize("projects");
+
+  pageRows.forEach((project, index) => {
     const signal = getProjectSignal(project);
     const canChangeStatus = canUpdateProjectInformation(project);
     const isCompleted = getProjectStatus(project) === "completed";
@@ -7015,7 +7035,7 @@ function renderProjects() {
       </td>
     `;
 
-    row.children[0].textContent = index + 1;
+    row.children[0].textContent = (page - 1) * pageSize + index + 1;
     row.children[1].querySelector(".project-title").textContent = project.name;
     row.children[1].querySelector(".mobile-project-code").textContent = `Mã: ${project.projectCode || "Chưa thiết lập"}`;
     row.children[2].textContent = project.investor;
@@ -7694,6 +7714,13 @@ function renderWorkInbox() {
   renderActionCenterBadges();
   const rows = getVisibleOperationalWorkItems();
   const meta = document.querySelector("#workListMeta");
+  // Phân trang client: meta vẫn là "khớp bộ lọc / tổng", danh sách chỉ vẽ trang hiện tại.
+  const pagerHost = ensurePagerHost(list, "workItemListPager");
+  const pageRows = paginateClientRows("work-items", rows, {
+    host: pagerHost,
+    label: "đầu việc",
+    rerender: renderWorkInbox,
+  });
   if (meta) meta.textContent = `${rows.length}/${operationalWorkItems.length} đầu việc`;
   if (!rows.length) {
     const summary = getActionCenterSummary();
@@ -7708,7 +7735,7 @@ function renderWorkInbox() {
     syncMobileWorkInboxState();
     return;
   }
-  list.innerHTML = rows.map((item) => `
+  list.innerHTML = pageRows.map((item) => `
     <button class="work-item-row ${workItemStatusClass(item)} ${selectedOperationalWorkItem?.id === item.id ? "is-selected" : ""}" type="button" data-work-item-id="${escapeHtml(item.id)}" data-board-key="wi:${escapeHtml(item.id)}" data-board-sig="${boardSig(item.status, item.effectiveDueAt, item.updatedAt, item.latestSubmission?.version)}">
       ${boardDueCell(item.effectiveDueAt, { overdue: item.overdue, done: ["completed", "approved", "cancelled"].includes(item.status) })}
       <span class="work-item-row-top"><strong>${escapeHtml(item.code)}</strong><span class="work-priority work-priority-${escapeHtml(item.priority)}">${escapeHtml(knownUiLabel(operationalWorkPriorityLabels, item.priority))}</span></span>
@@ -12907,13 +12934,37 @@ function handbookDocumentCardsMarkup(docs = []) {
   }).join("");
 }
 
+// Mỗi khối tài liệu trong Sổ tay có một action phân trang riêng và một hàm dựng
+// lại đúng mục đang mở (rerender tái dựng cả section để giữ bộ lọc/đường dẫn).
+function handbookDocumentPager(hostId) {
+  if (hostId === "handbookDeptList") return { action: "handbook-dept", label: "tài liệu", rerender: () => renderHandbookDeptSection() };
+  if (hostId === "handbookSurveyList") return { action: "handbook-survey", label: "tài liệu", rerender: () => renderHandbookSurveySection() };
+  if (hostId === "handbookProjectDocList") return { action: "handbook-project", label: "tài liệu", rerender: () => renderHandbookProjectDetail() };
+  return null;
+}
+
+// Ẩn thanh phân trang khi khối tài liệu tạm chuyển sang nội dung khác (thư mục,
+// danh sách nhân sự/tháng) để không còn thanh của lần vẽ trước.
+function hideHandbookPager(anchor) {
+  const host = anchor && document.getElementById(`${anchor.id}Pager`);
+  if (!host) return;
+  host.hidden = true;
+  host.innerHTML = "";
+}
+
 function renderHandbookDocumentCards(docs = [], host, emptyText = "") {
   if (!host) return;
+  const pager = handbookDocumentPager(host.id);
+  const pagerHost = pager ? ensurePagerHost(host, `${host.id}Pager`) : null;
   if (!docs.length) {
     host.innerHTML = `<div class="empty-state inline-empty"><strong>Chưa có tài liệu</strong><p>${escapeHtml(emptyText)}</p></div>`;
+    if (pager) renderTablePager(pagerHost, { total: 0, page: 1, pageSize: getStoredPageSize(pager.action), label: pager.label, action: pager.action });
     return;
   }
-  host.innerHTML = handbookDocumentCardsMarkup(docs);
+  const pageDocs = pager
+    ? paginateClientRows(pager.action, docs, { host: pagerHost, label: pager.label, rerender: pager.rerender })
+    : docs;
+  host.innerHTML = handbookDocumentCardsMarkup(pageDocs);
 }
 
 function fillHandbookCategoryFilter(selectEl, scope) {
@@ -13335,6 +13386,7 @@ function renderHandbookSurveySection({ loading = false, error = "" } = {}) {
       return;
     }
     list.innerHTML = `${handbookSurveyChampionBanner()}${handbookSurveyLevelLegend()}<div class="handbook-survey-directory">${handbookSurveyPeopleMarkup(groups)}</div>`;
+    hideHandbookPager(list);
     return;
   }
 
@@ -13376,6 +13428,7 @@ function renderHandbookSurveySection({ loading = false, error = "" } = {}) {
         </div>`
       : "";
     list.innerHTML = `${ownTitle}${levelCard}<div class="handbook-survey-directory handbook-survey-month-directory">${handbookSurveyMonthsMarkup(scopedGroup)}</div>`;
+    hideHandbookPager(list);
     return;
   }
 
@@ -13423,12 +13476,20 @@ function renderHandbookProjectPicker({ loading = false, error = "" } = {}) {
       .some((value) => String(value || "").toLowerCase().includes(keyword));
   });
   if (!visible.length) {
+    hideHandbookPager(grid);
     grid.innerHTML = `<div class="empty-state inline-empty"><strong>Không có dự án</strong><p>${escapeHtml(
       projects.length ? "Không có dự án khớp bộ lọc hiện tại." : "Bạn chưa được phân công dự án nào.",
     )}</p></div>`;
     return;
   }
-  grid.innerHTML = visible.map((project) => {
+  // Lưới chọn dự án cũng phân trang để không phải cuộn quá dài.
+  const pickerPagerHost = ensurePagerHost(grid, "handbookProjectGridPager");
+  const pageVisible = paginateClientRows("handbook-project-grid", visible, {
+    host: pickerPagerHost,
+    label: "dự án",
+    rerender: renderHandbookProjectPicker,
+  });
+  grid.innerHTML = pageVisible.map((project) => {
     const status = getProjectStatus(project);
     const count = counts[project.id] || 0;
     return `
@@ -27212,9 +27273,15 @@ const debouncedLoadAssetRoomData = debounce(() => {
 }, 300);
 
 [projectNameFilter, projectInvestorFilter, projectStartFilter, projectEndFilter].forEach((filter) => {
-  filter?.addEventListener("input", debouncedRenderProjects);
+  filter?.addEventListener("input", () => {
+    resetClientPage("projects");
+    debouncedRenderProjects();
+  });
 });
-projectStatusFilter.addEventListener("change", renderProjects);
+projectStatusFilter.addEventListener("change", () => {
+  resetClientPage("projects");
+  renderProjects();
+});
 managementSearchInput.addEventListener("input", debouncedRenderManagementProjects);
 taskSearchInput?.addEventListener("input", debouncedRenderTaskTable);
 taskStatusFilter?.addEventListener("change", renderTaskTable);
@@ -28465,12 +28532,14 @@ document.querySelector("#workInboxView")?.addEventListener("click", (event) => {
     activeWorkInboxView = tab.dataset.workView || "mine";
     localStorage.setItem("tkda.workInboxView", activeWorkInboxView);
     workSummaryFilter = "all";
+    resetClientPage("work-items");
     loadWorkInbox().catch((error) => Toast.error(error.message));
     return;
   }
   const summary = event.target.closest("[data-work-summary-filter]");
   if (summary) {
     workSummaryFilter = summary.dataset.workSummaryFilter || "all";
+    resetClientPage("work-items");
     renderWorkInbox();
     return;
   }
@@ -28517,10 +28586,22 @@ document.querySelector("#workInboxView")?.addEventListener("keydown", (event) =>
   }
 });
 const debouncedLoadWorkInbox = debounce(() => loadWorkInbox().catch((error) => Toast.error(error.message)), 220);
-document.querySelector("#workSearchInput")?.addEventListener("input", debouncedLoadWorkInbox);
-document.querySelector("#workProjectFilter")?.addEventListener("change", () => loadWorkInbox().catch((error) => Toast.error(error.message)));
-document.querySelector("#workStatusFilter")?.addEventListener("change", () => loadWorkInbox().catch((error) => Toast.error(error.message)));
-document.querySelector("#workPriorityFilter")?.addEventListener("change", () => loadWorkInbox().catch((error) => Toast.error(error.message)));
+document.querySelector("#workSearchInput")?.addEventListener("input", () => {
+  resetClientPage("work-items");
+  debouncedLoadWorkInbox();
+});
+document.querySelector("#workProjectFilter")?.addEventListener("change", () => {
+  resetClientPage("work-items");
+  loadWorkInbox().catch((error) => Toast.error(error.message));
+});
+document.querySelector("#workStatusFilter")?.addEventListener("change", () => {
+  resetClientPage("work-items");
+  loadWorkInbox().catch((error) => Toast.error(error.message));
+});
+document.querySelector("#workPriorityFilter")?.addEventListener("change", () => {
+  resetClientPage("work-items");
+  loadWorkInbox().catch((error) => Toast.error(error.message));
+});
 document.querySelector("#refreshBackupStatusBtn")?.addEventListener("click", () => {
   loadBackupSystemStatus().catch((error) => Toast.error(error.message));
 });
@@ -28788,11 +28869,26 @@ document.querySelector("#handbookDeptPassword")?.addEventListener("keydown", (ev
     unlockHandbookDepartment();
   }
 });
-document.querySelector("#handbookSurveySearch")?.addEventListener("input", () => renderHandbookSurveySection());
-document.querySelector("#handbookSurveyCategory")?.addEventListener("change", () => renderHandbookSurveySection());
-document.querySelector("#handbookProjectSearch")?.addEventListener("input", () => renderHandbookProjectPicker());
-document.querySelector("#handbookProjectShowClosed")?.addEventListener("change", () => renderHandbookProjectPicker());
-document.querySelector("#handbookProjectDocCategory")?.addEventListener("change", () => renderHandbookProjectDetail());
+document.querySelector("#handbookSurveySearch")?.addEventListener("input", () => {
+  resetClientPage("handbook-survey");
+  renderHandbookSurveySection();
+});
+document.querySelector("#handbookProjectSearch")?.addEventListener("input", () => {
+  resetClientPage("handbook-project-grid");
+  renderHandbookProjectPicker();
+});
+document.querySelector("#handbookSurveyCategory")?.addEventListener("change", () => {
+  resetClientPage("handbook-survey");
+  renderHandbookSurveySection();
+});
+document.querySelector("#handbookProjectShowClosed")?.addEventListener("change", () => {
+  resetClientPage("handbook-project-grid");
+  renderHandbookProjectPicker();
+});
+document.querySelector("#handbookProjectDocCategory")?.addEventListener("change", () => {
+  resetClientPage("handbook-project");
+  renderHandbookProjectDetail();
+});
 document.querySelector("#saveProductionBtn")?.addEventListener("click", handleSaveProduction);
 document.querySelector("#refreshProductionBtn")?.addEventListener("click", async () => {
   try {
