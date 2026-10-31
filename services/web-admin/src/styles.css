@@ -14092,6 +14092,20 @@ details[open] .tracklist-day-expand-hint::after { content: " ▴"; }
   text-align: center;
 }
 
+.table-pager[hidden] { display: none !important; }
+.table-pager { flex-wrap: wrap; }
+.table-pager-nav { display: flex; align-items: center; gap: 6px; }
+.table-pager-size { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.table-pager-size select {
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font: inherit;
+}
+
 .user-action-menu {
   justify-self: end;
 }
@@ -14215,6 +14229,10 @@ details[open] .tracklist-day-expand-hint::after { content: " ▴"; }
     align-items: stretch;
     flex-direction: column;
   }
+  .table-pager-nav { justify-content: space-between; }
+  .table-pager-nav .small-button,
+  .table-pager-size select { min-height: 40px; }
+  .table-pager-size { justify-content: flex-end; }
   .attendance-review-metrics {
     grid-template-columns: 1fr 1fr 1fr;
   }

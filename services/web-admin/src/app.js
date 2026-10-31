@@ -8553,21 +8553,116 @@ function formatNumber(value) {
   return decPart === "00" ? formatted : `${formatted},${decPart}`;
 }
 
-function renderTablePager(host, { total = 0, page = 1, pageSize = 25, label = "dòng", action = "" } = {}) {
+// ===== PHÂN TRANG DÙNG CHUNG ==================================================
+// Mỗi bảng có một mã `action` (vd "users", "projects"). Người dùng chọn 10/20/50
+// dòng/trang; lựa chọn nhớ theo từng bảng trong localStorage `tkda.pageSize.<action>`.
+// Hằng số viết trong hàm (không dùng const cấp module) để gọi được từ bất kỳ đâu
+// trong file mà không vướng TDZ.
+function pageSizeOptions() { return [10, 20, 50]; }
+
+function getStoredPageSize(action, fallback = 20) {
+  const options = pageSizeOptions();
+  try {
+    const saved = Number(localStorage.getItem(`tkda.pageSize.${action}`));
+    if (options.includes(saved)) return saved;
+  } catch { /* chế độ riêng tư */ }
+  return options.includes(Number(fallback)) ? Number(fallback) : 20;
+}
+
+function setStoredPageSize(action, size) {
+  const value = Number(size);
+  if (!pageSizeOptions().includes(value)) return getStoredPageSize(action);
+  try { localStorage.setItem(`tkda.pageSize.${action}`, String(value)); } catch { /* bỏ qua */ }
+  return value;
+}
+
+// action -> { onPage(page), onPageSize(size) }. Bảng cũ (users, asset-*) giữ
+// listener click riêng; chỉ cần đăng ký onPageSize. Bảng mới đăng ký cả hai.
+// Map lười (không dùng const cấp module) để hàm render chạy sớm cũng không vướng TDZ.
+function pagerRegistryMap() { return (globalThis.__tkdaPagerRegistry ||= new Map()); }
+function registerPager(action, handlers = {}) {
+  pagerRegistryMap().set(action, { ...(pagerRegistryMap().get(action) || {}), ...handlers });
+}
+
+// Tạo (một lần) khối chứa thanh phân trang ngay sau `anchor`.
+function ensurePagerHost(anchor, id) {
+  if (!anchor) return null;
+  let host = document.getElementById(id);
+  if (!host) {
+    host = document.createElement("nav");
+    host.id = id;
+    host.className = "table-pager";
+    anchor.insertAdjacentElement("afterend", host);
+  }
+  return host;
+}
+
+function renderTablePager(host, { total = 0, page = 1, pageSize = 25, label = "dòng", action = "", pageSizes = pageSizeOptions() } = {}) {
   if (!host) return;
-  const pages = Math.max(Math.ceil(total / pageSize), 1);
-  const current = Math.min(Math.max(page, 1), pages);
-  const from = total ? ((current - 1) * pageSize) + 1 : 0;
-  const to = Math.min(current * pageSize, total);
+  const size = Math.max(Number(pageSize) || 25, 1);
+  const pages = Math.max(Math.ceil(total / size), 1);
+  const current = Math.min(Math.max(Number(page) || 1, 1), pages);
+  const from = total ? ((current - 1) * size) + 1 : 0;
+  const to = Math.min(current * size, total);
+  const sizes = Array.isArray(pageSizes) ? pageSizes : [];
+  // Ít dòng hơn mức nhỏ nhất thì không cần thanh phân trang.
+  const smallest = sizes.length ? Math.min(...sizes) : size;
+  host.hidden = total <= smallest && current === 1;
+  host.classList.add("table-pager");
+  host.setAttribute("aria-label", `Phân trang ${label}`);
+  const btn = (target, text, disabled, title) => `<button class="small-button" type="button" data-pager-action="${escapeHtml(action)}" data-page="${target}" title="${title}" aria-label="${title}" ${disabled ? "disabled" : ""}>${text}</button>`;
+  const sizeControl = sizes.length > 1
+    ? `<label class="table-pager-size"><span>Hiển thị</span><select data-pager-size="${escapeHtml(action)}" aria-label="Số dòng mỗi trang">${sizes.map((value) => `<option value="${value}" ${value === size ? "selected" : ""}>${value}</option>`).join("")}</select><span>dòng</span></label>`
+    : "";
   host.innerHTML = `
-    <span>${formatNumber(from)}-${formatNumber(to)} / ${formatNumber(total)} ${label}</span>
-    <div class="row-actions">
-      <button class="small-button" type="button" data-pager-action="${action}" data-page="${current - 1}" ${current <= 1 ? "disabled" : ""}>Trước</button>
+    <span class="table-pager-range" role="status" aria-live="polite">${formatNumber(from)}–${formatNumber(to)} / ${formatNumber(total)} ${escapeHtml(label)}</span>
+    <div class="row-actions table-pager-nav">
+      ${btn(1, "«", current <= 1, "Trang đầu")}
+      ${btn(current - 1, "Trước", current <= 1, "Trang trước")}
       <strong>${current}/${pages}</strong>
-      <button class="small-button" type="button" data-pager-action="${action}" data-page="${current + 1}" ${current >= pages ? "disabled" : ""}>Sau</button>
+      ${btn(current + 1, "Sau", current >= pages, "Trang sau")}
+      ${btn(pages, "»", current >= pages, "Trang cuối")}
     </div>
+    ${sizeControl}
   `;
 }
+
+// Phân trang phía client cho mảng đã lọc/sắp xếp sẵn. Trả về các dòng của trang
+// hiện tại và tự vẽ thanh phân trang. `rerender` phải là hàm vẽ lại bảng đó.
+// Đổi bộ lọc → gọi resetClientPage(action) để về trang 1.
+function clientPagerPageMap() { return (globalThis.__tkdaClientPagerPages ||= new Map()); }
+function resetClientPage(action) { clientPagerPageMap().set(action, 1); }
+function paginateClientRows(action, rows = [], { host, label = "dòng", rerender } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const pageSize = getStoredPageSize(action);
+  const pages = Math.max(Math.ceil(list.length / pageSize), 1);
+  const page = Math.min(Math.max(clientPagerPageMap().get(action) || 1, 1), pages);
+  clientPagerPageMap().set(action, page);
+  if (typeof rerender === "function" && !pagerRegistryMap().get(action)?.onPage) {
+    registerPager(action, {
+      onPage: (next) => { clientPagerPageMap().set(action, next); rerender(); },
+      onPageSize: (next) => { setStoredPageSize(action, next); clientPagerPageMap().set(action, 1); rerender(); },
+    });
+  }
+  renderTablePager(host, { total: list.length, page, pageSize, label, action });
+  return list.slice((page - 1) * pageSize, page * pageSize);
+}
+
+// Một listener cho mọi thanh phân trang đã đăng ký (bảng cũ vẫn dùng listener riêng cho click).
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-pager-action]");
+  if (!button || button.disabled) return;
+  const handler = pagerRegistryMap().get(button.dataset.pagerAction);
+  if (!handler?.onPage) return;
+  handler.onPage(Number(button.dataset.page || 1));
+  button.closest(".table-pager")?.scrollIntoView?.({ block: "nearest" });
+});
+document.addEventListener("change", (event) => {
+  const select = event.target.closest("[data-pager-size]");
+  if (!select) return;
+  const handler = pagerRegistryMap().get(select.dataset.pagerSize);
+  handler?.onPageSize?.(Number(select.value));
+});
 
 function formatPercent(value) {
   const number = Number(value || 0);
