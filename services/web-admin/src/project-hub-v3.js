@@ -335,6 +335,8 @@
     else if (DESKTOP.addListener) DESKTOP.addListener(schedule);
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("hashchange", schedule);
+    // Route pathname không đổi hash: app phát qlda:routechange sau khi hub được vẽ lại.
+    window.addEventListener("qlda:routechange", schedule);
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", function () { waitForHub(0); });
     } else {

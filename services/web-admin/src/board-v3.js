@@ -89,7 +89,10 @@
       schedule();
     };
     hook();
-    window.addEventListener("hashchange", function () { setTimeout(hook, 300); });
+    // Route pathname không đổi hash: app phát qlda:routechange sau khi vẽ lại danh sách.
+    var onRoute = function () { setTimeout(hook, 300); };
+    window.addEventListener("hashchange", onRoute);
+    window.addEventListener("qlda:routechange", onRoute);
     setInterval(hook, 5000);
   }
 

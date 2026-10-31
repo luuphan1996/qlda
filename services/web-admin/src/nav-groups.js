@@ -23,6 +23,14 @@
   function readOpen() { try { return localStorage.getItem(STORE_KEY) === "1"; } catch (e) { return false; } }
   function writeOpen(v) { try { localStorage.setItem(STORE_KEY, v ? "1" : "0"); } catch (e) { /* bỏ qua */ } }
 
+  // Đi tới mục menu: giữ nguyên cách cũ khi href là hash; nếu app đổi href sang
+  // pathname thì để chính app điều hướng (không tự ghép URL ở đây).
+  function go(el) {
+    var href = el.getAttribute("href") || "";
+    if (href.charAt(0) === "#") { window.location.hash = href; return; }
+    el.click();
+  }
+
   function ensureHeader(list) {
     var head = list.querySelector(".nav-group-toggle[data-nav-group=admin]");
     if (head) return head;
@@ -43,7 +51,7 @@
       var shell = document.querySelector(".app-shell");
       if (shell && (shell.classList.contains("sidebar-collapsed") || document.documentElement.classList.contains("v3-desktop"))) {
         var first = ADMIN_VIEWS.map(function (v) { return item(list, v); }).filter(visible)[0];
-        if (first) { window.location.hash = first.getAttribute("href"); return; }
+        if (first) { go(first); return; }
       }
       apply();
     });
@@ -124,7 +132,10 @@
       pending = true;
       requestAnimationFrame(function () { pending = false; apply(); });
     }).observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-    window.addEventListener("hashchange", function () { userToggled = null; setTimeout(apply, 0); });
+    // Đổi route (hash cũ hoặc pathname: app phát qlda:routechange) → mở lại nhóm theo route.
+    var onRoute = function () { userToggled = null; setTimeout(apply, 0); };
+    window.addEventListener("hashchange", onRoute);
+    window.addEventListener("qlda:routechange", onRoute);
   }
 
   window.NavGroups = { apply: apply };
