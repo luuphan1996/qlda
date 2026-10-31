@@ -131,6 +131,16 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 - `npm run check` web-admin, node--check router/app/shell/nav/hub/board/gateway và gitdiffcheck exit0. Dữ liệu thử xác nhận UUID59459cf2-ea02-4ea3-8c60-bae3ab7a2c81 có mãFTHUDN2026. Script/kết quả/ảnh: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/url-du-an-theo-ma/`. Không ghi nghiệp vụ/không đổi production.
 - Deploy cần restart gateway. `deploy-git.sh` chỉ cảnh báo gateway, KHÔNG restart tự động; theo script cần người dùng `systemctl --user restart qlda.service` sau deploy. Chưa kiểm HTTPS/edge ngoài repo. Giới hạn: đổi mã làm link mã cũ không còn resolve, trùng mã chưa có unique DB và chưa được dọn tự động; API/phân quyền gốc không đổi.
 
+### Giao diện hướng dẫn thân thiện — đợt 1
+
+- Phiên `giao-dien-huong-dan`, branch `feature/giao-dien-huong-dan`, base `0ff6f00d5ac10ee8347649b8e82a4c79d0faf2be`; người dùng đã duyệt lời chào/cách xưng hô, thẻ hướng dẫn dự án và lời dẫn duyệt. Chỉ UI mới; không AI/API/backend mới, không thay công thức/diagnosis/quyền, không bật phần đã pause.
+- Worker content `conversation-content-W1` attempt1/session `sa-0-345f58a2`: `eb0923b` → `5af5d86`; Architect review phát hiện nhóm schedule/source/money bị đổi nghĩa nên attempt2/session `sa-0-7a861dc0` sửa `82b6581` → `adde30a`. Worker app `conversation-app-W2` attempt1/session `sa-1-4272ee37` hếtbudget chưa commit; Architect đối soát diff, commit checkpoint `c646d1c` → `8a2e6e7`, rồi bổ sung feedback lưu/draft, CTA dự toán và CSS nút có nhãn. Accepted sau kiểm tích hợp bên dưới, usage unknown.
+- `conversation-ui.js` thuần: giờ Asia/Ho_Chi_Minh, không suy danh xưng từ tên; preference localStorage `tkda.conversation.<user.id>` do người dùng chọn tên và anh/chị/em, không ghi hồ sơ server; đêm dùng lời chào trung tính. Thẻ Hôm nay ngoài các vùng pause. Khi storage lỗi báo chưa lưu; không ghi đè draft đang nhập.
+- Triage giữ tiêu đề/căn cứ/owner/severity/count cũ, thay văn phong, CTA theo tab thực và quyền. Vượt công có đối chiếu chấm công/sản lượng rồi chốt công còn lại; Xem dự toán yêu cầu full-cost access và mở đúng subtabestimate. Lời dẫn và nhãn duyệt phí Leader giữ toàn bộ guard/data-cost-action/confirmation cũ; không tự duyệt.
+- Architect tự chạy `node ui-check.cjs` exit0: new1280/1920/3840/390, classic1366; lưu/xem lại, refresh giờ theo render, draft không mất, CTA projects/attendance/estimate đúng; real triage20vấnđề trong DB thử; không JSerror/tràn ngang; UI cũ không greeting/triage mới, pause vẫngiữ, không request ghi. Ảnh sáng/tối ở `greeting-<width>-<theme>.png`.
+- `node safety-check.cjs` exit0: 18assert giờVN/neutral/xưnghô/semantics, 6case browser tách 2tài khoản (mô phỏng đổi session trong bộ nhớ), XSStext, storageblockedfeedback, fixture pending_admin theo quyền admin/leader, nút dự toán theo fullcost, không JSerror. Fixtures vượt công/hồ sơ duyệt chỉ trong bộ nhớ, không xem là dữ liệu thật; không bấm duyệt/lưu nghiệp vụ.
+- `npm ci --ignore-scripts --no-audit --no-fund && npm run check`, node--checkhelper và gitdiffcheck exit0. Bằng chứng: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/giao-dien-huong-dan/`; stack40080. Chưa push/triển khai production. Chỉfrontend, không migration/restart, không đồng bộ preference qua máy/trình duyệt khác.
+
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 
 | Việc | Trạng thái | Bằng chứng / giới hạn |

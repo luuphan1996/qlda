@@ -145,16 +145,16 @@ html.v3 .conversation-preferences-fields button {
   padding: 7px 14px;
   border: 1px solid var(--v3-accent);
   border-radius: 9px;
-  background: var(--v3-accent);
-  color: #fff;
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 
 html.v3 .conversation-preferences-fields button:hover {
-  background: var(--v3-accent-hover);
-  border-color: var(--v3-accent-hover);
+  background: var(--v3-accent-soft);
+  border-color: var(--v3-accent-ink);
 }
 
 /* --- Hướng dẫn trong ô triage ------------------------------------------- */
@@ -231,6 +231,25 @@ html.v3 .conversation-approval-hint strong {
   color: var(--v3-ink-2);
   font-weight: 600;
 }
+
+/* Nhãn duyệt không còn là icon đơn: cho phép nút giãn theo chữ. */
+html.v3 .row-actions .conversation-approval-button {
+  width: auto !important;
+  height: auto !important;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 7px 10px;
+  gap: 6px;
+  white-space: normal;
+  line-height: 1.35;
+}
+html.v3 .conversation-approval-label { overflow-wrap: anywhere; }
+html.v3 .conversation-guidance .conversation-source-title { margin: 6px 0; font-weight: 600; }
+html.v3 .conversation-guidance .conversation-evidence,
+html.v3 .conversation-guidance .conversation-follow-up { margin-top: 8px; }
+html.v3 .conversation-preferences-note,
+html.v3 .conversation-preferences-status { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+html.v3 .conversation-preferences-status:empty { display: none; }
 
 /* --- Bàn phím: viền tiêu điểm rõ, không phụ thuộc màu nền ---------------- */
 html.v3 .conversation-actions button:focus-visible,

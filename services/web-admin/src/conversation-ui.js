@@ -119,7 +119,7 @@
     var address = addressOf(o);
     var period = periodOf(toDate(o.now));
     return {
-      title: 'Chào buổi ' + period + ', ' + address + '.',
+      title: period === 'đêm' ? 'Chào ' + address + '.' : 'Chào buổi ' + period + ', ' + address + '.',
       lead: LEAD,
       address: address,
       subject: upperFirst(address),
