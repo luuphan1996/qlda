@@ -102,6 +102,14 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 - Architect tự kiểm `npm run check` exit0; Playwright `menu-chinh-dan-deu/check.cjs` exit0: 933/1040/1280/1366/1920/2560/3840 × sáng/tối, các tab rộng bằng nhau, đầu/cuối bám mép nav (gap0), nội dung nằm trong tab, không tràn ngang/lỗi JS. Mobile390 không đổi. Kiểm tương tác lại cả 5 mục, active màu đúng và kích thước ổn định; classic/mobile computed styles so với baseline không đổi.
 - Bằng chứng: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/menu-chinh-dan-deu/` và `menu-chinh-noi-bat/interaction-results.json`. Stack thử39580, chặn request ghi. Chưa push/triển khai production.
 
+### Gọn Công việc và Kế hoạch
+
+- Phiên `gon-cong-viec-ke-hoach`, base `43fba359bcbd8ca9692337ab6e756b983d732361`, branch `fix/gon-cong-viec-ke-hoach`; đã duyệt phạm vi chỉ UI mới, không đổi dữ liệu/API/quyền.
+- Worker `tasks-plan-W1` attempt1 session `sa-0-3dc8eebf` sửa CSS. Architect review diff, giới hạn selector tiêu đề trong #detailTasksPanel, tăng ?v= CSS và tự kiểm thử tích hợp → accepted. Model/usage tự xác minh: unknown.
+- Ẩn #syncPlanDatesBtn, #deliveryOutputConfigBtn và #constructionCommentBtn; giữ DOM/logic/modal. Ẩn eyebrow trùng của Công việc, giữ heading, bộ lọc, Excel và +Công việc. Giữ bố cục bảng/Gantt vì chưa thấy lỗi cần đổi lớn.
+- Architect: `npm run check` exit0; `git diff --check` exit0; Playwright check.cjs exit0 (1280/1366/1920/2560/3840/390 × sáng/tối: 3nút ẩn, heading còn, pager tồn tại, toolbar không chồng, trang không tràn/lỗi JS); classic computed display 3nút so baseline không đổi. Mẫu dự án 30dòng kế hoạch, Gantt cuộn ngang được tại HD; bật cột chi tiết bảng1720px/cuộn80px trong vùng909px, trang không tràn. Thử phân trang Công việc với fixture trong bộ nhớ18việc: trang2 11–18, 2nút vẫn ẩn sau render; không request ghi.
+- Bằng chứng script/log/ảnh: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/gon-cong-viec-ke-hoach/`. Stack thử39780. Chưa push/triển khai production. Không kiểm thao tác lưu/duyệt vì chỉ thay CSS.
+
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 
 | Việc | Trạng thái | Bằng chứng / giới hạn |

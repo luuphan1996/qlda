@@ -2127,3 +2127,26 @@ html.v3 .audit-technical-details dd { margin: 0; min-width: 0; overflow-wrap: an
     font-size: 12px;
   }
 }
+
+/* 11. GỌN HÀNG TIÊU ĐỀ CÔNG VIỆC + KẾ HOẠCH (chỉ UI mới) -------------------
+   · Ẩn 3 nút đã được duyệt bỏ khỏi luồng thao tác: đồng bộ ngày theo kế
+     hoạch, cấu hình đầu ra giao hàng, nhận xét kế hoạch (đang disabled).
+     Ẩn bằng CSS — không dựa vào .is-hidden — vì renderTaskTable bật lại
+     #syncPlanDatesBtn cho PM sau mỗi lần vẽ bảng. DOM/JS/quyền giữ nguyên.
+   · Eyebrow "Vận hành công việc" lặp nghĩa với tên tab Công việc nên bỏ;
+     h3 "Trọng tâm công việc" vẫn là heading của khối danh sách.             */
+
+html.v3 #syncPlanDatesBtn,
+html.v3 #deliveryOutputConfigBtn,
+html.v3 #constructionCommentBtn {
+  display: none !important;
+}
+
+html.v3 #detailTasksPanel .task-list-title > .eyebrow {
+  display: none !important;
+}
+
+/* eyebrow đã bỏ nên h3 nhận luôn khoảng hở phía trên của khối tiêu đề */
+html.v3 #detailTasksPanel .task-list-title > h3 {
+  margin-top: 0;
+}
