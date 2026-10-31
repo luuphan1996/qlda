@@ -3,6 +3,19 @@
 Người đọc: Dev / AI agent, Phó bộ phận. Cập nhật: 2026-10-24.
 Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định · ✅ xong. Làm xong việc nào thì sửa trạng thái việc đó ngay. Quyết định phát sinh thì ghi vào `contexte/quyet-dinh.md`.
 
+## Hôm nay gọn — bản thử 40080 (01/11/2026)
+
+- 🔄 Người dùng yêu cầu chỉnh trên bản 40080 trước khi chốt; tiếp tục branch `feature/giao-dien-huong-dan`, base `269d31ebd54a6b2d2d330dcb637f837ee4762f85`. Chưa push, mở PR hay triển khai production.
+- Một danh sách “Dự án đang theo dõi”, lọc “Cần chú ý / Chưa hoàn thành”; mỗi dự án một dòng, đúng số đếm dự án và pager 10/20/50. Không đưa dự án bình thường vào danh sách ưu tiên khi không có cảnh báo.
+- Thứ tự cố định trên desktop/mobile: lời chào → lối tắt theo vai trò (nếu có) → dự án và hướng dẫn trong từng dòng → “Phân tích danh mục” thu gọn. Không hiện lại dải 6 thống kê hoặc thông báo/giao việc đang tạm ngưng. Classic giữ bố cục cũ.
+- Model `today-model.js` dùng lại `getProjectSignal`, `getProgress`, `getPriorityScore`, `isCompletedProject`; ưu tiên điểm tăng dần đúng mã cũ. CSS `today-layout.css` chỉ scope UI mới. Architect sửa thêm fallback không hiện đôi danh sách và `.is-hidden` khi rời Hôm nay.
+- Worker W1 attempt 1 hết lượt, chưa commit, fixture sai kỳ vọng callback; đã đối soát rồi giao attempt 2 (`sa-0-1c3d8c57`), kết quả `e84870639780ad3f080d25cbe74085045f7a10c9` → tích hợp `46ecf95`. W2 (`sa-1-9729561d`) trả commit `149dce5a9393874fd2d253b97b7a54c8bb60c9b2` → tích hợp `2480464`. Hai summary bị truncated: Architect đã đọc diff/file thực tế và tự kiểm thử, không coi summary là nghiệm thu. Model được runtime xác nhận: `deepseek-v4.1-flash`; usage chi tiết: unknown.
+- Mã tích hợp đã kiểm: `467c4e8bbaae35ed81edad3b6bbf32b8434054a1`. Architect chạy `node verify.cjs`: 134 kiểm tra / 10 cấu hình đạt (new 1280/1920/2560/3840/390, BLĐ/PM/Leader/Support, classic1366); không lỗi JS, không tràn ngang và không có API ghi được gửi. Kiểm số đếm/thứ tự ưu tiên, phân trang fixture 33 → 20+13, empty state, escape tên HTML, fallback, CTA mở đúng dự án và ẩn Hôm nay khi điều hướng, biểu đồ mở đủ 3 chart, dark.
+- Hồi quy `safety-check.cjs && ui-check.cjs`: đạt, giữ preference riêng tài khoản, xử lý storage bị chặn, nhãn duyệt và quyền CTA Dự toán; `npm run check`, `node --check` app/model và `git diff --check`: exit 0.
+- Nghiệm thu mã preview: W1 attempt 2 và W2 accepted sau review diff, tích hợp và kiểm thử trực tiếp của Architect; 26/26 fixture model chạy lại trên module trong worktree tích hợp, bộ chọn 10/20/50 kiểm thực tế đạt. Review độc lập W3 (`sa-0-e372cb99`, revision `467c4e8`) không nêu blocker; lưu ý về hàng đợi PM không áp dụng ở trạng thái hiện tại vì cả 4 runtime flag vẫn false (Architect đọc lại trên 40080). Không mở lại chức năng đang tạm ngưng.
+- W3 có hành vi ngoài contract chỉ đọc: thử ghi `results.json` bị công cụ từ chối; không chấp nhận thao tác đó. Architect đã đối soát Git (chỉ 3 tài liệu đang đổi), chạy lại toàn bộ `verify.cjs` đạt 134/134 và tự tạo lại bằng chứng tin cậy. Không dựa vào tuyên bố “chỉ đọc” hoặc artifact tự báo của Worker.
+- Ảnh trước/sau và script/kết quả: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/today-organized/`. Đây là kiểm thử giao diện trên stack thử, không phải kiểm thử ghi nghiệp vụ hay xác nhận mọi dữ liệu production.
+
 ## Vận hành tạm — 2026-10-29
 
 - ✅ Theo duyệt của người dùng: chuyển chứng từ/tệp xuất/events mới sang `/home/fsi/QLDA-local-data`, giữ PostgreSQL hiện tại, backup local 21:00.

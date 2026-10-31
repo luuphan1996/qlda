@@ -2,6 +2,13 @@
 
 Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
 
+## Trang Hôm nay — bản thử giao diện mới 01/11/2026
+
+- `services/web-admin/src/today-model.js`: model thuần dùng lại hàm tín hiệu/tiến độ/ưu tiên hiện có; một dự án một dòng, hai tập cần chú ý và chưa hoàn thành, không đổi quyền hay công thức.
+- `services/web-admin/src/today-layout.css`: bố cục chỉ UI mới, lời chào trước danh sách, hướng dẫn trong dòng dự án, phân tích thu gọn; giữ `.is-hidden` khi chuyển trang.
+- `services/web-admin/src/app.js`: tích hợp `renderOrganizedToday`, bộ lọc/pager và chuyển ba biểu đồ cũ vào `#todayAnalysis`; `index.html` nạp helper/CSS trước app.
+- Chỉ đang xem thử ở `http://127.0.0.1:40080/?ui=new#/summary`, chờ người dùng chốt; không tự push/deploy. Bằng chứng ở `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/today-organized/`.
+
 ## Vận hành tạm khi NAS tắt — 2026-10-29
 
 Kho tệp mới: `/home/fsi/QLDA-local-data`; DB vẫn `.native/pgdata`. Unit override `~/.config/systemd/user/qlda.service.d/zz-local-storage.conf` dùng launcher cục bộ; cron 21:00 sao lưu cục bộ. Chi tiết và quy trình trở lại NAS: `/home/fsi/QLDA-local-data/operations/HUONG-DAN.md`. Chưa đồng bộ lại NAS.

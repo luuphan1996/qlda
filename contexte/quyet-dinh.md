@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Tiếp tục tinh gọn Hôm nay trên bản thử 40080, chưa chốt production
+- **Người quyết:** người dùng: “Chỉnh lại trên bản 40080 trước khi tôi chốt nhé”, sau phương án giữ lời chào, gộp danh sách dự án và hướng dẫn, thu gọn biểu đồ.
+- **Phạm vi:** giao diện mới trên worktree `giao-dien-huong-dan`; không đổi công thức, quyền, dữ liệu nghiệp vụ hoặc trạng thái tạm ngưng thông báo/giao việc. Classic giữ nguyên.
+- **Trạng thái:** cho phép triển khai để xem thử, không phải duyệt push, PR hay production. Chờ phản hồi trước bước đóng gói/đưa lên GitHub.
+
 ## 2026-10-29: Lưu cục bộ tạm khi chủ động tắt NAS
 - **Người quyết:** người dùng yêu cầu lưu ở máy hiện tại, xác nhận “rồi nhé” sau phương án và tạo chốt cho phép production.
 - **Phạm vi:** cấu hình vận hành ngoài mã ứng dụng, kho `/home/fsi/QLDA-local-data`, backup local 21:00; giữ nguyên DB `.native/pgdata` và dữ liệu NAS. Không sửa .env.server.
