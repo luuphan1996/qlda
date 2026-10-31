@@ -121,6 +121,16 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 - Bằng chứng: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/tam-ngung-thong-bao/` (scripts, results, ảnh, db-before/db-final). Stack39880. Lỗi pg do worktree thiếu dependency đã khắc phục bằng npmci trước kiểm live.
 - Deploy cần restart project-service và người dùng tải lại trang (không restart identity/notification-worker). Muốn bật lại: cấu hình process env `OPERATIONAL_CENTER_PAUSED=0`, restart project-service, tải lại trang; test bật lại hiện ở mức policy/mock, chưa UAT backend bật lại với dữ liệu thật. Báo cáo ngày/tuần bỏ qua khi pause không tự backfill toàn bộ, cần chốt khi bật lại. Chưa push/triển khai production.
 
+### URL chi tiết dự án theo mã
+
+- Phiên `url-du-an-theo-ma`, branch `feature/url-du-an-theo-ma`, base `5e9dfa7f4e4dcf29deceb5f83168330c223f317a`; người dùng duyệt URL `/qlda/<mã>` và yêu cầu GIỮ cơ chế pass bảng công đang dùng mã dự án. Đã thông báo rủi ro mã công khai trên URL, không sửa backend/schema/pass.
+- Worker gateway `code-url-gateway-W2` attempt1/session `sa-1-4933c55f`: `2584dad` → tích hợp `1a3cfa1`; shell `code-url-shell-W3` attempt1/session `sa-2-8e71457a`: `764515a` → `78324bb`; router `code-url-ui-W1` attempt1/session `sa-0-cbb16e64` và attempt2/session `sa-0-7758a6fc` hết lượt, chưa commit. Architect review checkpoint và commit `bc94d42` → tích hợp `12f6957`, rồi sửa các lỗi boot/F5/Back, selector projectCode và module parsing trước kiểm thử. Accepted trên trạng thái tích hợp đã chạy kiểm bên dưới; usage unknown.
+- Giữ UUID trong API/dữ liệu; mã tra trong danh sách đã phân quyền, so không phân biệt hoa-thường. Link UUID cũ canonical sang mã, giữ query tab/action/fix/ui; mã trống/trùng trong tập nhìn thấy/không an toàn dùng hash UUID dự phòng. Không sửa mã hiện có, không tạo alias khi đổi mã.
+- Gateway SPA fallback giới hạn GET/HEAD /qlda và /qlda/<segment>; không catch-all/API. Thêm basehref gốc và module project-route.js trước app, tăng cache tất cả JS đổi. Shell/rail theo route event, không chỉ hashchange.
+- Architect: `node ui-check.cjs` exit0 (36/36, new1366/classic1366/mobile390: direct/F5/tab/P1P2/BackForward/rời dự án và Back/legacyhash+pathnameUUID/missing/noJSasseterror). `node edge-check.cjs` exit0 (23 assert module,14 HTTP gateway). `node access-check.cjs` exit0 (7/7: chưa có phiên hiện login, giữ đích qua form login mô phỏng bằng phiên UAT hợp lệ; backend thực trả403 cho longnd với dự án ngoài quyền, cả code/UUID không mở). Không kiểm mật khẩu thật; POSTlogin được mock, các APIghi khác bịchặn.
+- `npm run check` web-admin, node--check router/app/shell/nav/hub/board/gateway và gitdiffcheck exit0. Dữ liệu thử xác nhận UUID59459cf2-ea02-4ea3-8c60-bae3ab7a2c81 có mãFTHUDN2026. Script/kết quả/ảnh: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/url-du-an-theo-ma/`. Không ghi nghiệp vụ/không đổi production.
+- Deploy cần restart gateway. `deploy-git.sh` chỉ cảnh báo gateway, KHÔNG restart tự động; theo script cần người dùng `systemctl --user restart qlda.service` sau deploy. Chưa kiểm HTTPS/edge ngoài repo. Giới hạn: đổi mã làm link mã cũ không còn resolve, trùng mã chưa có unique DB và chưa được dọn tự động; API/phân quyền gốc không đổi.
+
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 
 | Việc | Trạng thái | Bằng chứng / giới hạn |

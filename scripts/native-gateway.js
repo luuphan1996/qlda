@@ -69,6 +69,45 @@ function sanitizeRequestUrl(requestUrl) {
   return { sanitized, changed };
 }
 
+const spaRoutePrefix = "/qlda";
+
+// SPA fallback hẹp: chỉ đúng /qlda, /qlda/ và /qlda/<một đoạn mã> (cho phép
+// dấu / cuối). Trả về đường dẫn index.html khi hợp lệ, ngược lại chuỗi rỗng.
+// Không áp dụng cho method khác GET/HEAD để POST/PUT không bao giờ nhận HTML.
+function spaFallbackPath(req, pathname) {
+  if (req.method !== "GET" && req.method !== "HEAD") return "";
+  if (pathname !== spaRoutePrefix && !pathname.startsWith(`${spaRoutePrefix}/`)) return "";
+  // URL parser của Node đã chuẩn hoá các đoạn "."/".." (kể cả dạng %2e) trước
+  // khi ta kiểm tra pathname; soi thêm raw URL để không fallback cho chúng.
+  const rawPath = String(req.url || "").split("?")[0];
+  try {
+    for (const rawSegment of rawPath.split("/")) {
+      if (!rawSegment) continue;
+      const decodedRaw = decodeURIComponent(rawSegment);
+      if (decodedRaw === "." || decodedRaw === "..") return "";
+    }
+  } catch (_) {
+    return "";
+  }
+  let remainder = pathname.slice(spaRoutePrefix.length);
+  if (remainder === "" || remainder === "/") return path.join(webRoot, "index.html");
+  if (!remainder.startsWith("/")) return "";
+  remainder = remainder.slice(1);
+  if (remainder.endsWith("/")) remainder = remainder.slice(0, -1);
+  if (!remainder || remainder.includes("/")) return "";
+  let segment;
+  try {
+    segment = decodeURIComponent(remainder);
+  } catch (_) {
+    return "";
+  }
+  if (!segment || segment === "." || segment === "..") return "";
+  // Mã dự án có thể là Unicode, nhưng không chấp nhận slash/backslash,
+  // NUL hoặc ký tự điều khiển sau khi giải mã.
+  if (/[/\\\x00-\x1f\x7f]/.test(segment)) return "";
+  return path.join(webRoot, "index.html");
+}
+
 function isLoopbackAddress(address = "") {
   const value = String(address || "").trim().toLowerCase();
   return value === "127.0.0.1" || value === "::1" || value === "::ffff:127.0.0.1";
@@ -197,16 +236,19 @@ function serveFile(req, res) {
     return send(res, 400, "Bad request");
   }
   if (relative.includes("\0")) return send(res, 400, "Bad request");
+  const spaIndexPath = spaFallbackPath(req, requestUrl.pathname);
   const filePath = path.normalize(path.join(webRoot, relative));
   if (filePath !== webRoot && !filePath.startsWith(`${webRoot}${path.sep}`)) {
     return send(res, 403, "Forbidden");
   }
-  servePath(req, res, filePath);
+  servePath(req, res, filePath, "", spaIndexPath);
 }
 
-function servePath(req, res, filePath, downloadName = "") {
+function servePath(req, res, filePath, downloadName = "", fallbackFilePath = "") {
   fs.stat(filePath, (statError, stat) => {
     if (statError || !stat.isFile()) {
+      // Chỉ các route SPA hợp lệ mới có fallbackFilePath; static/API không bị đổi.
+      if (fallbackFilePath) return servePath(req, res, fallbackFilePath);
       return send(res, 404, "Not found");
     }
 

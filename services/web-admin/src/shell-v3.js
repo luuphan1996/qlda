@@ -78,15 +78,79 @@
     return (first + (second || "")).toUpperCase();
   }
 
-  function area() {
-    var h = location.hash || "#/summary";
-    if (/^#\/qlda\/[^?]+/.test(h)) return "project";
-    if (/^#\/qlda/.test(h)) return "projects";
-    if (/^#\/work-items/.test(h)) return "work";
-    if (/^#\/handbook/.test(h)) return "docs";
-    if (/^#\/(users|assets|settings|report-templates)/.test(h)) return "admin";
-    if (/^#\/plan-builder/.test(h)) return "projects";
+  /* ---- Đọc route ----------------------------------------------------------------
+     App (app.js) là nơi quyết định route: dự án có thể nằm trên pathname theo MÃ
+     (/qlda/MA-DA) hoặc hash cũ (#/qlda/<uuid>). Không tự đoán: ưu tiên getRoute()
+     của app, chỉ rơi về đọc hash khi helper chưa có (index nạp app.js trước). */
+  function readRoute() {
+    var route = null;
+    try {
+      if (typeof window.getRoute === "function") route = window.getRoute();
+      else if (typeof getRoute === "function") route = getRoute();   // khai báo bằng let/const toàn cục
+    } catch (e) { route = null; }
+    if (route && typeof route === "object" && route.section) {
+      return { section: String(route.section), id: route.id == null ? "" : String(route.id), params: route.params || null };
+    }
+    var hash = location.hash || "#/qlda";
+    var m = hash.match(/^#\/([^/?]+)\/?([^?]*)(?:\?(.*))?/) || [];
+    var id = m[2] || "";
+    try { id = decodeURIComponent(id); } catch (e2) { /* giữ nguyên chuỗi đã có */ }
+    var params = null;
+    try { params = new URLSearchParams(m[3] || ""); } catch (e3) { params = null; }
+    return { section: m[1] || "qlda", id: id, params: params };
+  }
+
+  /* Khu chức năng suy ra từ route của app, không suy ra từ hình dạng URL. */
+  function areaOf(route) {
+    var s = route.section;
+    if (s === "qlda") return route.id ? "project" : "projects";
+    if (s === "work-items") return "work";
+    if (s === "handbook") return "docs";
+    if (/^(users|assets|settings|report-templates)$/.test(s)) return "admin";
+    if (s === "plan-builder") return "projects";
     return "today";
+  }
+
+  function norm(v) { return String(v == null ? "" : v).trim().toLowerCase(); }
+
+  function currentProjectId() {
+    try { if (typeof selectedProjectId === "string") return selectedProjectId; } catch (e) { /* app.js chưa nạp */ }
+    return "";
+  }
+
+  /* route.id có thể là MÃ dự án (chưa chắc trùng UUID). Trả về id của dự án đang mở
+     để tô sáng mục trong cột: so id rồi so mã (không phân biệt hoa/thường); không
+     resolve được (mã chưa có trong danh sách) thì dùng selectedProjectId nếu còn
+     trong phạm vi người dùng thấy. */
+  function resolveProjectId(routeId) {
+    var all = [];
+    try { all = (typeof projects !== "undefined" && Array.isArray(projects)) ? projects : []; } catch (e) { all = []; }
+    var rid = norm(routeId), i, p;
+    if (rid) {
+      for (i = 0; i < all.length; i += 1) {
+        p = all[i];
+        if (p && (norm(p.id) === rid || norm(p.projectCode || p.code) === rid)) return String(p.id);
+      }
+    }
+    var sid = rid ? norm(currentProjectId()) : "";
+    if (sid) {
+      for (i = 0; i < all.length; i += 1) {
+        p = all[i];
+        if (p && norm(p.id) === sid) return String(p.id);
+      }
+    }
+    return rid ? String(routeId) : "";
+  }
+
+  /* Liên kết dự án do app sinh (mã trên pathname, hash cũ khi chưa hỗ trợ) — không
+     tự ghép URL từ UUID nữa. */
+  function projectHref(id) {
+    try {
+      var fn = typeof window.projectDetailHash === "function" ? window.projectDetailHash
+        : (typeof projectDetailHash === "function" ? projectDetailHash : null);
+      if (fn) return fn(id, "overview");
+    } catch (e) { /* rơi về hash cũ */ }
+    return "#/qlda/" + encodeURIComponent(id) + "?tab=overview";
   }
 
   /* ---- Thanh trên: chuyển các nút tài khoản/thông báo/giao diện sáng-tối lên header khi desktop. */
@@ -171,11 +235,11 @@
     active.forEach(function (p) {
       var pct = Number(p.progress);
       var has = Number.isFinite(pct);
-      var on = String(p.id) === String(current);
+      var on = !!current && (String(p.id) === String(current) || norm(p.projectCode || p.code) === norm(current));
       var name = p.name || p.code || "Dự án";
       var pctTxt = has ? Math.round(pct) + "%" : "—";
       var clampPct = Math.max(0, Math.min(100, has ? pct : 0));
-      html += '<a class="v3-rail-item v3-rail-project' + (on ? " is-on" : "") + '" href="#/qlda/' + encodeURIComponent(p.id) + '?tab=overview"' +
+      html += '<a class="v3-rail-item v3-rail-project' + (on ? " is-on" : "") + '" href="' + esc(projectHref(p.id)) + '"' +
         (on ? ' aria-current="page"' : "") + ' title="' + esc(name + (has ? " · " + pctTxt : "")) + '">' +
         '<span class="v3-rail-init" aria-hidden="true"' + (has ? ' style="--v3-p:' + clampPct + '%"' : "") + "><i>" + esc(initials(name)) + "</i></span>" +
         '<span class="v3-rail-label">' + esc(name) + "</span>" +
@@ -189,8 +253,9 @@
   function render() {
     renderPending = false;
     if (!rail || !DESKTOP.matches) return;
-    var a = area();
-    var pid = (location.hash.match(/^#\/qlda\/([^?/]+)/) || [])[1];
+    var route = readRoute();
+    var a = areaOf(route);
+    var pid = a === "project" ? resolveProjectId(route.id) : "";
     var html = "";
     mirrors = {};
     // test: mặc định là "đang hiển thị"; mục con Quản trị bị ẩn khỏi header nên chỉ xét class is-hidden do app.js/nav-groups.js đặt.
@@ -211,12 +276,12 @@
       add("Tài liệu", $$("#handbookView .handbook-tab"));
     } else if (a === "admin") {
       add("Quản trị", $$("#navGroupAdmin .nav-item"), function (el) { var l = el.querySelector(".nav-label"); return (l || el).textContent.trim(); }, notHidden);
-      if (/^#\/users/.test(location.hash)) add("Tài khoản", $$("#usersView .user-admin-tabs > button"));
+      if (route.section === "users") add("Tài khoản", $$("#usersView .user-admin-tabs > button"));
     } else if (a === "today") {
       add("Lối tắt", $$(".qlda-command-center .command-actions > button, .qlda-command-center .command-actions > a"));
     }
     if (a !== "admin") html += projectList(pid);
-    if (a === "projects") html = projectList(null) || html;
+    if (a === "projects") html = projectList("") || html;
     if (!html) html = '<p class="v3-rail-empty">Chưa có mục nào.</p>';
     var key = a + "|" + html;
     if (key === lastKey) return;
@@ -263,7 +328,11 @@
     applyMode();
     if (DESKTOP.addEventListener) DESKTOP.addEventListener("change", applyMode); else DESKTOP.addListener(applyMode);
     tick(); setInterval(tick, 30000);
-    window.addEventListener("hashchange", function () { enter(); schedule(); });
+    // hashchange cho URL cũ; qlda:routechange do app phát sau history/canonical/popstate
+    // (route pathname không sinh hashchange) — cả hai chỉ vẽ lại cột, không tự điều hướng.
+    var onRoute = function () { enter(); schedule(); };
+    window.addEventListener("hashchange", onRoute);
+    window.addEventListener("qlda:routechange", onRoute);
     var obsTarget = $(".workspace") || document.body;
     new MutationObserver(schedule).observe(obsTarget, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-selected", "hidden"] });
     var nav = $(".nav-list");

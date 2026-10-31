@@ -2971,8 +2971,14 @@ function syncMobileWorkInboxState() {
 
 function navigateMobileHash(hash) {
   closeMobileSheet();
+  // Đích có thể là pathname mới (/qlda/<mã>) hoặc link hash cũ; history.pushState
+  // không phát hashchange nên đi qua navigateToRoute để áp route + báo shell.
+  if (isPathRoute(hash)) {
+    navigateToRoute(hash).catch((error) => Toast.error(error.message));
+    return;
+  }
   if (window.location.hash === hash) {
-    applyRoute().catch((error) => Toast.error(error.message));
+    applyRoute().then(notifyRouteChange).catch((error) => Toast.error(error.message));
   } else {
     window.location.hash = hash;
   }
@@ -4065,8 +4071,10 @@ function hideAllForms() {
 
 function closeProjectDetail() {
   cleanupTransientContexts();
-  if (window.location.hash !== "#/qlda") {
-    window.location.hash = "#/qlda";
+  // Đang ở pathname /qlda/<mã> thì quay về danh sách bằng pathname, không để lại
+  // hash cũ nằm cạnh pathname.
+  if (getRoute().id || window.location.hash !== "#/qlda") {
+    writeRouteTarget(projectRouteLib() ? "/qlda" : "#/qlda");
   }
   managementView.classList.add("is-hidden");
   managementView.classList.remove("detail-only");
@@ -4085,6 +4093,7 @@ function closeProjectDetail() {
   renderAttendance();
   renderPayroll();
   switchView("management");
+  notifyRouteChange();
 }
 
 // Một số khối điều hành trỏ tới tab theo tên nghiệp vụ chứ không theo key tab
@@ -4103,14 +4112,159 @@ function normalizeProjectDetailTab(tab = "overview") {
     : (allowedSections[0]?.key || "overview");
 }
 
+function projectRouteLib() {
+  return window.ProjectRoute || null;
+}
+
+// Một thông báo cho cả "không tồn tại" và "không có quyền": link mã dự án không
+// được phép tiết lộ dự án nằm ngoài phạm vi người dùng.
+const PROJECT_ROUTE_DENIED_MESSAGE = "Không mở được dự án: dự án không tồn tại hoặc bạn không có quyền truy cập.";
+
+// Địa chỉ của một route dự án: pathname /qlda/<mã> khi mã an toàn + không trùng,
+// ngược lại giữ link UUID cũ (#/qlda/<uuid>). Giữ nguyên tên/signature cũ để mọi
+// entry trong app dùng chung một nguồn.
 function projectDetailHash(projectId, tab = "overview", extra = {}) {
   const selectedTab = normalizeProjectDetailTab(tab);
+  const path = projectRouteLib()?.projectPath(projects, projectId, { tab: selectedTab, params: extra });
+  if (path) return path;
   const params = new URLSearchParams();
   if (selectedTab !== "overview") params.set("tab", selectedTab);
   Object.entries(extra).forEach(([key, value]) => { if (value) params.set(key, value); });
   const query = params.toString();
   return `#/qlda/${projectId}${query ? `?${query}` : ""}`;
 }
+
+// Phân giải đoạn route: UUID cũ -> mở bằng id (API chi tiết kiểm quyền); mã dự án
+// -> chỉ tra trong `projects` đã lọc quyền, không gửi mã lên API UUID.
+function resolveRouteProject(segment) {
+  const raw = String(segment || "").trim();
+  if (!raw) return { status: "missing", project: null, id: "" };
+  const lib = projectRouteLib();
+  if (lib?.isUuid?.(raw)) {
+    return { status: "uuid", project: projects.find((item) => item.id === raw) || null, id: raw };
+  }
+  const resolution = lib?.resolveProjectSegment?.(projects, raw);
+  if (!resolution) return { status: "legacy", project: null, id: raw };
+  return { ...resolution, id: resolution.project?.id || "" };
+}
+
+function isPathRoute(href) {
+  return typeof href === "string" && href.charAt(0) === "/";
+}
+
+// Địa chỉ hiện tại dạng so sánh được: link cũ nằm ở hash, link mới ở pathname.
+function currentRouteHref() {
+  if (window.location.hash) return window.location.hash;
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+const ROUTE_CHANGE_EVENT = "qlda:routechange";
+function notifyRouteChange() {
+  try {
+    window.dispatchEvent(new Event(ROUTE_CHANGE_EVENT));
+  } catch (error) { /* trình duyệt cũ: bỏ qua */ }
+}
+
+// Rời trang chi tiết dự án bằng link hash: pathname mã còn sót lại sẽ khiến F5 mở
+// lại dự án cũ, nên đưa pathname (kèm query thuộc route cũ) về gốc và giữ hash.
+function dropStaleProjectPath() {
+  const pathname = window.location.pathname || "/";
+  if (!window.location.hash || !/^\/qlda\/[^/]+\/?$/.test(pathname)) return false;
+  try {
+    history.replaceState(null, "", `/${window.location.hash || ""}`);
+  } catch (error) { return false; }
+  return true;
+}
+
+// Ghi địa chỉ route; pathname dùng history, link cũ vẫn dùng hash. Trả về loại
+// đã ghi để caller biết có cần tự applyRoute hay không: "hash" = đã gán
+// location.hash (trình duyệt tự phát hashchange); "path"/"replace" = đã ghi bằng
+// history nên không có sự kiện nào — caller/W3 phải tự áp route.
+function writeRouteTarget(href, { replace = false } = {}) {
+  if (!href) return "none";
+  if (isPathRoute(href)) {
+    let target = href;
+    try {
+      const url = new URL(href, window.location.origin);
+      target = `${url.pathname}${url.search}`;
+    } catch (error) { return "none"; }
+    if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+      if (replace) history.replaceState(null, "", target);
+      else history.pushState(null, "", target);
+    }
+    return "path";
+  }
+  // Từ pathname sang màn hash: thêm một bước lịch sử, không ghi đè dự án
+  // vừa rời để Back còn quay lại đúng dự án đó.
+  if (/^\/qlda(?:\/|$)/.test(window.location.pathname || "/")) {
+    const target = `/${href}`;
+    if (replace) history.replaceState(null, "", target);
+    else history.pushState(null, "", target);
+    return "path";
+  }
+  if (window.location.hash === href) return "hash";
+  if (replace) {
+    try { history.replaceState(null, "", href); } catch (error) { return "none"; }
+    return "replace";
+  }
+  window.location.hash = href;
+  return "hash";
+}
+
+async function navigateToRoute(href, { replace = false } = {}) {
+  const kind = writeRouteTarget(href, { replace });
+  // pushState/replaceState không phát hashchange: tự áp route rồi báo cho
+  // shell/board/project hub/nav đang nghe qlda:routechange.
+  if (kind === "path" || kind === "replace") {
+    await applyRoute();
+    notifyRouteChange();
+  }
+  return kind;
+}
+
+// Mở chi tiết dự án từ danh sách/dashboard: một cửa duy nhất để địa chỉ luôn là
+// pathname mã (link UUID cũ chỉ còn là fallback khi dự án chưa có mã an toàn).
+function openProjectRoute(projectId) {
+  navigateToRoute(projectDetailHash(projectId)).catch((error) => Toast.error(error.message));
+}
+
+// Giữ nguyên query hiện có (tab/action/fix, ?ui=new|classic) khi thay địa chỉ.
+function routeParamsWithSearch(route) {
+  const params = new URLSearchParams(window.location.search || "");
+  route?.params?.forEach?.((value, key) => params.set(key, value));
+  return params;
+}
+
+// Link cũ (UUID trên hash, hoặc UUID trên pathname) được thay bằng pathname mã
+// dự án ngay sau khi mở, giữ tab/action/fix và ?ui.
+function canonicalizeProjectRoute(projectId, route) {
+  const params = routeParamsWithSearch(route);
+  const requestedTab = params.get("tab") || "overview";
+  params.delete("tab");
+  const target = projectDetailHash(projectId, requestedTab, Object.fromEntries(params.entries()));
+  if (!target || target === currentRouteHref()) return;
+  if (writeRouteTarget(target, { replace: true }) === "path") notifyRouteChange();
+}
+
+// Link nội bộ dạng pathname phải đi qua router (giữ Ctrl/⌘/Shift để mở tab mới).
+document.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const anchor = event.target?.closest?.("a[href]");
+  if (!anchor) return;
+  if (anchor.target && anchor.target !== "_self") return;
+  if (anchor.hasAttribute("download")) return;
+  const href = anchor.getAttribute("href") || "";
+  if (!href || href.charAt(0) === "#") return;
+  let url;
+  try { url = new URL(href, window.location.href); } catch (error) { return; }
+  // Chỉ chặn đúng route chi tiết dự án cùng origin; api/assets/ngoài hệ thống
+  // vẫn để trình duyệt xử lý.
+  if (url.origin !== window.location.origin) return;
+  if (!/^\/qlda\/[^/]+\/?$/.test(url.pathname)) return;
+  event.preventDefault();
+  navigateToRoute(`${url.pathname}${url.search}`).catch((error) => Toast.error(error.message));
+});
 
 function getProjectTabPanel(tab = "overview") {
   return {
@@ -4329,15 +4483,24 @@ async function loadProjectTabData(tab = "overview", { force = false } = {}) {
 async function openProjectDetail(projectId, updateRoute = true, preferredTab = "overview") {
   if (activeView !== "projectDetail") dataCoordinator.cancelMatching("view:");
   if (!projects.some((project) => project.id === projectId)) {
+    // Mã dự án chỉ được tra trong danh sách đã phân quyền (xem resolveRouteProject).
+    // Chỉ UUID mới hỏi thẳng API chi tiết — API này kiểm quyền theo UUID; không bao
+    // giờ gửi mã dự án lên đường dẫn UUID.
+    if (!projectRouteLib()?.isUuid?.(projectId)) {
+      warnRouteDenied(PROJECT_ROUTE_DENIED_MESSAGE, "#/qlda");
+      switchView("management");
+      return;
+    }
     try {
-      const project = await requestJson(`${API_BASE_URL}/${projectId}`);
+      const project = await requestJson(`${API_BASE_URL}/${encodeURIComponent(projectId)}`);
       if (project?.id && !projects.some((item) => item.id === project.id)) {
         projects = [project, ...projects];
         renderProjects();
         renderDashboard();
       }
     } catch (error) {
-      warnRouteDenied(error.status === 403 ? "Bạn không có quyền xem dự án này." : "Dự án không tồn tại hoặc đã bị xoá.", "#/qlda");
+      // 403 và 404 dùng chung một thông báo: không để lộ dự án ngoài quyền.
+      warnRouteDenied(PROJECT_ROUTE_DENIED_MESSAGE, "#/qlda");
       switchView("management");
       return;
     }
@@ -4371,9 +4534,14 @@ async function openProjectDetail(projectId, updateRoute = true, preferredTab = "
   if (!startup.ready && startup.next.costTab) activeCostTab=startup.next.costTab;
   document.body.classList.toggle('project-setup-mode',!startup.ready);
   document.body.dataset.setupStep=startup.next?.key || '';
-  const nextHash = projectDetailHash(projectId, activeTab);
-  if (updateRoute && window.location.hash !== nextHash) {
-    window.location.hash = nextHash;
+  const nextRoute = projectDetailHash(projectId, activeTab);
+  if (updateRoute && nextRoute !== currentRouteHref()) {
+    // Mở cùng một dự án từ link cũ (UUID) thì thay địa chỉ; mở từ danh sách/board
+    // thì thêm một bước lịch sử để Back quay lại đúng chỗ vừa rời.
+    const current = getRoute();
+    const currentProjectId = current.section === "qlda" ? resolveRouteProject(current.id).id : "";
+    writeRouteTarget(nextRoute, { replace: currentProjectId === projectId });
+    notifyRouteChange();
   }
   setupInfoEditMode = false;
   resetTaskForm();
@@ -4951,6 +5119,9 @@ function clearSession() {
 }
 
 function getRoute() {
+  const route = projectRouteLib()?.getRoute(window.location);
+  if (route) return route;
+  // Fail-safe khi thiếu module project-route.js: giữ nguyên hành vi hash cũ.
   const hash = window.location.hash || "#/qlda";
   const [, section = "qlda", id = "", query = ""] = hash.match(/^#\/([^/?]+)\/?([^?]*)(?:\?(.*))?/) || [];
   const params = new URLSearchParams(query || "");
@@ -5015,7 +5186,7 @@ function warnRouteDenied(message, fallbackHash = "#/summary") {
     Toast.warn(message);
     lastRouteDeniedToast = { key, at: now };
   }
-  if (fallbackHash && window.location.hash !== fallbackHash) window.location.hash = fallbackHash;
+  if (fallbackHash && currentRouteHref() !== fallbackHash) writeRouteTarget(fallbackHash, { replace: true });
 }
 
 async function applyRoute() {
@@ -5101,9 +5272,29 @@ async function applyRoute() {
     return;
   }
   if (route.section === "qlda" && route.id) {
-    await openProjectDetail(route.id, false, route.params.get("tab") || "overview");
+    let resolved = resolveRouteProject(route.id);
+    // Danh sách dự án có thể chưa tải (F5 thẳng vào link mã / mở tab mới): tải
+    // một lần rồi tra lại, thay vì báo không thấy dự án.
+    if ((resolved.status === "missing" || resolved.status === "ambiguous") && !projects.length && session?.token) {
+      await loadProjects().catch(() => {});
+      resolved = resolveRouteProject(route.id);
+    }
+    // Mã không thấy trong danh sách đã phân quyền, hoặc trùng mã: không chọn bừa.
+    if (resolved.status === "ambiguous" || resolved.status === "missing") {
+      warnRouteDenied(PROJECT_ROUTE_DENIED_MESSAGE, "#/qlda");
+      switchView("management");
+      return;
+    }
+    const projectId = resolved.id || route.id;
+    const resolvedRoute = { ...route, id: projectId, params: route.params };
+    await openProjectDetail(projectId, false, route.params.get("tab") || "overview");
+    // Link UUID cũ (hash hoặc pathname) được thay bằng pathname mã dự án ngay khi
+    // mở, giữ nguyên tab/action/fix và ?ui.
+    if (selectedProjectId === projectId && activeView === "projectDetail") {
+      canonicalizeProjectRoute(projectId, route);
+    }
     if (route.params.get("action") === "new" && route.params.get("tab") === "attendance") {
-      await openAttendanceCreateFromRoute(route);
+      await openAttendanceCreateFromRoute(resolvedRoute);
     }
     // Link chia sẻ hoặc F5 vẫn quay lại đúng chế độ sửa kế hoạch có chỉ dẫn.
     if (route.params.get("fix") === "plan-wbs") await openPlanFixMode().catch((error) => Toast.error(error.message));
@@ -5207,8 +5398,11 @@ async function handleLogin(event) {
       openForcePasswordModal(password.value);
       return;
     }
-    // Sau khi đăng nhập, mở trang Tổng quan (dashboard) làm trang chủ.
-    window.location.hash = "#/summary";
+    // Giữ đích dự án được mở từ link trước khi đăng nhập; các màn khác về Hôm nay.
+    const loginRoute = getRoute();
+    if (!(loginRoute.section === "qlda" && (loginRoute.id || /^\/qlda\/?$/.test(window.location.pathname)))) {
+      writeRouteTarget("#/summary", { replace: true });
+    }
     await showApp();
   } catch (error) {
     loginError.textContent = error.message;
@@ -7511,7 +7705,12 @@ async function openAttendanceCreateFromRoute(route) {
   if (!document.querySelector("#attendanceForm")) return;
   resetAttendanceForm();
   showAttendanceForm();
-  history.replaceState(null, "", projectDetailHash(projectId, "attendance"));
+  // Đã mở form: bỏ ?action=new khỏi địa chỉ để F5 không mở lại form trống.
+  const cleanedRoute = projectDetailHash(projectId, "attendance");
+  if (cleanedRoute !== currentRouteHref()) {
+    writeRouteTarget(cleanedRoute, { replace: true });
+    notifyRouteChange();
+  }
 }
 
 // Nhắc hồ sơ còn treo ở dự án đã hoàn thành. Nguồn: closedProjectPendingApprovals
@@ -9059,8 +9258,16 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
   };
   if (panelMap[tab]) Anim.transitionView(panelMap[tab], 'right');
   if (updateRoute && selectedProjectId) {
-    const nextHash = projectDetailHash(selectedProjectId, tab);
-    if (window.location.hash !== nextHash) history.replaceState(null, "", nextHash);
+    // Giữ ?ui=new|classic của địa chỉ hiện tại khi đổi tab, nếu không F5 sẽ rơi
+    // về giao diện mặc định.
+    const uiParam = new URLSearchParams(window.location.search || "").get("ui");
+    const nextRoute = projectDetailHash(selectedProjectId, tab, uiParam ? { ui: uiParam } : {});
+    // Đổi tab chỉ thay địa chỉ (không chạy lại applyRoute để khỏi tải lại tab),
+    // nhưng phải báo routechange để shell/board/nav đồng bộ.
+    if (nextRoute !== currentRouteHref()) {
+      writeRouteTarget(nextRoute, { replace: true });
+      notifyRouteChange();
+    }
   }
   rememberProjectHubTab(tab);
 
@@ -11089,7 +11296,10 @@ async function openPlanFixMode(fixes = null) {
   }
   renderConstructionPlan();
   const fixHash = projectDetailHash(selectedProjectId, "timeline", { fix: "plan-wbs" });
-  if (window.location.hash !== fixHash) history.replaceState(null, "", fixHash);
+  if (currentRouteHref() !== fixHash) {
+    writeRouteTarget(fixHash, { replace: true });
+    notifyRouteChange();
+  }
   // Cảnh báo đã chuyển sang tab Rủi ro. Khi được dẫn tới đây, dừng tại bảng kế
   // hoạch — nơi người dùng thực sự chỉnh dữ liệu.
   const host = document.querySelector("#constructionPlanBody")?.closest(".table-wrap")
@@ -28976,10 +29186,12 @@ systemSettingsView?.addEventListener("click", (event) => {
 navItems.forEach((item) => item.addEventListener("click", (event) => {
   event.preventDefault();
   const href = item.getAttribute("href") || "#/qlda";
-  if (window.location.hash === href) {
-    applyRoute().catch((error) => { loginError.textContent = error.message; });
+  if (currentRouteHref() === href) {
+    applyRoute().then(notifyRouteChange).catch((error) => { loginError.textContent = error.message; });
   } else {
-    window.location.hash = href;
+    // Link điều hướng vẫn là hash cũ; writeRouteTarget tự xoá pathname mã còn sót
+    // và tự áp route khi phải ghi bằng replaceState.
+    navigateToRoute(href).catch((error) => { loginError.textContent = error.message; });
   }
 }));
 // Mọi điều hướng trong view tài liệu đều đi qua hash để F5/Back hoạt động đúng.
@@ -29521,11 +29733,11 @@ document.querySelector("#acceptanceTask")?.addEventListener("change", (event) =>
 
 document.querySelector("#projectHealthList")?.addEventListener("click", (event) => {
   const row = event.target.closest(".project-health-row[data-project-id]");
-  if (row) window.location.hash = `#/qlda/${row.dataset.projectId}`;
+  if (row) openProjectRoute(row.dataset.projectId);
 });
 document.querySelector("#priorityList")?.addEventListener("click", (event) => {
   const item = event.target.closest(".priority-item[data-project-id]");
-  if (item) window.location.hash = `#/qlda/${item.dataset.projectId}`;
+  if (item) openProjectRoute(item.dataset.projectId);
 });
 
 tableBody.addEventListener("click", async (event) => {
@@ -29533,7 +29745,7 @@ tableBody.addEventListener("click", async (event) => {
   if (!button) {
     if (event.target.closest(".project-action-menu")) return;
     const row = event.target.closest("tr[data-project-id]");
-    if (row) window.location.hash = `#/qlda/${row.dataset.projectId}`;
+    if (row) openProjectRoute(row.dataset.projectId);
     return;
   }
 
@@ -29551,7 +29763,7 @@ tableBody.addEventListener("keydown", async (event) => {
   const row = event.target.closest("tr[data-project-id]");
   if (!row) return;
   event.preventDefault();
-  window.location.hash = `#/qlda/${row.dataset.projectId}`;
+  openProjectRoute(row.dataset.projectId);
 });
 
 managementProjectList.addEventListener("click", async (event) => {
@@ -29690,12 +29902,37 @@ document.querySelectorAll("[data-user-admin-tab]").forEach((button) => {
   button.addEventListener("click", () => switchUserAdminTab(button.dataset.userAdminTab));
 });
 
-window.addEventListener("hashchange", () => {
+// Một lần áp route cho mỗi địa chỉ: popstate + hashchange của cùng một lượt
+// Back/Forward không kéo theo hai lần tải dữ liệu.
+let browserRouteTimer = null;
+let routeApplySeq = 0;
+async function applyBrowserRouteChange() {
   if (!session?.token) return;
-  applyRoute().catch((error) => {
+  // Điều hướng bằng hash (nav, sổ tay…) đang đứng trên pathname mã: xoá pathname
+  // cũ trước khi so/áp route để địa chỉ chỉ còn một đích.
+  dropStaleProjectPath();
+  const seq = ++routeApplySeq;
+  try {
+    await applyRoute();
+  } catch (error) {
     loginError.textContent = error.message;
-  });
-});
+    return;
+  }
+  if (seq !== routeApplySeq) return;
+  notifyRouteChange();
+}
+
+function scheduleBrowserRouteChange() {
+  if (browserRouteTimer) clearTimeout(browserRouteTimer);
+  browserRouteTimer = setTimeout(() => {
+    browserRouteTimer = null;
+    applyBrowserRouteChange();
+  }, 0);
+}
+window.addEventListener("hashchange", scheduleBrowserRouteChange);
+
+// Back/forward trên pathname không phát hashchange: áp lại route rồi báo shell.
+window.addEventListener("popstate", scheduleBrowserRouteChange);
 
 // ===== SIDEBAR TOGGLE =====
 // Reset collapsed state — always start expanded (per new design)
@@ -30537,7 +30774,7 @@ async function submitForcePassword() {
     forcePasswordModal.classList.add("is-hidden");
     forcePwCurrent.value = forcePwNew.value = forcePwConfirm.value = "";
     Toast.success("Đã đổi mật khẩu. Chào mừng bạn!");
-    if (!window.location.hash) window.location.hash = "#/summary";
+    if (!window.location.hash && !/^\/qlda(?:\/|$)/.test(window.location.pathname)) window.location.hash = "#/summary";
     await showApp();
   } catch (error) {
     forcePwError.textContent = error.message;
@@ -30735,7 +30972,7 @@ if (publicParams.has("tracklist")) {
     loginError.textContent = error.message;
   });
 } else {
-if (!window.location.hash) {
+if (!window.location.hash && !/^\/qlda(?:\/|$)/.test(window.location.pathname)) {
   window.location.hash = "#/summary";
 }
 
