@@ -19728,9 +19728,8 @@ function cleanTracklistTableForExcel(table) {
 }
 
 function buildTracklistExcelTableHtml(rows = [], monthValue = formatInputMonth(new Date())) {
-  const host = document.createElement("div");
-  renderFullTracklistRows(host, rows, monthValue);
-  const table = cleanTracklistTableForExcel(host.querySelector(".full-tracklist-work-table")?.cloneNode(true));
+  // Dựng bảng đầy đủ (không phân trang, không phụ thuộc host đang hiển thị).
+  const table = cleanTracklistTableForExcel(buildFullTracklistTableElement(rows, monthValue));
   return table?.outerHTML || "<table><tr><td>Không có dữ liệu bảng theo dõi công.</td></tr></table>";
 }
 
@@ -22868,88 +22867,140 @@ function openFullTracklistModal() {
   });
 }
 
+// Header/cột của bảng công dùng chung cho bản hiển thị (phân trang) và bản đầy
+// đủ khi xuất Excel/in, để hai bản không lệch cấu trúc cột.
+function fullTracklistTableHtml(days = []) {
+  return `
+    <table class="full-tracklist-work-table">
+      <thead>
+        <tr>
+          <th class="full-tracklist-fixed-col full-tracklist-name-col" rowspan="2">Họ tên</th>
+          <th class="full-tracklist-fixed-col full-tracklist-code-col" rowspan="2">Mã nhân viên</th>
+          <th class="full-tracklist-fixed-col full-tracklist-role-col" rowspan="2">Công việc</th>
+          ${days.map((day) => `
+            <th class="full-tracklist-day-header" colspan="4">
+              <span>${formatDate(day)}</span>
+              ${canEditAttendanceFromTracklist() ? `<button class="icon-button full-tracklist-day-edit-btn" type="button" data-full-tracklist-day-edit data-date="${escapeHtml(day)}" title="Sửa chấm công ngày ${formatDate(day)}">✎</button>` : ""}
+            </th>
+          `).join("")}
+        </tr>
+        <tr>
+          ${days.map(() => `
+            <th class="full-tracklist-day-start full-tracklist-time-col">Thời gian thực hiện</th>
+            <th>Loại Chấm Công</th>
+            <th>Nội Dung Công Việc</th>
+            <th class="full-tracklist-day-end full-tracklist-quantity-col">Khối Lượng Hoàn Thành</th>
+          `).join("")}
+        </tr>
+      </thead>
+      <tbody data-full-tracklist-body></tbody>
+    </table>
+  `;
+}
+
+// Trạng thái dữ liệu đầy đủ của từng bảng (phân trang theo NHÂN SỰ + xuất Excel).
+// Mỗi phần tử: { rows, days, monthValue, groups, action, filterValue, filterKey }.
+function fullTracklistStateMap() { return (globalThis.__tkdaFullTracklistState ||= new WeakMap()); }
+function fullTracklistHostRegistry() { return (globalThis.__tkdaFullTracklistHosts ||= new Map()); }
+function fullTracklistPagerSeq() {
+  globalThis.__tkdaFullTracklistPagerSeq = Number(globalThis.__tkdaFullTracklistPagerSeq || 0) + 1;
+  return globalThis.__tkdaFullTracklistPagerSeq;
+}
+
+// Bảng công trong popup xem lương có bộ nhớ trang riêng; các bảng còn lại (inline,
+// modal) dùng chung action của bảng công đầy đủ.
+function fullTracklistActionForHost(host) {
+  return host?.id === "salaryViewTracklistSheet" ? "salary-tracklist" : "attendance-tracklist";
+}
+
+function registerFullTracklistHost(action, host) {
+  const map = fullTracklistHostRegistry();
+  if (!map.has(action)) map.set(action, new Set());
+  const set = map.get(action);
+  [...set].forEach((item) => { if (!item.isConnected) set.delete(item); });
+  set.add(host);
+}
+
+// Bảng công đầy đủ (mọi nhân sự, không phân trang) để xuất Excel/in — file xuất
+// phải có ĐỦ nhân sự, không chỉ trang đang xem.
+function buildFullTracklistTableElement(rows = [], monthValue = formatInputMonth(new Date())) {
+  const days = getMonthDateList(monthValue);
+  const holder = document.createElement("div");
+  holder.innerHTML = fullTracklistTableHtml(days);
+  const body = holder.querySelector("[data-full-tracklist-body]");
+  if (body) {
+    body.innerHTML = getFullTracklistStaffGroups(rows)
+      .map((group) => renderFullTracklistStaffRows(group, days))
+      .join("");
+  }
+  return holder.querySelector(".full-tracklist-work-table");
+}
+
+// Vẽ đúng một trang nhân sự (mỗi nhân sự trọn nhóm 4 dòng ngày×slot, không cắt giữa người).
+function paintFullTracklistPage(host) {
+  const state = fullTracklistStateMap().get(host);
+  const body = host?.querySelector?.("[data-full-tracklist-body]");
+  const pagerHost = host?.querySelector?.("[data-full-tracklist-pager]");
+  if (!state || !body || !pagerHost) return;
+  const groups = state.filterKey
+    ? state.groups.filter((group) => fullTracklistGroupSearchKey(group).includes(state.filterKey))
+    : state.groups;
+  const visible = paginateClientRows(state.action, groups, {
+    host: pagerHost,
+    label: "nhân sự",
+    rerender: () => repaintFullTracklistHosts(state.action),
+  });
+  body.innerHTML = visible.length
+    ? visible.map((group) => renderFullTracklistStaffRows(group, state.days)).join("")
+    : `<tr><td colspan="${3 + state.days.length * 4}">Không có nhân sự khớp bộ lọc tên.</td></tr>`;
+}
+
+// Mọi bảng cùng action vẽ lại theo cùng số trang (inline + modal mở đồng thời).
+function repaintFullTracklistHosts(action) {
+  const hosts = fullTracklistHostRegistry().get(action);
+  if (!hosts) return;
+  [...hosts].forEach((host) => {
+    if (!host.isConnected) { hosts.delete(host); return; }
+    paintFullTracklistPage(host);
+  });
+}
+
 function renderFullTracklistRows(host, rows = [], monthValue = formatInputMonth(new Date())) {
   if (!host) return;
   const days = getMonthDateList(monthValue);
   const groups = getFullTracklistStaffGroups(rows);
+  const action = fullTracklistActionForHost(host);
+  const previous = fullTracklistStateMap().get(host);
   if (!groups.length) {
+    fullTracklistStateMap().delete(host);
+    resetClientPage(action);
     host.innerHTML = `<div class="empty-state inline-empty"><strong>Không có nhân sự để xem công</strong><p>Thêm nhân sự dự án trước khi xem bảng theo dõi công tháng.</p></div>`;
     return;
   }
+  const filterValue = previous?.filterValue || "";
+  fullTracklistStateMap().set(host, {
+    rows, days, monthValue, groups, action, filterValue, filterKey: normalize(filterValue),
+  });
+  registerFullTracklistHost(action, host);
+  // Đổi dự án/kỳ/tháng → về trang 1.
+  resetClientPage(action);
   host.innerHTML = `
     <section class="tracklist-dashboard full-tracklist-dashboard full-tracklist-inline">
       <div class="full-tracklist-filterbar">
         <label>
           <span>Lọc nhân sự</span>
-          <input id="fullTracklistStaffFilter" type="search" placeholder="Nhập họ tên hoặc mã NV">
+          <input id="fullTracklistStaffFilter" type="search" placeholder="Nhập họ tên hoặc mã NV" value="${escapeHtml(filterValue)}">
         </label>
         <button class="ghost-button" type="button" data-close-inline-tracklist>Quay lại</button>
       </div>
-      <div class="table-wrap full-tracklist-table-wrap">
-        <table class="full-tracklist-work-table">
-          <thead>
-            <tr>
-              <th class="full-tracklist-fixed-col full-tracklist-name-col" rowspan="2">Họ tên</th>
-              <th class="full-tracklist-fixed-col full-tracklist-code-col" rowspan="2">Mã nhân viên</th>
-              <th class="full-tracklist-fixed-col full-tracklist-role-col" rowspan="2">Công việc</th>
-              ${days.map((day) => `
-                <th class="full-tracklist-day-header" colspan="4">
-                  <span>${formatDate(day)}</span>
-                  ${canEditAttendanceFromTracklist() ? `<button class="icon-button full-tracklist-day-edit-btn" type="button" data-full-tracklist-day-edit data-date="${escapeHtml(day)}" title="Sửa chấm công ngày ${formatDate(day)}">✎</button>` : ""}
-                </th>
-              `).join("")}
-            </tr>
-            <tr>
-              ${days.map(() => `
-                <th class="full-tracklist-day-start full-tracklist-time-col">Thời gian thực hiện</th>
-                <th>Loại Chấm Công</th>
-                <th>Nội Dung Công Việc</th>
-                <th class="full-tracklist-day-end full-tracklist-quantity-col">Khối Lượng Hoàn Thành</th>
-              `).join("")}
-            </tr>
-          </thead>
-          <tbody data-full-tracklist-body></tbody>
-        </table>
-      </div>
+      <div class="table-wrap full-tracklist-table-wrap">${fullTracklistTableHtml(days)}</div>
     </section>
   `;
+  // id pager riêng cho từng host để nhiều bảng cùng mở không đụng id của nhau.
+  const pagerHost = ensurePagerHost(host.querySelector(".full-tracklist-table-wrap"), `fullTracklistPager${fullTracklistPagerSeq()}`);
+  if (pagerHost) pagerHost.dataset.fullTracklistPager = "";
   setupFullTracklistStaffFilter(host);
-  renderFullTracklistGroupChunks(host, groups, days);
-}
-
-function renderFullTracklistGroupChunks(host, groups = [], days = []) {
-  const body = host?.querySelector("[data-full-tracklist-body]");
-  if (!body) return;
-  host.dataset.fullTracklistRendering = "true";
-  const chunkSize = 30;
-  let index = 0;
-  const renderNext = () => {
-    const chunk = groups.slice(index, index + chunkSize);
-    if (!chunk.length) {
-      host.dataset.fullTracklistRendering = "false";
-      applyFullTracklistStaffFilter(host);
-      return;
-    }
-    body.insertAdjacentHTML("beforeend", chunk.map((group) => renderFullTracklistStaffRows(group, days)).join(""));
-    index += chunkSize;
-    applyFullTracklistStaffFilter(host);
-    if (index < groups.length) window.setTimeout(renderNext, 0);
-  };
-  renderNext();
-}
-
-function waitForFullTracklistRender(host, timeoutMs = 5000) {
-  const startedAt = Date.now();
-  return new Promise((resolve) => {
-    const check = () => {
-      if (!host || host.dataset.fullTracklistRendering !== "true" || Date.now() - startedAt > timeoutMs) {
-        resolve();
-        return;
-      }
-      window.setTimeout(check, 50);
-    };
-    check();
-  });
+  paintFullTracklistPage(host);
 }
 
 function getMonthDateList(monthValue = formatInputMonth(new Date())) {
@@ -22984,6 +23035,15 @@ function getFullTracklistStaffGroups(rows = []) {
       groups.get(key).rows.push(entry);
     });
   return [...groups.values()];
+}
+
+// Khoá tìm kiếm của một nhóm nhân sự (họ tên + mã NV, đã chuẩn hoá) cho bộ lọc tên.
+function fullTracklistGroupSearchKey(group = {}) {
+  const first = (group.rows || [])[0] || {};
+  const staff = group.staff || {};
+  const name = first.fullName || staff.fullName || "Chưa rõ nhân sự";
+  const code = first.employeeCode || staff.employeeCode || "-";
+  return normalize(`${name} ${code}`);
 }
 
 function renderFullTracklistStaffRows(group = {}, days = []) {
@@ -23031,24 +23091,33 @@ function renderFullTracklistStaffRows(group = {}, days = []) {
 function setupFullTracklistStaffFilter(host) {
   const input = host?.querySelector("#fullTracklistStaffFilter");
   if (!input) return;
-  input.addEventListener("input", () => applyFullTracklistStaffFilter(host));
+  input.addEventListener("input", () => {
+    // Đổi bộ lọc → về trang 1 rồi mới vẽ lại theo danh sách nhân sự khớp lọc.
+    resetClientPage(fullTracklistActionForHost(host));
+    applyFullTracklistStaffFilter(host);
+  });
 }
 
+// Lọc theo họ tên/mã NV ở tầng DỮ LIỆU (không ẩn dòng bằng CSS) để phân trang
+// đếm đúng số nhân sự khớp lọc; mỗi nhân sự vẫn nguyên nhóm 4 dòng.
 function applyFullTracklistStaffFilter(host) {
-  const input = host?.querySelector("#fullTracklistStaffFilter");
-  const key = normalize(input?.value || "");
-  host?.querySelectorAll("[data-full-tracklist-staff]").forEach((row) => {
-    const match = !key || row.dataset.fullTracklistStaff?.includes(key);
-    row.style.display = match ? "" : "none";
-  });
+  const state = fullTracklistStateMap().get(host);
+  if (!state) return;
+  state.filterValue = host?.querySelector("#fullTracklistStaffFilter")?.value || "";
+  state.filterKey = normalize(state.filterValue);
+  paintFullTracklistPage(host);
 }
 
 async function exportAttendanceMonthExcel() {
   if (!fullTracklistInline?.querySelector(".full-tracklist-work-table")) {
     await viewAttendanceMonthTracklist();
   }
-  await waitForFullTracklistRender(fullTracklistInline);
-  const sourceTable = fullTracklistInline?.querySelector(".full-tracklist-work-table");
+  // Xuất từ DỮ LIỆU ĐẦY ĐỦ của bảng (mọi nhân sự), không lấy DOM đang phân trang
+  // để file Excel không bị thiếu người ngoài trang hiện tại.
+  const tracklistState = fullTracklistStateMap().get(fullTracklistInline);
+  const sourceTable = tracklistState
+    ? buildFullTracklistTableElement(tracklistState.rows, tracklistState.monthValue)
+    : fullTracklistInline?.querySelector(".full-tracklist-work-table");
   if (!sourceTable) {
     attendanceFormError.textContent = "Chưa có bảng công tháng để xuất.";
     return;
