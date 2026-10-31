@@ -8048,24 +8048,26 @@ function mountTodayAnalysis(host, section, card) {
   return details;
 }
 
+function clearOrganizedToday(host) {
+  host.classList.remove("today-organized");
+  document.querySelector("#todayProjectsSection")?.remove();
+  restoreTodayAnalysisPanels();
+  document.querySelector("#todayAnalysis")?.remove();
+}
+
 function renderOrganizedToday() {
   const host = document.querySelector("#summaryView");
   if (!host) return;
   if (!todayProjectsUiReady()) {
-    // Helper W2 chưa nạp: giữ UI cũ (biểu đồ + priority + health như trước).
-    host.classList.remove("today-organized");
-    const stale = document.querySelector("#todayProjectsSection");
-    if (stale) stale.remove();
-    const details = document.querySelector("#todayAnalysis");
-    if (details) {
-      restoreTodayAnalysisPanels();
-      details.remove();
-    }
+    // Thiếu helper hoặc UI classic: không để danh sách mới tồn tại cạnh UI cũ.
+    clearOrganizedToday(host);
     return;
   }
   const model = todayProjectsModel();
   if (!model) {
-    host.classList.remove("today-organized");
+    clearOrganizedToday(host);
+    // Helper có mặt nhưng lỗi: khôi phục cả biểu đồ vốn đang bị trì hoãn.
+    renderTodayAnalysisCharts();
     return;
   }
   host.classList.add("today-organized");

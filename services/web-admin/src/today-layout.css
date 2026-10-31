@@ -24,6 +24,11 @@ html.v3 #summaryView.today-organized {
   padding-bottom: 32px;
 }
 
+/* Không ghi đè .is-hidden khi chuyển sang Dự án hoặc trang chi tiết. */
+html.v3 #summaryView.today-organized.is-hidden {
+  display: none !important;
+}
+
 html.v3 #summaryView.today-organized,
 html.v3 #summaryView.today-organized *,
 html.v3 #summaryView.today-organized *::before,
