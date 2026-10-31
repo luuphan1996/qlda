@@ -4169,7 +4169,7 @@ function notifyRouteChange() {
 // lại dự án cũ, nên đưa pathname (kèm query thuộc route cũ) về gốc và giữ hash.
 function dropStaleProjectPath() {
   const pathname = window.location.pathname || "/";
-  if (!/\/qlda\/[^/]+\/?$/.test(pathname)) return false;
+  if (!window.location.hash || !/^\/qlda\/[^/]+\/?$/.test(pathname)) return false;
   try {
     history.replaceState(null, "", `/${window.location.hash || ""}`);
   } catch (error) { return false; }
@@ -4188,17 +4188,22 @@ function writeRouteTarget(href, { replace = false } = {}) {
       const url = new URL(href, window.location.origin);
       target = `${url.pathname}${url.search}`;
     } catch (error) { return "none"; }
-    if (target !== `${window.location.pathname}${window.location.search}`) {
+    if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
       if (replace) history.replaceState(null, "", target);
       else history.pushState(null, "", target);
     }
     return "path";
   }
-  // Pathname mã còn sót từ trang chi tiết: xoá trước khi ghi hash để địa chỉ chỉ
-  // còn một đích (F5/Back không quay lại dự án cũ).
-  const clearedPath = dropStaleProjectPath();
-  if (window.location.hash === href) return clearedPath ? "replace" : "hash";
-  if (replace || clearedPath) {
+  // Từ pathname sang màn hash: thêm một bước lịch sử, không ghi đè dự án
+  // vừa rời để Back còn quay lại đúng dự án đó.
+  if (/^\/qlda(?:\/|$)/.test(window.location.pathname || "/")) {
+    const target = `/${href}`;
+    if (replace) history.replaceState(null, "", target);
+    else history.pushState(null, "", target);
+    return "path";
+  }
+  if (window.location.hash === href) return "hash";
+  if (replace) {
     try { history.replaceState(null, "", href); } catch (error) { return "none"; }
     return "replace";
   }
@@ -5393,8 +5398,11 @@ async function handleLogin(event) {
       openForcePasswordModal(password.value);
       return;
     }
-    // Sau khi đăng nhập, mở trang Tổng quan (dashboard) làm trang chủ.
-    window.location.hash = "#/summary";
+    // Giữ đích dự án được mở từ link trước khi đăng nhập; các màn khác về Hôm nay.
+    const loginRoute = getRoute();
+    if (!(loginRoute.section === "qlda" && (loginRoute.id || /^\/qlda\/?$/.test(window.location.pathname)))) {
+      writeRouteTarget("#/summary", { replace: true });
+    }
     await showApp();
   } catch (error) {
     loginError.textContent = error.message;
@@ -29896,20 +29904,14 @@ document.querySelectorAll("[data-user-admin-tab]").forEach((button) => {
 
 // Một lần áp route cho mỗi địa chỉ: popstate + hashchange của cùng một lượt
 // Back/Forward không kéo theo hai lần tải dữ liệu.
-let lastAppliedRouteHref = "";
+let browserRouteTimer = null;
 let routeApplySeq = 0;
 async function applyBrowserRouteChange() {
   if (!session?.token) return;
   // Điều hướng bằng hash (nav, sổ tay…) đang đứng trên pathname mã: xoá pathname
   // cũ trước khi so/áp route để địa chỉ chỉ còn một đích.
   dropStaleProjectPath();
-  const href = currentRouteHref();
-  if (href === lastAppliedRouteHref) {
-    notifyRouteChange();
-    return;
-  }
   const seq = ++routeApplySeq;
-  lastAppliedRouteHref = href;
   try {
     await applyRoute();
   } catch (error) {
@@ -29920,10 +29922,17 @@ async function applyBrowserRouteChange() {
   notifyRouteChange();
 }
 
-window.addEventListener("hashchange", () => { applyBrowserRouteChange(); });
+function scheduleBrowserRouteChange() {
+  if (browserRouteTimer) clearTimeout(browserRouteTimer);
+  browserRouteTimer = setTimeout(() => {
+    browserRouteTimer = null;
+    applyBrowserRouteChange();
+  }, 0);
+}
+window.addEventListener("hashchange", scheduleBrowserRouteChange);
 
 // Back/forward trên pathname không phát hashchange: áp lại route rồi báo shell.
-window.addEventListener("popstate", () => { applyBrowserRouteChange(); });
+window.addEventListener("popstate", scheduleBrowserRouteChange);
 
 // ===== SIDEBAR TOGGLE =====
 // Reset collapsed state — always start expanded (per new design)
@@ -30765,7 +30774,7 @@ async function submitForcePassword() {
     forcePasswordModal.classList.add("is-hidden");
     forcePwCurrent.value = forcePwNew.value = forcePwConfirm.value = "";
     Toast.success("Đã đổi mật khẩu. Chào mừng bạn!");
-    if (!window.location.hash) window.location.hash = "#/summary";
+    if (!window.location.hash && !/^\/qlda(?:\/|$)/.test(window.location.pathname)) window.location.hash = "#/summary";
     await showApp();
   } catch (error) {
     forcePwError.textContent = error.message;
@@ -30963,7 +30972,7 @@ if (publicParams.has("tracklist")) {
     loginError.textContent = error.message;
   });
 } else {
-if (!window.location.hash) {
+if (!window.location.hash && !/^\/qlda(?:\/|$)/.test(window.location.pathname)) {
   window.location.hash = "#/summary";
 }
 

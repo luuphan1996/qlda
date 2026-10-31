@@ -26,7 +26,7 @@
   // Ký tự cấu trúc URL, percent (tránh decode hai lần) và khoảng trắng/điều khiển.
   var UNSAFE_SEGMENT_RE = /[\/\\?#%\s\u0000-\u001f\u007f]/;
   var DEFAULT_SECTION = "qlda";
-  var PROJECT_PATH_RE = /(?:^|\/)qlda(?:\/([^/]+))?\/?$/i;
+  var PROJECT_PATH_RE = /^\/qlda(?:\/([^/]+))?\/?$/i;
   var LEGACY_HASH_RE = /^#\/([^/?]*)\/?([^?]*)(?:\?(.*))?$/;
 
   function isUuid(value) {
@@ -65,9 +65,11 @@
     if (!raw || raw === "." || raw === "..") return "";
     if (isUuid(raw)) return "";
     if (UNSAFE_SEGMENT_RE.test(raw)) return "";
-    var encoded = encodeURIComponent(raw);
-    if (safeDecode(encoded) !== raw) return "";
-    return encoded;
+    try {
+      var encoded = encodeURIComponent(raw);
+      if (safeDecode(encoded) !== raw) return "";
+      return encoded;
+    } catch (error) { return ""; }
   }
 
   function findProjectsByCode(projects, code) {

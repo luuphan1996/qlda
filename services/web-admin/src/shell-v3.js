@@ -129,7 +129,7 @@
     if (rid) {
       for (i = 0; i < all.length; i += 1) {
         p = all[i];
-        if (p && (norm(p.id) === rid || norm(p.code) === rid)) return String(p.id);
+        if (p && (norm(p.id) === rid || norm(p.projectCode || p.code) === rid)) return String(p.id);
       }
     }
     var sid = rid ? norm(currentProjectId()) : "";
@@ -235,7 +235,7 @@
     active.forEach(function (p) {
       var pct = Number(p.progress);
       var has = Number.isFinite(pct);
-      var on = !!current && (String(p.id) === String(current) || norm(p.code) === norm(current));
+      var on = !!current && (String(p.id) === String(current) || norm(p.projectCode || p.code) === norm(current));
       var name = p.name || p.code || "Dự án";
       var pctTxt = has ? Math.round(pct) + "%" : "—";
       var clampPct = Math.max(0, Math.min(100, has ? pct : 0));
