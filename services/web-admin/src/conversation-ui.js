@@ -22,14 +22,19 @@
   var HONORIFICS = ['', 'anh', 'chị', 'em'];
   var VN_TZ = 'Asia/Ho_Chi_Minh';
 
+  /* Chỉ những tab có thật trong web-admin. Tab lạ bị bỏ chứ không sinh nút
+   * trỏ vào chỗ không tồn tại; app.js vẫn tự lọc theo quyền trước khi hiện. */
   var ACTION_LABELS = {
-    attendance: 'Xem chấm công',
-    production: 'Xem sản lượng',
-    cost: 'Xem dự toán',
-    budget: 'Xem dự toán',
-    schedule: 'Xem tiến độ',
+    config: 'Bổ sung thông tin',
+    overview: 'Xem tổng quan',
     tasks: 'Xem công việc',
-    documents: 'Xem hồ sơ',
+    timeline: 'Xem kế hoạch',
+    production: 'Xem sản lượng',
+    attendance: 'Xem chấm công',
+    staff: 'Xem nhân sự',
+    equipment: 'Xem thiết bị',
+    cost: 'Xem dự toán',
+    audit: 'Xem nhật ký',
   };
 
   function cleanText(value) {
@@ -126,83 +131,65 @@
     var seen = {};
     var out = [];
     for (var i = 0; i < tabs.length; i += 1) {
-      var tab = cleanText(tabs[i]);
-      if (!tab || seen[tab.toLowerCase()]) continue;
-      seen[tab.toLowerCase()] = true;
-      out.push({ tab: tab, label: ACTION_LABELS[tab.toLowerCase()] || 'Xem chi tiết' });
+      var key = cleanText(tabs[i]).toLowerCase();
+      if (!key || seen[key] || !ACTION_LABELS[key]) continue;
+      seen[key] = true;
+      out.push({ tab: key, label: ACTION_LABELS[key] });
     }
     return out;
   }
 
-  /* Nội dung theo id/group của chẩn đoán. Không suy ra con số mới, chỉ diễn đạt
-   * lại điều chẩn đoán đã nói, giữ nguyên chỗ "chưa đủ căn cứ". */
+  /* Nội dung riêng chỉ cho bốn id đã biết chắc trong chẩn đoán. Mọi id khác đi
+   * khung chung, giữ nguyên tiêu đề và các bước chẩn đoán đã đặt, không suy diễn
+   * thêm mức độ (quá hạn, vượt, thiếu) mà dữ liệu không nói. */
   var MESSAGES = {
+    /* Ngày công vượt quỹ công của một hạng mục: đây là công, không phải tiền. */
     labor: function (subject) {
       return {
         title: subject + ' rà lại phần công của nhóm',
-        body: 'Mình rà lại phần công của nhóm nhé, bắt đầu bằng việc đối chiếu chấm công với khối lượng đã ghi nhận để thấy chỗ lệch trước khi chốt.',
-        followUp: 'Sau khi đối chiếu, cân nhắc điều phối lại người cho khớp khối lượng, hoặc trình điều chỉnh kèm lý do cụ thể.',
+        body: subject + ', mình rà lại phần công của nhóm nhé: đối chiếu chấm công với khối lượng đã ghi nhận để thấy chỗ lệch, rồi chốt nhu cầu công còn lại trước khi điều phối hoặc trình điều chỉnh.',
+        followUp: 'Chốt nhu cầu công còn lại rồi mới điều phối người hoặc trình điều chỉnh dự toán kèm lý do cụ thể.',
         actions: buildActions(['attendance', 'production', 'cost']),
       };
     },
+    /* Tiền đã ghi nhận vượt dự toán của hạng mục: khẳng định đúng như chẩn đoán. */
+    money: function (subject) {
+      return {
+        title: subject + ' xem phần chi phí vượt dự toán',
+        body: 'Chi phí ghi nhận đang vượt dự toán của hạng mục này. ' + subject + ' kiểm tra chứng từ và các dòng chi gắn với hạng mục để biết khoản nào đã cam kết, khoản nào chưa.',
+        followUp: 'Chốt phần còn phải chi; trình điều chỉnh ngân sách hoặc giảm khoản chưa cam kết. Số đã ghi nhận không đồng nghĩa đã thanh toán.',
+        actions: buildActions(['cost']),
+      };
+    },
+    /* Khoản chi chưa gắn đúng dòng dự toán: thiếu liên kết, không phải thiếu đầu việc. */
     costUnlinked: function (subject) {
       return {
-        title: subject + ' đối chiếu khoản chi phí chưa gắn đầu việc',
-        body: 'Có khoản chi phí chưa gắn được với đầu việc hay dự toán nên chưa đủ căn cứ để kết luận. Mình xem lại từng khoản và gắn đúng chỗ rồi hãy so sánh tiếp.',
-        followUp: 'Phần nào còn treo thì ghi chú rõ là chưa đủ căn cứ, để lần đối chiếu sau xử lý tiếp.',
+        title: subject + ' đối chiếu khoản chi chưa gắn đúng dòng dự toán',
+        body: 'Có khoản chi phí chưa gắn đúng dòng dự toán nên chưa đối chiếu được với ngân sách. ' + subject + ' kiểm tra chi phí đã duyệt, chi phí thiết bị và các mục dự toán liên kết, rồi gắn đúng dòng dự toán.',
+        followUp: 'Không cộng ngân sách nhiều phiên bản để bù khoản vượt; phần nào chưa gắn được thì ghi rõ là chưa đủ căn cứ.',
         actions: buildActions(['cost']),
       };
     },
+    /* Không tải được dữ liệu chi phí: lỗi dữ liệu, không phải nguồn chưa rõ. */
     costSource: function (subject) {
       return {
-        title: subject + ' kiểm tra nguồn số liệu chi phí',
-        body: 'Nguồn số liệu chi phí chưa rõ nên chưa đủ căn cứ đối chiếu với dự toán. Mình xác định lại nguồn trước khi dùng số này để quyết định.',
-        followUp: 'Khi nguồn chưa chốt, ghi rõ phần chưa đủ căn cứ thay vì kết luận sớm.',
+        title: subject + ' kiểm tra dữ liệu chi phí',
+        body: 'Chưa tải được dữ liệu chi phí nên chưa đủ căn cứ kết luận khoản nào vượt dự toán. ' + subject + ' mở mục Chi phí kiểm tra dữ liệu rồi tải lại điều hành.',
+        followUp: 'Khi dữ liệu chưa tải được, ghi rõ phần chưa đủ căn cứ thay vì kết luận sớm.',
         actions: buildActions(['cost']),
-      };
-    },
-    cost: function (subject) {
-      return {
-        title: subject + ' đối chiếu chi phí với dự toán',
-        body: 'Mình đối chiếu chi phí đã ghi nhận với dự toán tương ứng; chỗ nào chưa khớp thì xem lại nguồn trước khi kết luận.',
-        followUp: 'Ghi chú phần chưa khớp để lần đối chiếu sau xử lý tiếp.',
-        actions: buildActions(['cost']),
-      };
-    },
-    budget: function (subject) {
-      return {
-        title: subject + ' xem lại dự toán và phần đã ghi nhận',
-        body: 'Chưa đủ căn cứ để kết luận dự toán đã dùng hết hay còn dư: mình đối chiếu dự toán với phần đã ghi nhận trước đã.',
-        followUp: 'Chỉ kết luận sau khi đối chiếu đủ; phần nào còn thiếu căn cứ thì ghi chú lại.',
-        actions: buildActions(['cost', 'budget']),
-      };
-    },
-    overdue: function (subject) {
-      return {
-        title: subject + ' xem các đầu việc quá hạn',
-        body: 'Có đầu việc đã qua mốc kế hoạch. Mình xem tiến độ và người phụ trách để biết đang vướng ở đâu trước khi điều chỉnh.',
-        followUp: 'Cân nhắc dời mốc kèm lý do hoặc điều phối thêm người, và ghi lại lý do để lần sau đối chiếu.',
-        actions: buildActions(['tasks', 'schedule']),
-      };
-    },
-    data: function (subject) {
-      return {
-        title: subject + ' bổ sung phần dữ liệu còn trống',
-        body: 'Một số dữ liệu cần cho việc đối chiếu chưa có nên chưa đủ căn cứ kết luận. Mình bổ sung hoặc ghi nhận phần còn trống trước khi xem tiếp.',
-        followUp: 'Khi dữ liệu đã đủ, mở lại mục này để chốt; đừng suy đoán thay cho số còn trống.',
-        actions: buildActions(['documents']),
       };
     },
   };
 
+  /* Khớp đúng id chẩn đoán, không dò theo group: group "schedule" còn chứa
+   * backlog chưa bắt đầu (chưa chắc quá hạn), group "data" còn chứa lỗi nguồn
+   * chi phí (không phải chi phí), "labor-budget"/"money-budget" chỉ thiếu dự
+   * toán. Những id đó đi khung chung để không bị đổi nghĩa. */
   var RULES = [
-    { key: 'labor', test: function (id, group) { return group === 'labor' || id.indexOf('labor') === 0; } },
-    { key: 'costUnlinked', test: function (id) { return id.indexOf('cost-unlinked') === 0 || id.indexOf('unlinked') >= 0; } },
-    { key: 'costSource', test: function (id) { return id.indexOf('cost-source') === 0 || id.indexOf('source') >= 0; } },
-    { key: 'budget', test: function (id, group) { return id.indexOf('money') === 0 || id.indexOf('budget') === 0 || group === 'money' || group === 'budget'; } },
-    { key: 'overdue', test: function (id, group) { return id.indexOf('overdue') === 0 || group === 'overdue' || group === 'task' || group === 'tasks' || group === 'schedule'; } },
-    { key: 'data', test: function (id, group) { return group === 'data' || id.indexOf('data') === 0 || id.indexOf('missing') >= 0; } },
-    { key: 'cost', test: function (id, group) { return id.indexOf('cost') === 0 || group === 'cost'; } },
+    { key: 'labor', test: function (id) { return id.indexOf('labor:') === 0; } },
+    { key: 'money', test: function (id) { return id.indexOf('money:') === 0; } },
+    { key: 'costUnlinked', test: function (id) { return id === 'cost-unlinked'; } },
+    { key: 'costSource', test: function (id) { return id === 'cost-source'; } },
   ];
 
   function genericGuidance(item, subject) {
@@ -214,11 +201,15 @@
         if (step) steps.push(step);
       }
     }
+    var body = subject + ', mở mục tương ứng để xem chi tiết trước khi quyết định nhé.';
+    if (steps.length) {
+      var joined = steps.join(' ');
+      body = subject + ', mình xem lần lượt: ' + joined;
+      if (!/[.:!?]$/.test(joined)) body += '.';
+    }
     return {
-      title: title ? subject + ' xem qua: ' + title : subject + ' xem qua mục này',
-      body: steps.length
-        ? 'Mình xem lần lượt: ' + steps.join('; ') + '.'
-        : 'Mở mục tương ứng để xem chi tiết trước khi quyết định nhé.',
+      title: title || subject + ' xem qua mục này',
+      body: body,
       followUp: 'Chỗ nào chưa khớp thì ghi chú lại để lần xem sau đối chiếu tiếp.',
       actions: buildActions(item.actionTab ? [item.actionTab] : []),
     };
@@ -229,10 +220,9 @@
     var o = opts && typeof opts === 'object' ? opts : {};
     var subject = cleanText(o.subject) || upperFirst(addressOf(o));
     var id = cleanText(data.id).toLowerCase();
-    var group = cleanText(data.group).toLowerCase();
 
     for (var i = 0; i < RULES.length; i += 1) {
-      if (RULES[i].test(id, group)) return MESSAGES[RULES[i].key](subject);
+      if (RULES[i].test(id)) return MESSAGES[RULES[i].key](subject);
     }
     return genericGuidance(data, subject);
   }
