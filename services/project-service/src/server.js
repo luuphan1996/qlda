@@ -5894,11 +5894,24 @@ async function applyBuilderPayloadOnApproval(projectId, versionId, actor) {
   return report;
 }
 
+// Dự án đã hoàn thành (đóng) thì không còn việc vận hành hằng ngày.
+// Row ở đây là dự án đã qua toApiProject nên `status` đã được chuẩn hoá
+// (row.completed ? "completed" : row.status || "active") và `completed` là boolean.
+// Dự án tạm dừng/kế hoạch vẫn tính là đang mở — chỉ loại đúng "completed".
+function isCompletedProjectRow(project) {
+  if (!project) return false;
+  return project.status === "completed" || project.completed === true;
+}
+
 async function listOperationsToday(actor = null, options = {}) {
   const shouldNotify = Boolean(options.notify);
   const requestedCategory = String(options.category || "").trim();
   const requestedQueue = String(options.queue || "").trim();
   const visibleProjects = await listProjects(actor, { skipSummary: true });
+  // Dự án đã hoàn thành bị loại khỏi khối việc "Hôm nay" (không tính sức khoẻ,
+  // không sinh cảnh báo) nhưng vẫn được thống kê riêng ở closedProjectPendingApprovals.
+  const openProjects = visibleProjects.filter((project) => !isCompletedProjectRow(project));
+  const completedProjects = visibleProjects.filter((project) => isCompletedProjectRow(project));
   const items = [];
   const notificationStats = { created: 0, skipped: 0, recipients: 0, urgentAlerts: 0, mediumAlerts: 0, notifiableAlerts: 0 };
   // Tính sức khoẻ các dự án SONG SONG thay vì chờ lần lượt.
@@ -5909,10 +5922,10 @@ async function listOperationsToday(actor = null, options = {}) {
   // dồn n lần độ trễ đó, mà giữa các lần thì cả pool 10 kết nối ngồi không.
   // Giới hạn 4 dự án một lượt để không dồn ứ pool khi số dự án tăng.
   const healthByProject = await mapWithConcurrency(
-    visibleProjects, 4,
+    openProjects, 4,
     (project) => getProjectHealth(project.id).catch(() => null),
   );
-  for (const [index, project] of visibleProjects.entries()) {
+  for (const [index, project] of openProjects.entries()) {
     const health = healthByProject[index];
     if (!health) continue;
     const recommendationByType = new Map((health.recommendations || []).map((item) => [item.ruleCode, item]));
@@ -5953,7 +5966,7 @@ async function listOperationsToday(actor = null, options = {}) {
     return [];
   });
   items.push(...workAlerts);
-  const approvalItems = await listApprovalQueueItems(actor, visibleProjects).catch((error) => {
+  const approvalItems = await listApprovalQueueItems(actor, openProjects).catch((error) => {
     console.warn(`[project-service] approval queue skipped: ${error.message}`);
     return [];
   });
@@ -5999,6 +6012,39 @@ async function listOperationsToday(actor = null, options = {}) {
     : categoryItems;
   const selectedQueue = filteredItems === categoryItems ? "all" : requestedQueue;
   const returnedItems = filteredItems.slice(0, limit);
+  // Hồ sơ chờ duyệt còn treo ở dự án ĐÃ HOÀN THÀNH: không đưa vào hàng đợi hôm nay
+  // (không vào items/totals, không sinh thông báo) mà chỉ tóm tắt để người duyệt
+  // biết còn tồn đọng sau khi dự án đóng. Chỉ xét dự án actor nhìn thấy.
+  let closedProjectPendingApprovals = { total: 0, projects: [] };
+  if (completedProjects.length) {
+    try {
+      const closedApprovalItems = await listApprovalQueueItems(actor, completedProjects);
+      const byProjectId = new Map();
+      for (const item of closedApprovalItems) {
+        const projectId = item.projectId || "";
+        if (!byProjectId.has(projectId)) {
+          byProjectId.set(projectId, {
+            projectId,
+            projectName: item.projectName || "",
+            count: 0,
+            categories: {},
+            link: item.link || `#/qlda/${projectId}`,
+          });
+        }
+        const entry = byProjectId.get(projectId);
+        const category = item.category || "general";
+        entry.count += 1;
+        entry.categories[category] = (entry.categories[category] || 0) + 1;
+      }
+      const projects = [...byProjectId.values()].sort((a, b) => (
+        b.count - a.count || a.projectName.localeCompare(b.projectName, "vi")
+      ));
+      closedProjectPendingApprovals = { total: closedApprovalItems.length, projects };
+    } catch (error) {
+      console.warn(`[project-service] closed project approvals skipped: ${error.message}`);
+      closedProjectPendingApprovals = { total: 0, projects: [] };
+    }
+  }
   return {
     generatedAt: new Date().toISOString(),
     roleKey: actor?.role_key || "",
@@ -6017,6 +6063,7 @@ async function listOperationsToday(actor = null, options = {}) {
     limited: filteredItems.length > returnedItems.length,
     notificationStats,
     items: returnedItems,
+    closedProjectPendingApprovals,
   };
 }
 
