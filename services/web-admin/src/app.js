@@ -9339,7 +9339,22 @@ function renderProduction() {
   ]);
   if (!body || !empty) return;
   empty.classList.toggle("is-hidden", productionTasks.length > 0);
-  body.innerHTML = productionTasks.map((task) => {
+  // Phân trang client cho bảng XEM sản lượng. Editor nhập lũy kế bên trên cố ý
+  // KHÔNG phân trang: handleSaveProduction() đọc DOM bằng
+  // querySelectorAll("[data-production-task-id]") và kiểm tra existingCount /
+  // otherDatesTotal trên từng dòng, nên nếu chỉ một phần dòng nằm trong DOM thì
+  // bấm Lưu sẽ bỏ sót công việc ở trang khác (và bỏ luôn cảnh báo trùng nguồn).
+  // Đổi dự án/ngày thì quay về trang 1; số KPI phía trên vẫn tính trên toàn bộ.
+  const productionPagerSignature = [selectedProjectId, getSelectedProductionDate()].join("|");
+  if (renderProduction.__pagerSignature !== productionPagerSignature) {
+    resetClientPage("project-production");
+    renderProduction.__pagerSignature = productionPagerSignature;
+  }
+  const productionPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectProductionPager");
+  const pagedProductionTasks = paginateClientRows("project-production", productionTasks, {
+    host: productionPagerHost, label: "công việc", rerender: renderProduction,
+  });
+  body.innerHTML = pagedProductionTasks.map((task) => {
     const cumulative = Number(totalsByTask.get(task.id) || 0);
     const plan = Number(task.baselineVolume || task.workVolume || 0);
     const remaining = Math.max(plan - cumulative, 0);
