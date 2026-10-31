@@ -1746,7 +1746,12 @@ function createOperationalWorkService({
       params.push(actorId(actor));
       access = ` AND (wi.assigner_id = $2 OR EXISTS (SELECT 1 FROM operational_work_assignees visible WHERE visible.work_item_id = wi.id AND visible.user_id = $2))`;
     }
-    const result = await pool.query(`${WORK_ITEM_SELECT} WHERE wi.status = ANY($1::text[])${access}`, params);
+    const result = await pool.query(
+      `${WORK_ITEM_SELECT} WHERE wi.status = ANY($1::text[])
+         AND (wi.project_id IS NULL
+              OR NOT (COALESCE(NULLIF(p.status, ''), 'active') = 'completed' OR COALESCE(p.completed, FALSE)))${access}`,
+      params,
+    );
     const now = new Date();
     return result.rows.flatMap((row) => {
       const due = new Date(effectiveDueAt(row));

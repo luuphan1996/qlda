@@ -520,6 +520,38 @@ html.v3 .operation-category-summary { gap: 6px !important; margin-bottom: 6px; }
 html.v3 .operation-category-filter { min-height: 28px !important; padding: 3px 10px !important; font-size: 12px !important; background: transparent !important; border: 1px solid var(--v3-border) !important; color: var(--v3-muted) !important; }
 html.v3 .operation-category-filter.is-active { background: var(--v3-accent-soft) !important; border-color: transparent !important; color: var(--v3-accent-ink) !important; }
 
+/* Dải nhắc hồ sơ treo ở dự án đã hoàn thành: màu dịu (hổ phách), không đỏ báo động */
+html.v3 .closed-project-notice {
+  display: grid !important;
+  gap: 6px;
+  margin: 0 0 10px !important;
+  padding: 10px 12px !important;
+  border: 1px solid var(--v3-border) !important;
+  border-left: 3px solid var(--v3-wait-ink) !important;
+  border-radius: 10px !important;
+  background: var(--v3-wait-bg) !important;
+  color: var(--v3-ink-2) !important;
+  font-size: 13px;
+}
+html.v3 .closed-project-notice .closed-project-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+html.v3 .closed-project-notice .closed-project-head strong { color: var(--v3-wait-ink); font-size: 13.5px; font-weight: 600; }
+html.v3 .closed-project-notice .closed-project-head span { color: var(--v3-muted); font-size: 12.5px; }
+html.v3 .closed-project-notice .closed-project-details summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--v3-accent-ink);
+}
+html.v3 .closed-project-notice .closed-project-details ul { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+html.v3 .closed-project-notice .closed-project-details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+html.v3 .closed-project-notice .closed-project-name { color: var(--v3-ink); font-weight: 600; }
+html.v3 .closed-project-notice .closed-project-detail { color: var(--v3-muted); font-size: 12.5px; }
+html.v3 .closed-project-notice .closed-project-link { color: var(--v3-accent-ink); font-weight: 600; text-decoration: none; }
+html.v3 .closed-project-notice .closed-project-link:hover { text-decoration: underline; }
+html.v3 .closed-project-notice summary:focus-visible,
+html.v3 .closed-project-notice .closed-project-link:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 2px; }
+
 html.v3 #operationsTodayList .operation-item {
   display: grid !important;
   grid-template-columns: 78px minmax(0, 1fr) auto !important;

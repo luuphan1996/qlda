@@ -2741,7 +2741,7 @@ function renderMobileTodayBrief() {
   if (!host) return;
   const role = session?.user?.roleKey || "";
   const roleTitle = roleHomeProfiles.find((item) => item.key === role)?.title || session?.user?.role?.name || "Người dùng";
-  const attentionProjects = projects.filter((project) => ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)).length;
+  const attentionProjects = projects.filter((project) => !isCompletedProject(project) && ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)).length;
   const operationTotal = Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0);
   const workAttention = getActionCenterSummary().total;
   host.innerHTML = `
@@ -6827,6 +6827,16 @@ function getProjectStatus(project) {
   return project.status || (project.completed ? "completed" : "active");
 }
 
+// Dự án đã hoàn thành không còn thuộc phạm vi điều hành "Hôm nay": loại khỏi
+// danh sách, fallback, lối tắt và số đếm đi kèm. Nhận object hoặc id.
+function isCompletedProject(projectOrId) {
+  if (!projectOrId) return false;
+  const source = typeof projectOrId === "object"
+    ? projectOrId
+    : (projects || []).find((project) => String(project?.id) === String(projectOrId));
+  return Boolean(source) && getProjectStatus(source) === "completed";
+}
+
 function getProjectSignal(project) {
   const status = getProjectStatus(project);
   const today = todayAtMidnight();
@@ -7060,7 +7070,7 @@ function renderCommandCenter(attentionProjects = []) {
   const blockedOps = Number(operationsToday?.totals?.queues?.blocked || 0);
   const attentionTotal = attentionProjects.length + overdueOps + blockedOps;
   const avg = totalProjects ? Math.round(projects.reduce((sum, project) => sum + getProgress(project), 0) / totalProjects) : 0;
-  const focusProjects = attentionProjects.length ? attentionProjects : [...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).slice(0, 3);
+  const focusProjects = attentionProjects.length ? attentionProjects : [...projects].filter((project) => !isCompletedProject(project)).sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).slice(0, 3);
 
   if (title) {
     title.textContent = attentionTotal > 0
@@ -7110,7 +7120,9 @@ function renderCommandCenter(attentionProjects = []) {
 }
 
 function renderDashboard() {
-  const sorted = [...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b));
+  // Danh mục điều hành bỏ dự án đã hoàn thành: danh sách ưu tiên, health list
+  // và số đếm đi kèm phải cùng một tập dữ liệu.
+  const sorted = [...projects].filter((project) => !isCompletedProject(project)).sort((a, b) => getPriorityScore(a) - getPriorityScore(b));
   const attentionProjects = sorted.filter((project) => {
     const signal = getProjectSignal(project);
     return ["overdue", "due-soon", "paused"].includes(signal.key);
@@ -7197,13 +7209,15 @@ function restoreSummaryLayoutBaseline() {
 
 // Dự án mặc định cho lối tắt Leader/Support: lựa chọn đã lưu, rồi dự án
 // người dùng là Leader, rồi dự án đang thực hiện, cuối cùng là dự án đầu tiên.
+// Dự án đã hoàn thành bị loại khỏi danh sách nên lựa chọn đã lưu trỏ tới nó
+// cũng bị bỏ qua.
 function getMyTodayProjectId() {
-  const list = (projects || []).filter((project) => project?.id);
+  const list = (projects || []).filter((project) => project?.id && !isCompletedProject(project));
   if (!list.length) return "";
   const saved = localStorage.getItem(MY_TODAY_PROJECT_KEY) || "";
   const picked = list.find((project) => String(project.id) === saved)
     || list.find((project) => isCurrentUserProjectLeader(project))
-    || list.find((project) => project.status === "active")
+    || list.find((project) => getProjectStatus(project) === "active")
     || list[0];
   return String(picked?.id || "");
 }
@@ -7250,7 +7264,7 @@ function renderMyTodayCard() {
     card.addEventListener("change", onMyTodayCardChange);
   }
   if (card.parentElement !== host) host.insertBefore(card, host.firstElementChild);
-  const list = (projects || []).filter((project) => project?.id);
+  const list = (projects || []).filter((project) => project?.id && !isCompletedProject(project));
   const projectId = getMyTodayProjectId();
   const project = list.find((item) => String(item.id) === projectId);
   const projectControl = list.length > 1
@@ -7317,6 +7331,54 @@ async function openAttendanceCreateFromRoute(route) {
   history.replaceState(null, "", projectDetailHash(projectId, "attendance"));
 }
 
+// Nhắc hồ sơ còn treo ở dự án đã hoàn thành. Nguồn: closedProjectPendingApprovals
+// của GET /operations/today. Thiếu field hoặc total = 0 thì không hiện gì.
+function renderClosedProjectApprovalsNotice() {
+  const list = document.querySelector("#operationsTodayList");
+  if (!list) return;
+  let host = document.querySelector("#closedProjectApprovalsNotice");
+  const data = operationsToday?.closedProjectPendingApprovals;
+  const total = Number(data?.total || 0);
+  const entries = (Array.isArray(data?.projects) ? data.projects : [])
+    .filter((entry) => entry && Number(entry.count || 0) > 0);
+  if (!(total > 0)) {
+    if (host) host.remove();
+    return;
+  }
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "closedProjectApprovalsNotice";
+    host.className = "filter-summary closed-project-notice";
+    host.setAttribute("role", "status");
+    list.insertAdjacentElement("afterend", host);
+  }
+  const categoryLabels = {
+    cost: "Chi phí",
+    attendance: "Chấm công",
+    tasks: "Công việc",
+    equipment: "Thiết bị",
+    handbook: "Tài liệu phòng",
+    "work-items": "Việc & duyệt",
+    general: "Khác",
+  };
+  const rows = entries.map((entry) => {
+    const categories = Object.entries(entry.categories || {})
+      .map(([key, value]) => [categoryLabels[key] || String(key), Number(value || 0)])
+      .filter(([, value]) => value > 0)
+      .map(([label, value]) => `${label} ${value}`)
+      .join(" · ");
+    const detail = [`${Number(entry.count || 0)} hồ sơ`, categories].filter(Boolean).join(" · ");
+    const link = entry.link
+      ? `<a class="closed-project-link" href="${escapeHtml(String(entry.link))}">Mở</a>`
+      : "";
+    return `<li><span class="closed-project-name">${escapeHtml(entry.projectName || entry.projectId || "Dự án")}</span><span class="closed-project-detail">${escapeHtml(detail)}</span>${link}</li>`;
+  }).join("");
+  const details = entries.length
+    ? `<details class="closed-project-details"><summary>Xem ${entries.length} dự án</summary><ul>${rows}</ul></details>`
+    : "";
+  host.innerHTML = `<div class="closed-project-head"><strong>Còn ${total} hồ sơ chờ duyệt ở dự án đã hoàn thành</strong> <span>Dự án đã đóng nhưng hồ sơ vẫn cần xử lý để tất toán.</span></div>${details}`;
+}
+
 function renderOperationsToday() {
   const list = document.querySelector("#operationsTodayList");
   const count = document.querySelector("#operationsTodayCount");
@@ -7339,8 +7401,14 @@ function renderOperationsToday() {
     awaitingApproval: "Chờ duyệt",
     attention: "Cần theo dõi",
   };
-  const items = operationsToday?.items || [];
-  if (!items.length && !Number(operationsToday?.totals?.all || 0)) {
+  // Backend mới đã loại dự án hoàn thành khỏi items/totals; lọc thêm phòng thủ
+  // cho response cũ và trừ đúng phần đã loại để số đếm khớp danh sách hiển thị.
+  const rawItems = operationsToday?.items || [];
+  const items = rawItems.filter((item) => !isCompletedProject(item?.projectId));
+  const droppedClosedCount = rawItems.length - items.length;
+  const serverTotalAll = Math.max(Number(operationsToday?.totals?.all ?? rawItems.length) - droppedClosedCount, 0);
+  renderClosedProjectApprovalsNotice();
+  if (!items.length && !serverTotalAll) {
     if (count) count.textContent = "0 việc";
     list.innerHTML = `<div class="empty-state inline-empty"><strong>Chưa có việc cần xử lý</strong><p>Health engine chưa phát hiện rủi ro vận hành trong danh mục hiện tại.</p></div>`;
     renderCommandCenter([...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).filter((project) => ["overdue", "due-soon", "paused"].includes(getProjectSignal(project).key)));
@@ -7359,17 +7427,17 @@ function renderOperationsToday() {
   }
   const activeCategory = operationsToday?.selectedCategory || operationsCategoryFilter || "all";
   const activeQueue = operationsToday?.selectedQueue || operationsQueueFilter || "all";
-  const total = Number(operationsToday?.filteredTotal ?? (activeCategory === "all" ? operationsToday?.totals?.all : byCategory[activeCategory]) ?? items.length);
+  const total = Math.max(Number(operationsToday?.filteredTotal ?? (activeCategory === "all" ? serverTotalAll : byCategory[activeCategory]) ?? items.length) - (operationsToday?.filteredTotal ? 0 : droppedClosedCount), 0);
   const summaryLimit = activeCategory === "all" && activeQueue === "all" ? 6 : 8;
   const visibleItems = items.slice(0, summaryLimit);
   if (count) count.textContent = total > visibleItems.length ? `${visibleItems.length}/${total} việc` : `${total} việc`;
   const hiddenCount = Math.max(total - visibleItems.length, 0);
   const filterButtons = [
-    ["all", "Tất cả", Number(operationsToday?.totals?.all ?? items.length)],
+    ["all", "Tất cả", serverTotalAll],
     ...categorySummary,
   ];
   const queueButtons = [
-    ["all", "Tất cả hàng đợi", Number(operationsToday?.totals?.all ?? items.length)],
+    ["all", "Tất cả hàng đợi", serverTotalAll],
     ...Object.entries(queueLabels).map(([key, label]) => [key, label, Number(byQueue[key] || 0)]),
   ].filter(([key, , value]) => key === "all" || value > 0);
   list.innerHTML = `<div class="operation-queue-summary">${queueButtons.map(([key, label, value]) => `<button class="operation-queue-filter ${activeQueue === key ? "is-active" : ""}" type="button" data-operation-queue="${escapeHtml(key)}"><span>${escapeHtml(label)}</span><strong>${value}</strong></button>`).join("")}</div>${filterButtons.length ? `<div class="operation-category-summary">${filterButtons.map(([key, label, value]) => `<button class="status-badge operation-category-filter ${activeCategory === key ? "is-active" : ""}" type="button" data-operation-category="${escapeHtml(key)}">${escapeHtml(label)}: ${value}</button>`).join("")}</div>` : ""}${visibleItems.length ? visibleItems.map((item) => `
@@ -8213,10 +8281,11 @@ async function handleOperationalWorkActionSubmit(event) {
 function renderProjectHealthList(sortedProjects) {
   const list = document.querySelector("#projectHealthList");
   if (!list) return;
-  const source = sortedProjects || [...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b));
+  const source = (sortedProjects || [...projects].sort((a, b) => getPriorityScore(a) - getPriorityScore(b)))
+    .filter((project) => !isCompletedProject(project));
 
   const healthCount = document.querySelector("#healthCount");
-  if (healthCount) healthCount.textContent = `${projects.length} dự án`;
+  if (healthCount) healthCount.textContent = `${source.length} dự án`;
 
   list.innerHTML = "";
   if (!source.length) {
