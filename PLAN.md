@@ -87,6 +87,14 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 - Đã review diff; `npm run check` và kiểm thử trình duyệt đạt. Dữ liệu thử 12 ngày: chọn 10 → trang 2 còn 2 ngày; mở chi tiết ngày đúng, không gửi request ghi. Giao diện mới 1366/2560/390 và classic 1366 đạt ở lượt kiểm trước; đã chạy lại new 1366 trên trạng thái cuối. Không sửa backend/công thức/quyền, chưa triển khai production.
 - Bằng chứng: `~/.hermes/cache/scratch/qlda-uat-ui/phan-trang-cham-cong-ngay/` (script, ảnh và log kiểm thử).
 
+### Menu chính nổi bật (UI mới)
+
+- Phiên `menu-chinh-noi-bat`, base `1dc6d805b2da0e7e840ac825a450619e9dc67d19`, branch `fix/menu-chinh-noi-bat`; người dùng đã duyệt phương án viền/nền active.
+- Worker task `nav-pill-W1`, attempt 1, session `sa-0-d071f7a4`: sửa `ui-v3.css`. Worker hết budget; Architect đối soát diff thực tế, review và kiểm thử độc lập → accepted phần CSS. Model thực thi/usage không tự kiểm chứng: unknown.
+- Tab thường viền xám bo góc; tab chọn nền/viền/chữ/icon cyan theo theme, bóng nhẹ, focus rõ; hover giữ màu active; Quản trị nhận trạng thái theo mục con. Không đổi route/quyền/backend. Tăng `?v=` trong `index.html`.
+- Architect tự chạy `npm run check` exit 0; `git diff --check` exit 0; Playwright `check.cjs` exit 0 (1280/1366/1920/2560/3840 và mobile390 × light/dark, không tràn ngang/lỗi JS). Kiểm tương tác cả 5 mục không đổi kích thước, focus2px, reduced-motion0s, badge đỏ/trắng. So sánh computed style menu classic/mobile với CSS baseline không đổi.
+- Script, ảnh, kết quả: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/menu-chinh-noi-bat/`. Stack thử39580; chặn request ghi. Chưa push hoặc triển khai production.
+
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 
 | Việc | Trạng thái | Bằng chứng / giới hạn |
