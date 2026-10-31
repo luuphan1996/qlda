@@ -14709,7 +14709,19 @@ function renderAttendanceWorkSummary(summary) {
 
 function renderAttendance() {
   attendanceTableBody.innerHTML = "";
-  getAttendanceDailySummary().forEach((summary) => {
+  // Phân trang theo NGÀY (mỗi dòng = một ngày, có thể rất cao vì liệt kê khối lượng).
+  // Đổi dự án/tháng → về trang 1. Nút thao tác dùng uỷ quyền sự kiện nên không đổi.
+  const dailySummaries = getAttendanceDailySummary();
+  const dailyPagerSignature = [selectedProjectId, attendanceMonth?.value || ""].join("|");
+  if (renderAttendance.__pagerSignature !== dailyPagerSignature) {
+    resetClientPage("attendance-daily");
+    renderAttendance.__pagerSignature = dailyPagerSignature;
+  }
+  const dailyPagerHost = ensurePagerHost(attendanceTableBody.closest(".table-wrap") || attendanceTableBody, "attendanceDailyPager");
+  const pagedSummaries = paginateClientRows("attendance-daily", dailySummaries, {
+    host: dailyPagerHost, label: "ngày", rerender: renderAttendance,
+  });
+  pagedSummaries.forEach((summary) => {
     const row = document.createElement("tr");
     row.className = "attendance-day-summary-row";
     row.dataset.attendanceDate = summary.date;
@@ -21996,6 +22008,9 @@ async function viewAttendanceMonthTracklist() {
     projectTasks.length ? Promise.resolve() : loadProjectTasks(selectedProjectId),
   ]);
   attendanceTableBody.innerHTML = "";
+  // Đang xem bảng công tháng: ẩn thanh phân trang của bảng tổng hợp theo ngày.
+  const dailyPager = document.querySelector("#attendanceDailyPager");
+  if (dailyPager) dailyPager.hidden = true;
   attendanceEmptyState.style.display = "none";
   renderAttendanceFilterSummary();
   renderFullTracklistRows(fullTracklistInline, attendanceEntries, attendanceMonth?.value || formatInputMonth(new Date()));
