@@ -80,6 +80,13 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 | G8 | Phân trang dùng chung 10/20/50 dòng (mặc định 20, nhớ theo bảng/máy) — đợt 1: Tài khoản, Kiểm kê, Phiếu chuyển, Nhật ký, Dự án, Việc & duyệt, Tài liệu, Biểu mẫu, Công việc, Nhân sự, Thiết bị | 🔄 31/10 | Branch `fix/phan-trang`. Đợt 2 (chưa làm): Sản lượng, ma trận Chấm công, Lương, Thanh toán/Dự toán. Lỗi có sẵn ghi nhận: từ Biểu mẫu báo cáo chuyển sang chi tiết dự án, màn Biểu mẫu không ẩn |
 | G9 | Phân trang đợt 2: Sản lượng (bảng xem), bảng công tháng + bảng công trong popup Lương (theo nhân sự), Thanh toán, Dự toán; Excel bảng công xuất đủ nhân sự | 🔄 31/10 | Branch `fix/phan-trang-dot-2`. Cố ý không chia trang: bảng nhập sản lượng ngày, bảng sửa dự toán (Lưu đọc toàn bộ dòng). Ghi nhận có sẵn: mở tab Chi phí tự gửi PUT cost-store |
 
+### Bổ sung phân trang tổng hợp khối lượng theo ngày
+
+- Branch `fix/phan-trang-cham-cong-ngay`, base `26f9650`: bổ sung bảng bị bỏ sót ở đợt 2. Bảng tổng hợp theo ngày khác với bảng công tháng phân trang theo nhân sự.
+- Bảng ngày dùng bộ chọn 10/20/50, mặc định 20; đổi dự án/tháng về trang 1. Khi chuyển sang bảng công tháng thì ẩn pager ngày, quay lại khôi phục pager.
+- Đã review diff; `npm run check` và kiểm thử trình duyệt đạt. Dữ liệu thử 12 ngày: chọn 10 → trang 2 còn 2 ngày; mở chi tiết ngày đúng, không gửi request ghi. Giao diện mới 1366/2560/390 và classic 1366 đạt ở lượt kiểm trước; đã chạy lại new 1366 trên trạng thái cuối. Không sửa backend/công thức/quyền, chưa triển khai production.
+- Bằng chứng: `~/.hermes/cache/scratch/qlda-uat-ui/phan-trang-cham-cong-ngay/` (script, ảnh và log kiểm thử).
+
 ## E. Lựa chọn Harness được chốt trong phiên hiện tại
 
 | Việc | Trạng thái | Bằng chứng / giới hạn |
