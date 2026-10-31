@@ -14081,13 +14081,20 @@ function renderTaskBulkBar(visibleTasks = [], enabled = false) {
     taskTableBody.parentElement?.insertBefore(host, taskTableBody);
   }
   const allChosen = chosen.length === deletable.length && deletable.length > 0;
-  host.classList.toggle("is-active", chosen.length > 0);
+  // Lựa chọn sống ngoài trang hiện tại (và cả ngoài bộ lọc đang xem) vì xóa hàng
+  // loạt chạy trên toàn bộ selectedTaskIds — đếm đúng con số sẽ bị xóa.
+  const selectedCount = selectedTaskIds.size;
+  host.classList.toggle("is-active", selectedCount > 0);
   host.innerHTML = `
     <label class="task-bulk-all"><input type="checkbox" id="taskSelectAll" ${allChosen ? "checked" : ""}> Chọn tất cả (${formatNumber(deletable.length)})</label>
-    <span class="task-bulk-count">${chosen.length ? `Đã chọn <strong>${formatNumber(chosen.length)}</strong> công việc` : "Chưa chọn công việc nào"}</span>
-    <button class="ghost-button compact-button danger" type="button" id="taskBulkDeleteBtn" ${chosen.length ? "" : "disabled"}>Xóa đã chọn</button>
-    ${chosen.length ? `<button class="ghost-button compact-button" type="button" id="taskBulkClearBtn">Bỏ chọn</button>` : ""}
+    <span class="task-bulk-count">${selectedCount ? `Đã chọn <strong>${formatNumber(selectedCount)}</strong> công việc` : "Chưa chọn công việc nào"}</span>
+    <button class="ghost-button compact-button danger" type="button" id="taskBulkDeleteBtn" ${selectedCount ? "" : "disabled"}>Xóa đã chọn</button>
+    ${selectedCount ? `<button class="ghost-button compact-button" type="button" id="taskBulkClearBtn">Bỏ chọn</button>` : ""}
   `;
+  // Ô "chọn tất cả" đại diện cho TOÀN BỘ bộ lọc (không phải trang đang xem), nên
+  // trạng thái nửa chọn cũng phải tính trên toàn bộ danh sách lọc được.
+  const selectAllBox = host.querySelector("#taskSelectAll");
+  if (selectAllBox) selectAllBox.indeterminate = chosen.length > 0 && chosen.length < deletable.length;
 }
 
 /** Xóa hàng loạt: một lý do cho cả lượt, một bản ghi audit. */
@@ -14137,6 +14144,19 @@ function renderTaskTable() {
     return (getTaskDeadlineInfo(a).score - getTaskDeadlineInfo(b).score)
       || ((statusPriority[a.status] ?? 3) - (statusPriority[b.status] ?? 3))
       || (parseDate(a.endDate) - parseDate(b.endDate));
+  });
+  // Phân trang client: đổi dự án/bộ lọc/sort/từ khóa thì quay về trang 1; đổi
+  // trang chỉ vẽ lại đúng bảng này nên các lựa chọn trong selectedTaskIds giữ nguyên.
+  const taskPagerSignature = [selectedProjectId, taskKindFlow, getTaskStatusFilterValue(), sortMode, taskSearchInput?.value || ""].join("|");
+  if (renderTaskTable.__pagerSignature !== taskPagerSignature) {
+    resetClientPage("project-tasks");
+    renderTaskTable.__pagerSignature = taskPagerSignature;
+  }
+  const taskPagerHost = ensurePagerHost(taskTableBody, "projectTasksPager");
+  // Cắt trang trên mảng đã lọc/sort; các số đếm bên dưới vẫn tính trên toàn bộ
+  // visibleTasks nên tóm tắt tab không bị co theo trang.
+  const pagedTasks = paginateClientRows("project-tasks", visibleTasks, {
+    host: taskPagerHost, label: "công việc", rerender: renderTaskTable,
   });
   const isExternalFlow = taskKindFlow === "external";
   const officialVisibleTasks = visibleTasks.filter((task) => !isExternalTaskKind(task));
@@ -14204,7 +14224,7 @@ function renderTaskTable() {
     </div>
   `;
 
-  visibleTasks.forEach((task) => {
+  pagedTasks.forEach((task) => {
     const deadline = getTaskDeadlineInfo(task);
     const planned = Number(task.baselineVolume || task.workVolume || 0);
     const recordedCumulative = byTask.get(task.id) || 0;
@@ -14324,7 +14344,17 @@ function renderProjectStaff() {
   }
   const showExcluded = document.querySelector("#showExcludedProjectStaff")?.checked;
   const visibleStaff = projectStaff.filter((staff) => showExcluded || staff.hrProfile?.projectMembership?.status !== "excluded");
-  visibleStaff.forEach((staff) => {
+  // Phân trang client: đổi dự án hoặc bật/tắt hiện nhân sự loại khỏi dự án thì về trang 1.
+  const staffPagerSignature = [selectedProjectId, showExcluded ? 1 : 0].join("|");
+  if (renderProjectStaff.__pagerSignature !== staffPagerSignature) {
+    resetClientPage("project-staff");
+    renderProjectStaff.__pagerSignature = staffPagerSignature;
+  }
+  const staffPagerHost = ensurePagerHost(projectStaffTableBody.closest(".table-wrap") || projectStaffTableBody, "projectStaffPager");
+  const pagedStaff = paginateClientRows("project-staff", visibleStaff, {
+    host: staffPagerHost, label: "nhân sự", rerender: renderProjectStaff,
+  });
+  pagedStaff.forEach((staff) => {
     const row = document.createElement("tr");
     row.dataset.staffId = staff.id;
     row.className = "staff-row-clickable";
@@ -25421,7 +25451,19 @@ function renderProjectEquipmentAllList() {
   if (!body || !empty) return;
   renderProjectEquipmentDashboardCharts();
   const rows = buildProjectEquipmentRows();
-  body.innerHTML = rows.map((row, index) => `
+  // Phân trang client: đổi dự án/segment thì về trang 1; số thứ tự giữ index gốc
+  // trong toàn bộ danh sách chứ không đánh lại theo trang.
+  const equipmentAllSignature = [selectedProjectId, activeEquipmentFilter].join("|");
+  if (renderProjectEquipmentAllList.__pagerSignature !== equipmentAllSignature) {
+    resetClientPage("project-equipment-all");
+    renderProjectEquipmentAllList.__pagerSignature = equipmentAllSignature;
+  }
+  const equipmentAllPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectEquipmentAllPager");
+  const indexedRows = rows.map((row, index) => ({ row, index }));
+  const pagedRows = paginateClientRows("project-equipment-all", indexedRows, {
+    host: equipmentAllPagerHost, label: "thiết bị", rerender: renderProjectEquipmentAllList,
+  });
+  body.innerHTML = pagedRows.map(({ row, index }) => `
     <tr>
       <td>${index + 1}</td>
       <td><span class="status-badge ${row.source === "Tài sản công ty" ? "asset-status-use" : "asset-status-transit"}">${escapeHtml(row.source)}</span></td>
@@ -25779,8 +25821,18 @@ function renderProjectCompanyAssets() {
   // Tài sản chưa khai vị trí riêng thì lấy vị trí dự án (Cấu hình → Thông tin
   // dự án) làm mặc định, đánh dấu rõ nguồn để khỏi nhầm với vị trí thật.
   const siteLocation = getSelectedProject()?.siteLocation || "";
+  // Phân trang client: đổi dự án/segment "Cần xử lý" thì về trang 1.
+  const companyAssetPagerSignature = [selectedProjectId, activeEquipmentFilter].join("|");
+  if (renderProjectCompanyAssets.__pagerSignature !== companyAssetPagerSignature) {
+    resetClientPage("project-company-assets");
+    renderProjectCompanyAssets.__pagerSignature = companyAssetPagerSignature;
+  }
+  const companyAssetPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectCompanyAssetsPager");
+  const pagedCompanyAssets = paginateClientRows("project-company-assets", rows, {
+    host: companyAssetPagerHost, label: "thiết bị", rerender: renderProjectCompanyAssets,
+  });
   body.innerHTML = "";
-  rows.forEach((asset) => {
+  pagedCompanyAssets.forEach((asset) => {
     const locationLabel = asset.location
       ? escapeHtml(asset.location)
       : siteLocation
@@ -25880,8 +25932,18 @@ function renderProjectExternalEquipment() {
   const rows = activeEquipmentFilter === "attention"
     ? projectExternalEquipment.filter((item) => getEquipmentWarning(item, "EXTERNAL") !== "Ổn định")
     : projectExternalEquipment;
+  // Phân trang client: đổi dự án/segment "Cần xử lý" thì về trang 1.
+  const externalEquipPagerSignature = [selectedProjectId, activeEquipmentFilter].join("|");
+  if (renderProjectExternalEquipment.__pagerSignature !== externalEquipPagerSignature) {
+    resetClientPage("project-external-equipment");
+    renderProjectExternalEquipment.__pagerSignature = externalEquipPagerSignature;
+  }
+  const externalEquipPagerHost = ensurePagerHost(body.closest(".table-wrap") || body, "projectExternalEquipmentPager");
+  const pagedExternalEquipment = paginateClientRows("project-external-equipment", rows, {
+    host: externalEquipPagerHost, label: "thiết bị", rerender: renderProjectExternalEquipment,
+  });
   body.innerHTML = "";
-  rows.forEach((item) => {
+  pagedExternalEquipment.forEach((item) => {
     const row = document.createElement("tr");
     row.innerHTML = `
       <td><strong>${item.temporaryCode}</strong><span class="asset-subline">${knownUiLabel(externalStatusLabels, item.status)}</span></td>
