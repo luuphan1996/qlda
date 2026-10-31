@@ -1445,7 +1445,6 @@ function createOperationalWorkService({
   }
 
   async function upsertReportFieldTemplate(payload = {}, actor) {
-    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền cấu hình biểu mẫu báo cáo.", 403);
     const name = cleanText(payload.name);
     if (!name) throw createHttpError("Vui lòng nhập tên biểu mẫu.");
@@ -1483,7 +1482,6 @@ function createOperationalWorkService({
   }
 
   async function deleteReportFieldTemplate(id, actor) {
-    assertOperationalActive();
     if (!await canCreateRoot(actor)) throw createHttpError("Bạn không có quyền xoá biểu mẫu báo cáo.", 403);
     if (!ROOT_CREATOR_ROLES.has(roleOf(actor))) {
       const old = await pool.query("SELECT project_id FROM operational_report_field_templates WHERE id=$1", [id]);

@@ -15,6 +15,11 @@ body.work-inbox-paused [data-mobile-nav="work-items"],
 body.work-inbox-paused [data-mobile-action="work-mine"],
 body.work-inbox-paused [data-mobile-action="work-create"],
 body.work-inbox-paused [data-mobile-today="work"],
+body.work-inbox-paused [data-mytoday-action="work"],
+body.work-inbox-paused [data-command-action="work"],
+body.work-inbox-paused #newWorkItemBtn,
+body.work-inbox-paused #workItemModal,
+body.work-inbox-paused #workActionModal,
 body.work-inbox-paused #workInboxNavCount,
 body.work-inbox-paused #mobileWorkBadge,
 body.work-inbox-paused #workApprovalQueue,
@@ -34,6 +39,9 @@ body.notifications-paused [data-mobile-action="notifications"] {
 
 /* ---- Trung tâm điều hành hôm nay -------------------------------------- */
 body.operations-center-paused #operationsTodayPanel,
+body.operations-center-paused #qldaCommandCenter,
+body.operations-center-paused [data-command-action="operations"],
+body.operations-center-paused [data-mobile-action="operations"],
 body.operations-center-paused [data-mobile-today="operations"] {
   display: none !important;
 }

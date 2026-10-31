@@ -2926,7 +2926,7 @@ function getMobileMoreItems() {
   if (canManageUsers() || currentUserHasPermission("user:read")) {
     rows.push({ key: "users", label: "Quản trị tài khoản", icon: "users" });
   }
-  if (selectedProjectId && !workInboxPaused()) rows.push({ key: "audit", label: "Nhật ký dự án", icon: "history" });
+  if (selectedProjectId) rows.push({ key: "audit", label: "Nhật ký dự án", icon: "history" });
   return rows.filter((row) => !(row.key === "notifications" && notificationsPaused()));
 }
 

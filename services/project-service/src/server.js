@@ -18595,8 +18595,7 @@ async function handleRequest(req, res) {
     }
 
     if (parts[0] === "projects" && parts[1] === "report-field-templates") {
-      // Biểu mẫu báo cáo thuộc cụm tính năng điều hành: đọc vẫn được, ghi thì 423.
-      if (req.method !== "GET" && isOperationalCenterPaused()) { sendOperationalPaused(res, OPERATIONAL_PAUSED_WORK_ERROR); return; }
+      // Biểu mẫu là cấu hình dùng chung, không tự sinh/giao việc: giữ quyền cũ.
       const templateId = parts[2] || "";
       if (!templateId && req.method === "GET") {
         sendJson(res, 200, await operationalWork.listReportFieldTemplates(actor, { projectId: url.searchParams.get("projectId") || "" }));
