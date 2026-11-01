@@ -1,5 +1,18 @@
 # Bản đồ dự án QLDA
 
+## Quyền nghiệp vụ theo nhân sự — 40280
+- `contexte/quyen-nghiep-vu-theo-user.md`: sử dụng, phạm vi mặc định/custom, hai đường đổi vai và kiểm thử.
+- `platforms/migrations/025_user_business_permissions.sql`, `platforms/shared-libraries/node/business-user-permissions.js`: version/lịch sử grant và catalog/predicate chung.
+- `services/identity-service/src/business-user-access.js`: API cấp quyền có version/transaction/audit; `server.js` tích hợp session tươi và IAM role-change thu hồi custom.
+- `services/web-admin/src/business-user-access.js`: tab cấp quyền cho BLĐ/Admin dự án; `app.js` thực thi nút duyệt theo loại/bước, cache mới trong `index.html`.
+- `project-service/src/server.js`: guard sáu quyền và API tổng đã dùng theo mục dự toán (không dữ liệu lương cá nhân).
+
+## Tách nhóm Admin — bản thử 40280
+- `contexte/tach-nhom-admin.md`: ranh giới kỹ thuật/nghiệp vụ, tài khoản đã đối chiếu trong DB thử, chuyển đổi có kiểm soát và giới hạn còn lại.
+- `scripts/tach-nhom-admin.cjs`: chuyển đúng hai UUID/username; mặc định dry-run, `--apply` mới ghi; không tự thay đổi tài khoản cũ khi khởi động.
+- `services/identity-service/src/server.js`: vai `system-admin`, IAM và bảo vệ Admin cuối. `services/project-service/src/server.js`: chốt quyền nghiệp vụ/backup. `services/web-admin/src/permission-matrix.js`, `app.js`: phân biệt hai nhóm và bước duyệt.
+- `services/web-admin/src/system-admin-audit.js`: khối nhật ký toàn cục chỉ đọc trong trang cấu hình kỹ thuật, dùng API audit hiện có, chỉ tải khi mở và đúng vai/route, có phân trang; không phụ thuộc quyền dự án.
+
 Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
 
 ## Utility Dock — header giao diện mới (01/11/2026)

@@ -1,5 +1,17 @@
 # Kế hoạch
 
+## Quyền nghiệp vụ theo nhân sự — bản thử 40280
+- ✅ Triển khai theo duyệt của người dùng: BLĐ và Admin dự án cấp bốn vai nghiệp vụ và sáu quyền bổ sung theo user/dự án. Base đợt này `f25939a`; mã tích hợp kiểm thử `1dc52bd`. Chưa push/PR/production.
+- Catalog/shared và migration `025` (`f016ba7`); identity API (`82a8d71` → `89a8735`), backend (`4307768` → `81ac936`), module UI (`bbaec24` → `f301b1a`), Architect tích hợp app/cache, sửa target TDZ (`1a6c7c8`); API tổng dự toán Worker/P2 chưa commit được Architect review/commit `2802164` → `9d930c7`; IAM role-change revoke/version/audit Worker `c5a8d3a` → `1dc52bd`.
+- Architect chạy `BROWSER=1 IAM_TEST=1 node .../custom-verify.cjs`: **132 checks exit0**, API/browser/click duyệt thật/DB readback, budget summary không lộ lương, IAM rollback audit và concurrency; hồi quy `BROWSER=1 node .../verify.cjs`: **82 checks exit0**; công cụ chuyển nhóm, typecheck/cú pháp và diff-check đạt. Fixtures chỉ DB37632, không production.
+- Hai blocker đã sửa: modal `target` và IAM role change không cho grant tự sống lại, có version/audit nguyên tử. Business-access role-change có xác nhận giữ grant đã chọn là chủ đích. Review cuối R3 (`sa-0-cefa1460`) PASS hai bản sửa; Architect đã đối chiếu diff, chạy HTTP/browser và DB readback, accepted trong phạm vi bản thử. Chi tiết/giới hạn `contexte/quyen-nghiep-vu-theo-user.md`.
+
+## Tách Admin hệ thống và Admin dự án — bản thử 40280
+- ✅ Hoàn tất trên bản thử: base `27d6d18`, mã nền `4129419` + module nhật ký `515c8e5` và tích hợp cuối. Đã kiểm 82 API/browser checks (1280/390), gồm PUT/DELETE đồng thời với UUID viết hoa, quyền hai nhóm, không gọi API nghiệp vụ từ kỹ thuật, nhật ký thật/tổng số dòng/phân trang; công cụ chuyển nhóm kiểm riêng đạt. Review R1 attempt2 PASS: finding cao resolved; Architect review diff và tự chạy lại HTTP/DB readback, accepted trong phạm vi bản thử. Chưa push/PR/production.
+- Worker W1 identity (max_iterations, parent kiểm/commit `6530ec8`), W2 backend `d16ddef`, W3 matrix `1364d0b` + app `55a5e4c`; Architect review/tích hợp và sửa guard BLĐ/backup, truy vấn nền, nhãn nghiệp vụ. Review R1: finding cao UUID đã xử lý, các giới hạn ghi `contexte/tach-nhom-admin.md`.
+- Đã chuyển và đọc lại hai tài khoản CHỈ trên DB thử 37632: `admin` → `system-admin`; `hanhnth` (Nguyễn Thị Hồng Hạnh) giữ `project-admin`, không đổi mật khẩu. Production không thay đổi.
+- Bằng chứng `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/admin-split/`; stack `http://127.0.0.1:40280/`. Worker W4 `e996b61` thêm `system-admin-audit.js` trong trang cấu hình, Architect review, tích hợp script/cache và kiểm browser. Chỉ GET, mở khối mới tải, không hiển thị raw details/IP. Các Worker runtime deepseek-v4.1-flash; usage unknown.
+
 Người đọc: Dev / AI agent, Phó bộ phận. Cập nhật: 2026-10-24.
 Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định · ✅ xong. Làm xong việc nào thì sửa trạng thái việc đó ngay. Quyết định phát sinh thì ghi vào `contexte/quyet-dinh.md`.
 

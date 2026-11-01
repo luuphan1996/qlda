@@ -654,8 +654,14 @@ const roleHomeProfiles = [
   {
     key: "project-admin",
     title: "Admin dự án",
-    scope: "Quản trị dữ liệu nền, tài khoản, phân quyền và cấu hình vận hành dự án.",
-    focus: ["Quản trị tài khoản", "Thiết lập dự án", "Chuẩn hóa dữ liệu"],
+    scope: "Quản trị dữ liệu nền và cấu hình vận hành dự án.",
+    focus: ["Thiết lập dự án", "Chuẩn hóa dữ liệu", "Cấu hình vận hành"],
+  },
+  {
+    key: "system-admin",
+    title: "Admin kỹ thuật",
+    scope: "Quản trị tài khoản, sao lưu/phục hồi và nhật ký hệ thống; không xử lý nghiệp vụ dự án.",
+    focus: ["Quản trị tài khoản", "Sao lưu & phục hồi", "Nhật ký hệ thống"],
   },
   {
     key: "project-manager",
@@ -4508,7 +4514,10 @@ async function openProjectDetail(projectId, updateRoute = true, preferredTab = "
   // /startup chạy song song với việc dựng khung: tên dự án, chip tiến độ (lấy từ
   // danh sách dự án đã tải) và trạng thái "đang tải" hiện ngay, số của dự án
   // trước bị xoá ngay — không còn đứng chờ một vòng request mới bắt đầu vẽ.
-  const startupPromise = fetchProjectStartup(projectId, { fresh: true });
+  const startupPromise = Promise.all([
+    fetchProjectStartup(projectId, { fresh: true }),
+    refreshSessionUserFromServer(),
+  ]).then(([startup]) => startup);
   const switchingProject = selectedProjectId !== projectId;
   resetProjectDetailData(projectId);
   selectedProjectId = projectId;
@@ -4702,11 +4711,18 @@ let backupSystemStatus = null;
 let backupSettingsPollTimer = null;
 
 function canManageSystemBackup() {
-  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey || "");
+  // Admin kỹ thuật lo sao lưu/phục hồi; Ban lãnh đạo phòng chỉ xem trạng thái.
+  return ["system-admin", "department-leadership"].includes(session?.user?.roleKey || "");
 }
 
 function canRestoreSystemBackup() {
-  return session?.user?.roleKey === "project-admin";
+  return session?.user?.roleKey === "system-admin";
+}
+
+// Admin kỹ thuật (system-admin) không có quyền đọc nghiệp vụ dự án: backend
+// trả 403 cho mọi GET projects/business, nên frontend không được gọi trước.
+function isSystemAdmin() {
+  return session?.user?.roleKey === "system-admin";
 }
 
 function canCreateProjects() {
@@ -5194,9 +5210,16 @@ async function applyRoute() {
   const route = getRoute();
   document.body.classList.remove('project-setup-mode');
   projectStartupGate = null;
+  // Admin kỹ thuật chỉ vào Tài khoản và Cấu hình hệ thống; mọi route nghiệp vụ
+  // bị đưa về #/users thay vì gọi API rồi nhận 403.
+  if (isSystemAdmin() && !["users", "settings"].includes(route.section)) {
+    writeRouteTarget("#/users", { replace: true });
+    switchView("users");
+    return;
+  }
   if (route.section === "settings") {
     if (!canManageSystemBackup()) {
-      warnRouteDenied("Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xem cấu hình hệ thống.");
+      warnRouteDenied("Chỉ Admin kỹ thuật hoặc Ban lãnh đạo phòng được xem cấu hình hệ thống.");
       switchView("summary");
       return;
     }
@@ -5346,7 +5369,8 @@ async function showApp() {
   loginScreen.classList.add("is-hidden");
   appShell.classList.remove("is-hidden");
   // Biểu đồ không chặn việc hiển thị shell và dữ liệu chính.
-  loadDashboardCharts().catch(() => {});
+  // Admin kỹ thuật không đọc dữ liệu nghiệp vụ nên không dựng biểu đồ dự án.
+  if (!isSystemAdmin()) loadDashboardCharts().catch(() => {});
   document.querySelector('#themeToggleBtn')?.classList.remove('is-hidden');
   document.querySelector('#mobileSidebarBtn')?.classList.remove('is-hidden');
   renderSessionUser();
@@ -5362,16 +5386,27 @@ async function showApp() {
   if (!canUsePlanBuilder() && getRoute().section === "plan-builder") window.location.hash = "#/summary";
   document.querySelector('[data-view="users"]')?.classList.toggle("is-hidden", !canViewUserAdministration());
   if (!canViewUserAdministration() && getRoute().section === "users") window.location.hash = "#/summary";
+  // Admin kỹ thuật chỉ dùng Tài khoản + Cấu hình hệ thống: ẩn lối vào nghiệp vụ
+  // dự án nhưng không ẩn nhầm users/settings (sao lưu, nhật ký hệ thống).
+  if (isSystemAdmin()) {
+    ["summary", "management", "handbook", "work-items", "plan-builder", "report-templates", "assets"].forEach((view) => {
+      document.querySelector(`[data-view="${view}"]`)?.classList.add("is-hidden");
+      document.querySelector(`[data-mobile-nav="${view}"]`)?.classList.add("is-hidden");
+    });
+    document.querySelector('[data-view="users"]')?.classList.remove("is-hidden");
+    document.querySelector('[data-view="settings"]')?.classList.remove("is-hidden");
+  }
   roles = session?.user?.role ? [session.user.role] : [];
   users = [];
   directoryUsers = [];
   rolesLoadPromise = null;
   directoryLoadPromise = null;
   resetForm();
-  await loadProjects();
+  // Bỏ qua danh mục dự án với Admin kỹ thuật (backend chặn mọi GET dự án).
+  if (!isSystemAdmin()) await loadProjects();
   await applyRoute();
   loadIdentityRoles().catch(() => {});
-  startNotifications();
+  if (!isSystemAdmin()) startNotifications();
   stabilizeMobileView();
   requestAnimationFrame(() => requestAnimationFrame(stabilizeMobileView));
 }
@@ -5402,7 +5437,8 @@ async function handleLogin(event) {
     // Giữ đích dự án được mở từ link trước khi đăng nhập; các màn khác về Hôm nay.
     const loginRoute = getRoute();
     if (!(loginRoute.section === "qlda" && (loginRoute.id || /^\/qlda\/?$/.test(window.location.pathname)))) {
-      writeRouteTarget("#/summary", { replace: true });
+      // Admin kỹ thuật vào thẳng Quản trị tài khoản, không đi qua Tổng quan.
+      writeRouteTarget(isSystemAdmin() ? "#/users" : "#/summary", { replace: true });
     }
     await showApp();
   } catch (error) {
@@ -5442,6 +5478,8 @@ const projectLeadersCache = new Map();
 const projectLeadersLoading = new Set();
 
 async function loadProjects({ force = false, background = false } = {}) {
+  // Chốt chặn cho mọi caller (boot, route, tìm kiếm, refresh nền, sau CRUD).
+  if (isSystemAdmin()) return projects;
   const key = "global:projects";
   const commitProjects = (items) => {
     projects = Array.isArray(items) ? items : [];
@@ -5473,6 +5511,7 @@ async function loadProjects({ force = false, background = false } = {}) {
 }
 
 async function loadOperationsToday({ force = false, background = false } = {}) {
+  if (isSystemAdmin()) return operationsToday;
   if (operationsCenterPaused()) {
     operationsToday = { items: [], totals: {} };
     operationsTodayLoaded = false;
@@ -14152,6 +14191,7 @@ let surveyChampionLoading = null;
 let surveyLeaderboardVisible = false;
 
 async function refreshSurveyChampion({ force = false } = {}) {
+  if (isSystemAdmin()) return null;
   if (surveyChampionLoading && !force) return surveyChampionLoading;
   surveyChampionLoading = (async () => {
     try {
@@ -15878,7 +15918,7 @@ const auditActionLabels = {
   sync: "Đồng bộ",
   approve: "Duyệt",
   "pm-review": "PM duyệt",
-  "admin-review": "Admin duyệt cuối",
+  "admin-review": "Admin dự án/BLĐ duyệt cuối",
   reject: "Từ chối",
   submit: "Gửi duyệt",
   review: "Rà soát",
@@ -16909,7 +16949,7 @@ function isCurrentUserProjectManager(project = getSelectedProject()) {
 function canApproveDailyAttendance(project = getSelectedProject()) {
   if (!project) return false;
   if (["project-admin", "department-leadership"].includes(session?.user?.roleKey || "")) return true;
-  return isCurrentUserProjectManager(project);
+  return isCurrentUserProjectManager(project) || hasUserBusinessGrant("attendance.review_day", project.id);
 }
 
 function isCurrentUserProjectLeader(project = getSelectedProject()) {
@@ -16989,6 +17029,43 @@ function canApprovePaymentCost() {
   return hasFullProjectCostAccess() || ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
 }
 
+// Quyền bổ sung không được biến người nhận thành Admin hay mở tab lương.
+function hasUserBusinessGrant(permission, projectId = selectedProjectId) {
+  if (!["project-admin", "project-manager", "project-leader", "project-support"].includes(session?.user?.roleKey)) return false;
+  const id = String(projectId || "").toLowerCase();
+  if (!id) return false;
+  const grants = session?.user?.businessGrants || session?.user?.capabilities?.businessGrants || [];
+  return Array.isArray(grants) && grants.some((g) => g.permission === permission && String(g.projectId || "").toLowerCase() === id);
+}
+
+function ownsBusinessCostRequest(item = {}) {
+  const user = session?.user || {};
+  return Boolean((item.createdByCode && normalize(item.createdByCode) === normalize(user.employeeCode || ""))
+    || (item.createdByUsername && normalize(item.createdByUsername) === normalize(user.username || "")));
+}
+
+function hasCustomCostReview(kind, stage, item = {}) {
+  if (ownsBusinessCostRequest(item)) return false;
+  const type = ["leader", "travel"].includes(kind) ? "travel" : "payment";
+  return hasUserBusinessGrant(`cost.${type}.${stage === "final" ? "final_review" : "pm_review"}`);
+}
+
+function isFinalCostStage(kind, item = {}) {
+  return isPaymentAdmin() || (["payment", "leader"].includes(kind)
+    && item.status === "pending_admin" && hasCustomCostReview(kind, "final", item));
+}
+
+let businessReviewBudgetSnapshot = null;
+async function loadBusinessReviewBudget(kind, item) {
+  if (!["payment", "leader"].includes(kind) || isPaymentAdmin() || !isFinalCostStage(kind, item)) return;
+  const projectId = selectedProjectId, actorId = session?.user?.id;
+  const query = new URLSearchParams({ costType: kind === "leader" ? "leader" : "payments", excludeId: item.id });
+  const data = await requestJson(`${API_BASE_URL}/${projectId}/cost-review-budget?${query}`);
+  if (selectedProjectId !== projectId || session?.user?.id !== actorId) throw new Error("Đã chuyển tài khoản hoặc dự án. Vui lòng mở lại hồ sơ.");
+  if (!data?.spentByEstimateRowId || typeof data.spentByEstimateRowId !== "object") throw new Error("Không tải được số đã dùng theo dự toán.");
+  businessReviewBudgetSnapshot = { projectId, actorId, excludeId: item.id, spent: data.spentByEstimateRowId };
+}
+
 function isPaymentAdmin() {
   return ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
 }
@@ -17006,8 +17083,9 @@ function currentUserCreatorKey() {
   return normalize(`${user.employeeCode || ""} ${user.fullName || ""} ${user.username || ""}`);
 }
 
-function canViewPaymentItem(item = {}) {
+function canViewPaymentItem(item = {}, kind = "payment") {
   if (isPaymentAdmin() || isPaymentPm()) return true;
+  if (item.status !== "draft" && (hasCustomCostReview(kind, "pm", item) || hasCustomCostReview(kind, "final", item))) return true;
   if (!hasLeaderOnlyCostAccess()) return false;
   const creator = getPaymentCreatorKey(item);
   const current = currentUserCreatorKey();
@@ -17015,8 +17093,9 @@ function canViewPaymentItem(item = {}) {
 }
 
 function getPaymentStatusLabel(status = "") {
-  if (status === "approved") return "Admin đã duyệt";
-  if (status === "pending_admin") return "Chờ Admin duyệt";
+  // Tách bạch "Admin dự án" với "Admin kỹ thuật" trong luồng chi phí.
+  if (status === "approved") return "Đã duyệt cuối";
+  if (status === "pending_admin") return "Chờ Admin dự án/BLĐ duyệt";
   if (status === "pending_pm" || status === "pending") return "Chờ PM duyệt";
   if (status === "rejected") return "Bị từ chối";
   return "Nháp";
@@ -17095,7 +17174,7 @@ async function deleteCostRequestUi(route, label, item = {}) {
 }
 
 function canCreatorReviseRejectedItem(item = {}) {
-  return isReturnedFromPm(item) && canCreatePaymentCost() && canViewPaymentItem(item);
+  return isReturnedFromPm(item) && canCreatePaymentCost() && ownsBusinessCostRequest(item);
 }
 
 function getLeaderCostStatusLabel(status = "") {
@@ -17107,11 +17186,11 @@ function getLeaderCostStatusClass(status = "") {
 }
 
 function canPmApproveLeaderCost(item = {}) {
-  return isPaymentPm() && (["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item));
+  return (isPaymentPm() || hasCustomCostReview("leader", "pm", item)) && (["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item));
 }
 
 function canAdminApproveLeaderCost(item = {}) {
-  return isPaymentAdmin() && item.status === "pending_admin";
+  return (isPaymentAdmin() || hasCustomCostReview("leader", "final", item)) && item.status === "pending_admin";
 }
 
 function canApproveLeaderCostItem(item = {}) {
@@ -17120,8 +17199,7 @@ function canApproveLeaderCostItem(item = {}) {
 
 function canRejectLeaderCostItem(item = {}) {
   if (isPaymentAdmin()) return item.status === "pending_admin";
-  if (isPaymentPm()) return ["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item);
-  return false;
+  return canApproveLeaderCostItem(item);
 }
 
 function canSubmitLeaderCostItem(item = {}) {
@@ -17132,14 +17210,13 @@ function canSubmitLeaderCostItem(item = {}) {
 
 function canApprovePaymentItem(item = {}) {
   if (isPaymentAdmin()) return item.status === "pending_admin";
-  if (isPaymentPm()) return ["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item);
-  return false;
+  if (isPaymentPm() && (["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item))) return true;
+  return (item.status === "pending_admin" && hasCustomCostReview("payment", "final", item))
+    || ((["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item)) && hasCustomCostReview("payment", "pm", item));
 }
 
 function canRejectPaymentItem(item = {}) {
-  if (isPaymentAdmin()) return item.status === "pending_admin";
-  if (isPaymentPm()) return ["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item);
-  return false;
+  return canApprovePaymentItem(item);
 }
 
 function canEditPaymentItem(item = {}) {
@@ -17177,7 +17254,7 @@ function canManuallyAddProjectStaff(project = getSelectedProject()) {
 }
 
 function canEditAttendanceFromTracklist() {
-  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
+  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey) || hasUserBusinessGrant("attendance.update");
 }
 
 function canManageSalaryCost(item = {}) {
@@ -17575,7 +17652,7 @@ function renderLeaderCosts() {
   const empty = document.querySelector("#leaderCostEmptyState");
   if (!list) return;
   const month = getSelectedCostMonth();
-  const items = readCostStore().leader.filter((item) => costRequestMatchesProject(item) && item.month === month && canViewPaymentItem(item));
+  const items = readCostStore().leader.filter((item) => costRequestMatchesProject(item) && item.month === month && canViewPaymentItem(item, "leader"));
   if (!items.length) {
     list.innerHTML = "";
     if (empty) empty.style.display = "block";
@@ -17602,7 +17679,7 @@ function renderLeaderCosts() {
     const canApprove = canApproveLeaderCostItem(item);
     const canDelete = canDeleteCostRequest(item);
     const canAdminApprove = canAdminApproveLeaderCost(item);
-    const approveTitle = canAdminApprove ? "Admin duyệt cuối và gán dự toán" : "PM duyệt";
+    const approveTitle = canAdminApprove ? "Admin dự án/BLĐ duyệt cuối và gán dự toán" : "PM duyệt";
     const approveButton = canApprove
       ? (conversationUiNew
         ? `<button class="icon-button conversation-approval-button" data-cost-action="approve-leader" data-id="${item.id}" title="${approveTitle}">✓<span class="conversation-approval-label">${escapeHtml(canAdminApprove ? "Duyệt & gán dự toán" : "PM duyệt")}</span></button>`
@@ -18314,6 +18391,11 @@ function getEquipmentEstimateRowId() {
 }
 
 function getEstimateSpentMap(excludeId = "") {
+  const snapshot = businessReviewBudgetSnapshot;
+  if (excludeId && !isPaymentAdmin() && snapshot?.excludeId === excludeId
+    && snapshot.projectId === selectedProjectId && snapshot.actorId === session?.user?.id) {
+    return new Map(Object.entries(snapshot.spent).map(([id, amount]) => [id, Number(amount)]));
+  }
   const store = readCostStore();
   const map = new Map();
   const equipmentEstimateRowId = getEquipmentEstimateRowId();
@@ -18930,9 +19012,9 @@ function renderPaymentApprovalRows(paymentId, kind = "payment") {
     // dòng. Trạng thái hồ sơ trong DB là nguồn chuẩn; không được báo lại là chưa
     // duyệt chỉ vì metadata dòng của phiên bản cũ bị thiếu.
     const lineApproved = target.item.status === "approved"
-      || (isPaymentAdmin() ? line.adminApproved : line.pmApproved);
+      || (isFinalCostStage(kind, target.item) ? line.adminApproved : line.pmApproved);
     const canApproveLine = ["payment", "leader"].includes(kind) && !lineApproved;
-    const estimateControl = isPaymentAdmin()
+    const estimateControl = isFinalCostStage(kind, target.item)
       ? `<select class="table-inline-input" data-approval-field="estimateRowId"><option value="">Chọn mục dự toán</option>${options}</select>`
       : `<span class="muted-text">${escapeHtml(line.estimateRowLabel || "Admin sẽ gán")}</span>`;
     return `
@@ -18943,8 +19025,8 @@ function renderPaymentApprovalRows(paymentId, kind = "payment") {
         <td><strong>${formatMoney(amount)} đ</strong></td>
         <td>${escapeHtml(line.note || "-")}</td>
         <td>${estimateControl}</td>
-        <td><strong data-approval-field="remaining" class="${remaining < 0 ? "cost-negative" : ""}">${isPaymentAdmin() && effectiveEstimateRowId ? `${formatMoney(remaining)} đ` : "-"}</strong></td>
-        <td>${isPaymentAdmin() ? `<textarea class="table-inline-input approval-explain-input" data-approval-field="explanation" placeholder="Bắt buộc nếu âm ngân sách">${escapeHtml(line.approvalExplanation || "")}</textarea>` : escapeHtml(line.approvalExplanation || "-")}</td>
+        <td><strong data-approval-field="remaining" class="${remaining < 0 ? "cost-negative" : ""}">${isFinalCostStage(kind, target.item) && effectiveEstimateRowId ? `${formatMoney(remaining)} đ` : "-"}</strong></td>
+        <td>${isFinalCostStage(kind, target.item) ? `<textarea class="table-inline-input approval-explain-input" data-approval-field="explanation" placeholder="Bắt buộc nếu âm ngân sách">${escapeHtml(line.approvalExplanation || "")}</textarea>` : escapeHtml(line.approvalExplanation || "-")}</td>
         <td>${lineApproved
           ? '<span class="status-pill status-active">Đã duyệt</span>'
           : canApproveLine ? '<button class="primary-button" type="button" data-approval-line-action="approve">Duyệt dòng</button>' : "-"}</td>
@@ -18970,10 +19052,10 @@ function refreshPaymentApprovalRemaining() {
     if (rowId) draftAdds.set(rowId, (draftAdds.get(rowId) || 0) + amount);
     const estimate = estimateRows.find((item) => item.id === rowId);
     const remaining = estimate ? Number(estimate.amount || 0) - Number(spentMap.get(rowId) || 0) - Number(draftAdds.get(rowId) || 0) : 0;
-    const target = row.querySelector("[data-approval-field='remaining']");
-    if (target) {
-      target.textContent = rowId ? `${formatMoney(remaining)} đ` : "-";
-      target.classList.toggle("cost-negative", remaining < 0);
+    const remainingNode = row.querySelector("[data-approval-field='remaining']");
+    if (remainingNode) {
+      remainingNode.textContent = rowId ? `${formatMoney(remaining)} đ` : "-";
+      remainingNode.classList.toggle("cost-negative", remaining < 0);
     }
   });
 }
@@ -18986,7 +19068,7 @@ async function openPaymentApprovalModal(paymentId, kind = "payment") {
   const confirmBtn = document.querySelector("#confirmPaymentApprovalBtn");
   confirmBtn?.classList.toggle("is-hidden", ["payment", "leader"].includes(kind));
   if (confirmBtn && kind === "payment") {
-    confirmBtn.textContent = isPaymentAdmin() ? "Admin duyệt cuối" : "PM duyệt";
+    confirmBtn.textContent = isPaymentAdmin() ? "Admin dự án/BLĐ duyệt cuối" : "PM duyệt";
   } else if (confirmBtn) {
     confirmBtn.textContent = "Phê duyệt";
   }
@@ -18994,8 +19076,8 @@ async function openPaymentApprovalModal(paymentId, kind = "payment") {
     alert("Bạn không có quyền duyệt khoản thanh toán này.");
     return;
   }
-  if (kind !== "payment" && !canApprovePaymentCost()) {
-    alert("Chỉ PM/Admin mới được duyệt.");
+  if (kind === "leader" ? !canApproveLeaderCostItem(target.item) : kind !== "payment" && !canApprovePaymentCost()) {
+    alert("Bạn không có quyền duyệt bước này.");
     return;
   }
   if (["salary", "equipment"].includes(kind) && !canApproveScheduledCost(target.item)) {
@@ -19004,17 +19086,22 @@ async function openPaymentApprovalModal(paymentId, kind = "payment") {
     paymentApprovalTargetKind = "payment";
     return;
   }
+  await refreshSessionUserFromServer();
+  await loadBusinessReviewBudget(kind, target.item);
   renderPaymentApprovalRows(paymentId, kind);
   openCostPopup("#paymentApprovalModal", "[data-approval-field='estimateRowId']");
   refreshPaymentApprovalRemaining();
 }
 
 async function approvePaymentApprovalLine(lineIndex) {
+  await refreshSessionUserFromServer();
   const target = getApprovalTarget();
+  const allowed = paymentApprovalTargetKind === "leader" ? canApproveLeaderCostItem(target.item) : canApprovePaymentItem(target.item);
+  if (!allowed) throw new Error("Bạn không còn quyền duyệt bước này. Vui lòng mở lại hồ sơ.");
   const line = target.lines?.[lineIndex];
   const row = document.querySelector(`#paymentApprovalRows tr[data-approval-line-index="${lineIndex}"]`);
   if (!target.item || !line || !row || !["payment", "leader"].includes(paymentApprovalTargetKind)) return;
-  const isAdminStage = isPaymentAdmin();
+  const isAdminStage = isFinalCostStage(paymentApprovalTargetKind, target.item);
   const nextLine = { ...line };
   if (isAdminStage) {
     const estimateRowId = row.querySelector("[data-approval-field='estimateRowId']")?.value || "";
@@ -19074,8 +19161,8 @@ async function confirmPaymentApproval() {
     alert("Bạn không có quyền duyệt khoản thanh toán này.");
     return;
   }
-  if (paymentApprovalTargetKind !== "payment" && !canApprovePaymentCost()) {
-    alert("Chỉ PM/Admin mới được duyệt chi phí.");
+  if (paymentApprovalTargetKind === "leader" ? !canApproveLeaderCostItem(targetItem) : paymentApprovalTargetKind !== "payment" && !canApprovePaymentCost()) {
+    alert("Bạn không có quyền duyệt bước này.");
     return;
   }
   if (["salary", "equipment"].includes(paymentApprovalTargetKind) && !canApproveScheduledCost(targetItem)) {
@@ -19188,6 +19275,7 @@ async function confirmPaymentApproval() {
 }
 
 async function rejectPaymentApproval() {
+  await refreshSessionUserFromServer();
   const store = readCostStore();
   const collectionMap = { salary: store.salary, equipment: store.equipment, leader: store.leader, payment: store.payments };
   const collection = collectionMap[paymentApprovalTargetKind] || store.payments;
@@ -19209,7 +19297,7 @@ async function rejectPaymentApproval() {
     return;
   }
   if (paymentApprovalTargetKind === "leader") {
-    const action = isPaymentAdmin() ? "admin-review" : "pm-review";
+    const action = isFinalCostStage("leader", targetItem) ? "admin-review" : "pm-review";
     await requestJson(`${API_BASE_URL}/${selectedProjectId}/travel-cost-requests/${encodeURIComponent(targetItem.id)}/${action}`, {
       method: "POST",
       body: JSON.stringify({ decision: "reject", reason: reason.trim() }),
@@ -19220,7 +19308,7 @@ async function rejectPaymentApproval() {
     Toast.success("Đã trả lại công tác phí.");
     return;
   }
-  const action = isPaymentAdmin() ? "admin-review" : "pm-review";
+  const action = isFinalCostStage("payment", targetItem) ? "admin-review" : "pm-review";
   await requestJson(`${API_BASE_URL}/${selectedProjectId}/payment-requests/${encodeURIComponent(targetItem.id)}/${action}`, {
     method: "POST",
     body: JSON.stringify({ decision: "reject", reason: reason.trim() }),
@@ -19826,7 +19914,7 @@ function getApprovalFlowSteps(item = {}) {
     },
     {
       key: "admin",
-      label: "Admin duyệt cuối",
+      label: "Admin dự án/BLĐ duyệt cuối",
       meta: rejectedByAdmin
         ? `Admin đã từ chối${rejectedByName ? `: ${rejectedByName}` : ""}`
         : item.approvedByName || (adminDone ? adminProgress : item.status === "pending_admin" ? adminProgress : "Chờ duyệt"),
@@ -19839,7 +19927,7 @@ function renderApprovalFlow(item = {}, title = "Quy trình phê duyệt") {
   const lines = getPaymentDetailLines(item);
   const adminApprovedCount = lines.filter((line) => line.adminApproved || item.status === "approved").length;
   const statusLabel = item.status === "pending_admin" && lines.length
-    ? `Admin đã duyệt ${adminApprovedCount}/${lines.length} dòng · còn ${lines.length - adminApprovedCount} dòng`
+    ? `Đã duyệt cuối ${adminApprovedCount}/${lines.length} dòng · còn ${lines.length - adminApprovedCount} dòng`
     : getPaymentStatusLabel(item.status);
   const steps = getApprovalFlowSteps(item);
   const rejectInfo = item.status === "rejected" ? `
@@ -19879,8 +19967,8 @@ function renderPaymentDetailLayout(item = {}, lineIndex = 0, fileIndex = 0) {
   const safeFileIndex = Math.min(Math.max(Number(fileIndex) || 0, 0), Math.max(files.length - 1, 0));
   const file = files[safeFileIndex] || null;
   const canInlineEdit = canEditPaymentItem(item);
-  const canPmApproveLine = isPaymentPm() && !isPaymentAdmin() && canApprovePaymentItem(item);
-  const canAdminApprove = isPaymentAdmin() && canApprovePaymentItem(item);
+  const canAdminApprove = isFinalCostStage("payment", item) && canApprovePaymentItem(item);
+  const canPmApproveLine = !canAdminApprove && canApprovePaymentItem(item);
   const approvalMeta = getPaymentDetailApprovalMeta(item, safeLineIndex, line.estimateRowId || "");
   const remainingLabel = approvalMeta.remaining === null ? "-" : `${formatMoney(approvalMeta.remaining)} đ`;
   const approvedCount = lines.filter((entry) => entry.pmApproved).length;
@@ -20098,8 +20186,18 @@ async function deleteSalaryCost(id = "") {
   renderCostModule();
 }
 
-function openCostDetail(kind, id, lineIndex = 0) {
+async function openCostDetail(kind, id, lineIndex = 0) {
   const store = readCostStore();
+  const projectId = selectedProjectId;
+  if (["payment", "leader"].includes(kind)) {
+    const item = (kind === "payment" ? store.payments : store.leader).find((entry) => entry.id === id);
+    if (!item) return;
+    try {
+      await refreshSessionUserFromServer();
+      await loadBusinessReviewBudget(kind, item);
+    } catch (error) { Toast.error(error.message); return; }
+    if (selectedProjectId !== projectId) return;
+  }
   const title = document.querySelector("#costDetailTitle");
   const body = document.querySelector("#costDetailBody");
   const modal = document.querySelector("#costDetailModal");
@@ -20183,9 +20281,9 @@ function openCostDetail(kind, id, lineIndex = 0) {
     const lines = getPaymentDetailLines(item);
     // Khi người duyệt mở lại hồ sơ đang xử lý dở, đi thẳng tới dòng chưa duyệt
     // đầu tiên thay vì luôn quay về dòng 1 đã hoàn tất.
-    const pendingLineIndex = isPaymentAdmin() && item.status === "pending_admin"
+    const pendingLineIndex = isFinalCostStage("payment", item) && item.status === "pending_admin"
       ? lines.findIndex((line) => !line.adminApproved)
-      : isPaymentPm() && ["pending", "pending_pm"].includes(item.status)
+      : canApprovePaymentItem(item) && ["pending", "pending_pm"].includes(item.status)
         ? lines.findIndex((line) => !line.pmApproved)
         : -1;
     const initialLineIndex = Number(lineIndex) === 0 && pendingLineIndex > 0 ? pendingLineIndex : lineIndex;
@@ -20235,7 +20333,7 @@ function saveCurrentPaymentDetailApproval({ silent = false } = {}) {
   const item = store.payments.find((entry) => entry.id === host.dataset.id);
   const lineIndex = Number(host.dataset.lineIndex || 0);
   const line = item?.lines?.[lineIndex];
-  if (!item || !line || !isPaymentAdmin()) return null;
+  if (!item || !line || !isFinalCostStage("payment", item)) return null;
   const estimateRowId = host.querySelector("[data-payment-detail-approval='estimateRowId']")?.value || "";
   const explanation = host.querySelector("[data-payment-detail-approval='explanation']")?.value.trim() || "";
   if (!estimateRowId) {
@@ -20269,7 +20367,9 @@ function saveCurrentPaymentDetailLine() {
   const item = store.payments.find((entry) => entry.id === host.dataset.id);
   const lineIndex = Number(host.dataset.lineIndex || 0);
   const line = item?.lines?.[lineIndex];
-  if (!item || !line || !canEditPaymentItem(item)) return null;
+  if (!item || !line) return null;
+  // Người chỉ được giao duyệt không được sửa lại số tiền/nội dung dòng.
+  if (!canEditPaymentItem(item)) return canApprovePaymentItem(item) ? { item, lineIndex } : null;
   const description = host.querySelector("[data-payment-detail-field='description']")?.value.trim() || "";
   const quantity = Number(host.querySelector("[data-payment-detail-field='quantity']")?.value || 0);
   const unitPrice = Number(host.querySelector("[data-payment-detail-field='unitPrice']")?.value || 0);
@@ -20291,12 +20391,13 @@ function saveCurrentPaymentDetailLine() {
 }
 
 async function approveCurrentPaymentDetailLine() {
+  await refreshSessionUserFromServer();
   const saved = saveCurrentPaymentDetailLine();
   if (!saved) return;
   const store = readCostStore();
   const item = store.payments.find((entry) => entry.id === saved.item.id);
   const lineIndex = saved.lineIndex;
-  if (!item || !isPaymentPm() || isPaymentAdmin()) return;
+  if (!item || !canApprovePaymentItem(item) || isFinalCostStage("payment", item)) return;
   const line = item.lines?.[lineIndex];
   if (!line) return;
   let updated;
@@ -20324,13 +20425,14 @@ async function approveCurrentPaymentDetailLine() {
 }
 
 async function approvePaymentFromDetail() {
+  await refreshSessionUserFromServer();
   const savedLine = saveCurrentPaymentDetailLine();
   if (!savedLine) return;
   const savedApproval = saveCurrentPaymentDetailApproval();
   if (!savedApproval) return;
   const store = readCostStore();
   const item = store.payments.find((entry) => entry.id === savedLine.item.id);
-  if (!item || !isPaymentAdmin() || !canApprovePaymentItem(item)) return;
+  if (!item || !isFinalCostStage("payment", item) || !canApprovePaymentItem(item)) return;
   const lineIndex = savedLine.lineIndex;
   const line = item.lines?.[lineIndex];
   if (!line) return;
@@ -21288,7 +21390,8 @@ function renderUserAdmin() {
 }
 
 function switchUserAdminTab(tab = "directory") {
-  const selected = tab === "permissions" ? "permissions" : "directory";
+  const selected = tab === "business-access" && ["project-admin", "department-leadership"].includes(session?.user?.roleKey)
+    ? "business-access" : tab === "permissions" ? "permissions" : "directory";
   document.querySelectorAll("[data-user-admin-tab]").forEach((button) => {
     const active = button.dataset.userAdminTab === selected;
     button.classList.toggle("active", active);
@@ -21552,6 +21655,8 @@ function getRoleClass(roleKey = "") {
 function resetUserForm() {
   userForm.reset();
   userId.value = "";
+  userRole.disabled = false;
+  userRole.title = "";
   userDepartment.value = "TKDA";
   userStatus.value = "active";
   if (roles[0]) userRole.value = roles[0].key;
@@ -21647,6 +21752,14 @@ function editUser(id) {
   userEmail.value = user.email;
   userTitle.value = user.title;
   userDepartment.value = user.department;
+  // Backend trả 409 khi Admin hệ thống tự đổi vai trò của chính mình (tránh tự
+  // khoá quyền quản trị). Khoá ô chọn và giải thích ngay trên UI.
+  const isSelf = Boolean(session?.user?.id && user.id === session.user.id)
+    || Boolean(user.username && user.username === session?.user?.username);
+  const lockSelfRole = isSelf && isSystemAdmin();
+  userRole.disabled = lockSelfRole;
+  userRole.title = lockSelfRole ? "Không thể tự đổi vai trò của chính mình. Nhờ Admin kỹ thuật khác thực hiện." : "";
+  userFormError.textContent = lockSelfRole ? "Bạn đang sửa tài khoản của chính mình nên không thể tự đổi vai trò." : "";
   userRole.value = user.roleKey;
   userStatus.value = user.status;
   userPhone.value = user.phone || "";
@@ -30842,13 +30955,14 @@ async function filterProjectsForCurrentUser(allProjects = []) {
 
 function roleHomeLabel(user) {
   const key = user?.roleKey || "";
-  return roleHomeProfiles.find((item) => item.key === key)?.title || user?.role?.name || "Người dùng";
+  // Ưu tiên tên vai do identity trả về; bảng roleHomeProfiles chỉ là fallback.
+  return user?.role?.name || roleHomeProfiles.find((item) => item.key === key)?.title || "Người dùng";
 }
 
 function renderSessionUser() {
   const u = session?.user;
   if (!u) return;
-  // Nhãn chuẩn lấy theo roleKey; chức danh riêng (u.title) chỉ nằm trong tooltip
+  // Nhãn ưu tiên tên vai từ API (fallback roleKey); chức danh riêng (u.title) chỉ nằm trong tooltip
   // để chip người dùng không hiển thị trùng nghĩa ("Leader · Quản lý dự án").
   const roleLine = roleHomeLabel(u);
   const roleTooltip = [u.title, u.role?.name].filter(Boolean).join(" · ");
@@ -31656,7 +31770,7 @@ if (publicParams.has("tracklist")) {
   });
 } else {
 if (!window.location.hash && !/^\/qlda(?:\/|$)/.test(window.location.pathname)) {
-  window.location.hash = "#/summary";
+  window.location.hash = isSystemAdmin() ? "#/users" : "#/summary";
 }
 
 if (session?.token && session?.user) {
