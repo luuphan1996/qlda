@@ -12035,6 +12035,82 @@ document.addEventListener('click',event=>{
 });
 window.addEventListener('hashchange',()=>{if(document.querySelector('.project-plan-page.is-expanded'))togglePlanExpanded(false);});
 
+// Gom phần đầu tab Kế hoạch cho UI mới. Chỉ di chuyển node đang có:
+// ID, listener, quyền, điều kiện duyệt và dữ liệu bảng vẫn do luồng cũ quản lý.
+function arrangeCompactConstructionPlan(plan) {
+  if (!document.documentElement.classList.contains("ui-new")) return;
+  const page = document.querySelector("#detailTimelinePanel .project-plan-page");
+  if (!page) return;
+  const toolbar = page.querySelector(".construction-toolbar");
+  const statusActions = page.querySelector(".plan-status-actions");
+  const heading = page.querySelector(".project-plan-heading");
+  if (!toolbar || !statusActions || !heading) return;
+  if (!page.classList.contains("plan-compact")) {
+    page.classList.add("plan-compact");
+    const move = (id, host) => {
+      const node = page.querySelector(`#${id}`);
+      if (node && host) host.appendChild(node);
+    };
+    const menu = (label, className, host) => {
+      const details = document.createElement("details");
+      details.className = className;
+      const summary = document.createElement("summary");
+      summary.textContent = label;
+      const items = document.createElement("div");
+      items.className = "plan-compact-menu";
+      details.append(summary, items);
+      host.appendChild(details);
+      return items;
+    };
+    move("constructionPlanStatus", heading.firstElementChild);
+    const edit = document.createElement("div");
+    edit.className = "plan-compact-edit";
+    const save = document.createElement("div");
+    save.className = "plan-compact-save";
+    toolbar.append(edit, save);
+    ["constructionWizardBtn", "constructionAddRowBtn"].forEach((id) => move(id, edit));
+    const excel = menu("Excel", "plan-compact-excel", edit);
+    ["constructionTemplateBtn", "constructionImportBtn", "constructionImportFile", "constructionPasteBtn"].forEach((id) => move(id, excel));
+    ["constructionSaveBtn", "constructionSubmitBtn", "constructionApproveBtn", "constructionRejectBtn", "constructionRevisionBtn", "constructionCommentBtn"].forEach((id) => move(id, save));
+    const more = menu("Thao tác khác", "plan-compact-more", heading.querySelector(".panel-actions"));
+    move("constructionDeleteBtn", more);
+    const help = page.querySelector(".plan-display-help");
+    const grid = page.querySelector(".plan-view-grid");
+    if (help && grid) grid.insertAdjacentElement("afterend", help);
+    const menus = () => [...page.querySelectorAll(".plan-compact-excel, .plan-compact-more")];
+    page.addEventListener("click", (event) => {
+      const item = event.target.closest(".plan-compact-menu button");
+      if (item) item.closest("details").open = false;
+    });
+    document.addEventListener("click", (event) => {
+      menus().forEach((item) => { if (!item.contains(event.target)) item.open = false; });
+    });
+    page.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const opened = menus().find((item) => item.open);
+      if (opened) {
+        opened.open = false;
+        opened.querySelector("summary")?.focus();
+        event.stopPropagation();
+      }
+    });
+  }
+  page.dataset.planStatus = plan?.status || "empty";
+  const readiness = page.querySelector("#constructionReadiness");
+  if (readiness && readiness.parentElement !== statusActions) statusActions.appendChild(readiness);
+  // Nhóm phụ không được để menu rỗng hay làm hiện lại nút bị chặn bởi quyền.
+  const hasVisibleButton = (group) => [...group.querySelectorAll("button")].some((button) =>
+    !button.hidden && !button.classList.contains("is-hidden") && getComputedStyle(button).display !== "none");
+  page.querySelectorAll(".plan-compact-excel, .plan-compact-more").forEach((group) => {
+    const visible = hasVisibleButton(group);
+    group.classList.toggle("is-hidden", !visible);
+    if (!visible) group.open = false;
+  });
+  page.querySelectorAll(".plan-compact-edit, .plan-compact-save").forEach((group) => {
+    group.classList.toggle("is-hidden", !hasVisibleButton(group));
+  });
+}
+
 function renderConstructionPlan() {
   const body = document.querySelector("#constructionPlanBody"); if (!body) return;
   // Bản đang áp dụng vẫn cho sửa: PM phải khớp lại kế hoạch với danh mục đầu
@@ -12106,6 +12182,7 @@ function renderConstructionPlan() {
   // trong Kế hoạch); tại đây chỉ giữ đánh dấu đúng ô để người dùng sửa.
   renderScheduleRiskSummary(pendingFixes);
   renderConstructionReadiness(plan, editable);
+  arrangeCompactConstructionPlan(plan);
 }
 
 /**
