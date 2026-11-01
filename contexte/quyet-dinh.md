@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Cho phép push và mở Pull Request đợt ổn định UX
+- Người dùng: “tiến hành Pull nhé”, sau báo cáo nghiệm thu349 checks trên40280. Cho phép xuất bản bản sửa và mở PR, không tự merge/deploy.
+- Tạo nhánh riêng `fix/on-dinh-ux-tai-khoan` từ bản đã nghiệm thu, rebase lên `origin/main` sau merge PR21. Đã đối chiếu source web-admin không đổi so với snapshot nghiệm thu `4d05610`; PR chỉ chứa delta UX/tài liệu, không lặp lại mã backend/migration của PR21.
+- Production vẫn cần chốt riêng rollout PR21/migration025/chuyển nhóm tài khoản; không coi delta UI của PR này là bằng chứng có thể bỏ các bước đó khi deploy từ production hiện tại.
+
 ## 2026-11-01: Duyệt sửa nháy UX/UI trên bản thử
 - Người dùng: “Sửa ngay cho tôi nhé”, duyệt phạm vi theme/khởi tạo đúng màn, chuyển cảnh một lần, trạng thái tải thật, restore tab và cập nhật checkbox cục bộ đã trình.
 - Làm trên `tach-admin`, stack40280/DB37632, giữ classic, công thức và quyền/backend. Không hide-body/timeout để che lỗi; loading chỉ trong vòng đời thực, dữ liệu bảng/ma trận đầy đủ trong vùng cuộn ổn định.
