@@ -2,6 +2,12 @@
 
 Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
 
+## Utility Dock — header giao diện mới (01/11/2026)
+
+- `services/web-admin/src/shell-v3.js`: đồng hồ giờ/ngày có cấu trúc riêng, giữ cập nhật30s/local/ISO; khôi phục node theme đúng dock khi app nhận diện lại thiết bị.
+- `services/web-admin/src/ui-v3.css`: kiểu dáng cục bộ clock/theme/user-chip, token viền sáng/tối; `ui-v3-mobile.css` thu gọn tài khoản. Giữ photo/fullName và menu thật; không tạo chấm online hay suy vai trò từ tên. `index.html`: cache header assets `20261101-utility-dock-v2`.
+- Phạm vi mới được người dùng duyệt riêng sau ảnh phác thảo; không sửa menu chính/rail, quyền/công thức hoặc Hôm nay. Bằng chứng và ảnh thật: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/header-utility/`. Chỉ preview40080, chưa push/PR/production.
+
 ## Trang Hôm nay — bản thử giao diện mới 01/11/2026
 
 - Thanh tiến độ đường ray: markup `.today-project-meter` trong `app.js`, CSS cùng scope trong `today-layout.css`, không đổi module tính dữ liệu. Rail/cursor/capsule/ARIA chung một giá trị. Bằng chứng kiểm thử và ảnh số liệu thật ở `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/today-progress/`; giới hạn hai tài khoản UAT401 được ghi trong PLAN.

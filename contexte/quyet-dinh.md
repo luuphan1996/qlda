@@ -1,5 +1,16 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Cho phép push và mở PR nhánh giao-dien-huong-dan
+- **Người quyết:** người dùng yêu cầu “Push vaf mowr PR nhes”.
+- **Phạm vi:** push `feature/giao-dien-huong-dan` và mở PR vào `main`, gồm toàn bộ lời chào/hướng dẫn, thiết kế Hôm nay, thanh tiến độ và Utility Dock đã kiểm trên40080; lưu tài liệu review trước khi push.
+- **Giới hạn:** không tự merge hoặc triển khai production; người dùng review/merge và tự chạy quy trình deploy. Nguồn kiểm thử Utility Dock4835c75, review độc lập không có material; không đổi mã nguồn trong bước xuất bản.
+
+## 2026-11-01: Duyệt Utility Dock cho cụm giờ/ngày, theme và tài khoản trên40080
+- **Người quyết:** người dùng: “Duyệt” sau mẫu `header-utility/proposal-680.png` với giao diện sáng/tối.
+- **Phạm vi:** tạo điểm nhấn cho đúng cụm header được khoanh trong ảnh; tách giờ/ngày, frame theme, avatar vuông bo và tên tài khoản trong khung. Chỉ giao diện mới. Đồng hồ tiếp tục dữ liệu local thật; giữ theme/tài khoản/ảnh và menu hiện có, không suy vai trò hay tạo trạng thái online.
+- **Giới hạn:** không đổi menu chính/rail, Today charts/progress, công thức/quyền/dữ liệu hoặc chức năng đang pause. Cho phép sửa phần utility shell/CSS và cache assets, không phải duyệt push/PR/production.
+- **Bằng chứng:** phác thảo và nghiệm thu bản thật ở `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/header-utility/`.
+
 ## 2026-11-01: Duyệt áp dụng thiết kế editorial cho Hôm nay trên 40080
 - **Người quyết:** người dùng: “duyệt áp dụng lên 40080”, sau khi xem phác thảo desktop/mobile “Bản tin cá nhân + sổ dự án” được dựng bằng các skill đã cài.
 - **Phạm vi:** thay trình bày Hôm nay của giao diện mới, giữ menu/shell hiện tại, model/công thức/phân quyền/dữ liệu, phân trang và tính năng đang tạm ngưng. Chưa đồng nghĩa chốt production, push hoặc mở PR.

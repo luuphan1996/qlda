@@ -3,6 +3,15 @@
 Người đọc: Dev / AI agent, Phó bộ phận. Cập nhật: 2026-10-24.
 Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định · ✅ xong. Làm xong việc nào thì sửa trạng thái việc đó ngay. Quyết định phát sinh thì ghi vào `contexte/quyet-dinh.md`.
 
+## Utility Dock — header giao diện mới 40080 (01/11/2026)
+
+- ✅ Người dùng duyệt mẫu sáng/tối cho cụm giờ/ngày, theme và tài khoản. Base `c085f1e0924e5372acb6a6c2346c2f3bddc59d5b`; scope `shell-v3.js`, `ui-v3.css`, `ui-v3-mobile.css`, cache assets `index.html`. Đã nghiệm thu preview; người dùng cho phép push/mở PR ở lượt tiếp theo, chưa production.
+- Clock giữ giờ local và chu kỳ30s/ISO datetime; chỉ tách các span giờ/ngày để tạo hình thức mới. Giữ node/listener theme và user-menu, avatar và tên động từ tài khoản thật, không suy vai trò/tạo chấm online.
+- Worker `utility-dock-css-W1`, attempt1 (`sa-0-ec4697e1`, model runtime `deepseek-v4.1-flash`, usage unknown) chỉ CSS trong worktree riêng, commit `6efed4d4e2e96bc87fda21c38fe6a3e1d31fdc99` → `732c273`. Architect review toàn diff, tự tích hợp đồng hồ/cache (`25c6cbb`) và sửa font shorthand, ẩn badge như cũ, tăng tương phản viền, loại transform off-canvas kế thừa làm header ngoài viewport ở desktop hẹp. Mã đã kiểm `4835c7530e6b4dc1ec97d30a236236452f6a06fe`, cache `20261101-utility-dock-v2`.
+- Architect tự chạy `node verify.cjs`: 332 checks/17 cấu hình (320–3840, sáng/tối, admin/PM/Leader, classic), menu/tên dài/theme click+T/Enter/click-outside/desktop-mobile-desktop/tick61s/SAME-node-order; 0 lỗi JS/0 API ghi. Harness clock ban đầu cài mock timer sau khi app đã đăng ký interval nên fail; chuyển cài trước navigation, rồi chạy lại. Không thay app để làm test timer pass.
+- `node contrast.cjs`: chữ/nhãn thấp nhất5.45:1; viền theme trên nền thật3.10:1 sáng và3.44:1 tối; caption đúng11px. `meter-check.cjs`:212 checks/14 cases; `regression-valid-sessions.cjs`:122 checks/9 cases; `npm run check`, `node --check shell-v3.js`, `git diff --check`: exit0. Không suy ra role chưa kiểm hoặc vision/pixel approval.
+- Review chỉ đọc `utility-dock-review-W2` attempt1 (`sa-0-26b12b39`, runtime `deepseek-v4.1-flash`, usage unknown) trên mã4835c75: đạt, không có lỗi material. Architect accepted W1 sau review diff, các sửa tích hợp và kiểm thử trên mã cuối; không suy ra pixel review. Người dùng sau đó cho phép push nhánh và mở PR vào main; chưa cho phép merge/deploy production. Phác thảo, harness và ảnh ứng dụng thật (`actual-dock-light/dark.png`, `actual-desktop.png`, `actual-mobile.png`): `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/header-utility/`. Không coi phác thảo là render ứng dụng thật.
+
 ## Thanh tiến độ đường ray — Hôm nay 40080 (01/11/2026)
 
 - ✅ Người dùng yêu cầu triển khai ngay thanh tiến độ sáng tạo hơn bằng skill đã cài; chỉ danh sách dự án trên Hôm nay UI mới. Đã áp dụng, review và nghiệm thu kỹ thuật trên preview với giới hạn xác thực nêu dưới; chưa push/PR/production.
