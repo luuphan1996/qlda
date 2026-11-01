@@ -13833,6 +13833,22 @@ function paymentEvidenceEntries(payload = {}) {
   return entries;
 }
 
+// Mọi truy vấn `::uuid[]`/cột UUID đều phải nhận định danh đúng định dạng trước,
+// nếu không PostgreSQL ném 22P02 và route trả 500 thay vì lỗi dữ liệu 4xx.
+function assertPaymentEvidenceIds(ids = []) {
+  const invalidIds = [...new Set(ids)].filter((id) => !isUuid(id));
+  if (invalidIds.length) {
+    const error = new Error("Chứng từ thanh toán có mã không hợp lệ. Vui lòng tải lại chứng từ.");
+    error.statusCode = 422;
+    error.details = { invalidEvidenceIds: invalidIds };
+    throw error;
+  }
+}
+
+// Chứng từ thanh toán là tuỳ chọn: hồ sơ không có chứng từ vẫn gửi/duyệt được, và
+// file vật lý bị mất cũng không chặn luồng duyệt. Hàm này chỉ xác thực metadata:
+// định danh hợp lệ, tồn tại trong file_attachments và thuộc đúng dự án. Việc mở/tải
+// file vẫn kiểm tra tồn tại vật lý + quyền ở route tải/xuất riêng.
 async function assertPaymentEvidenceAvailable(projectId, payload = {}, client = pool) {
   const lines = Array.isArray(payload.lines) ? payload.lines : [];
   if (!lines.length) {
@@ -13840,28 +13856,21 @@ async function assertPaymentEvidenceAvailable(projectId, payload = {}, client = 
     error.statusCode = 422;
     throw error;
   }
-  const missingLineNumbers = lines
-    .map((line, index) => ({ index, evidence: Array.isArray(line?.evidence) ? line.evidence : [] }))
-    .filter((entry) => !entry.evidence.some((file) => file?.id))
-    .map((entry) => entry.index + 1);
-  if (missingLineNumbers.length) {
-    const error = new Error(`Thiếu chứng từ hợp lệ ở dòng: ${missingLineNumbers.join(", ")}.`);
-    error.statusCode = 422;
-    throw error;
-  }
   const entries = paymentEvidenceEntries(payload);
   const ids = [...new Set(entries.map((entry) => entry.attachmentId))];
+  if (!ids.length) return entries;
+  assertPaymentEvidenceIds(ids);
   const result = await client.query(
-    "SELECT id, project_id, storage_path FROM file_attachments WHERE id = ANY($1::uuid[])",
+    "SELECT id, project_id FROM file_attachments WHERE id = ANY($1::uuid[])",
     [ids],
   );
   const byId = new Map(result.rows.map((row) => [String(row.id), row]));
   const unavailable = ids.filter((id) => {
     const row = byId.get(id);
-    return !row || String(row.project_id || "") !== String(projectId) || !fs.existsSync(resolveAttachmentStoragePath(row));
+    return !row || String(row.project_id || "") !== String(projectId);
   });
   if (unavailable.length) {
-    const error = new Error(`Có ${unavailable.length} chứng từ không còn khả dụng. Vui lòng phục hồi hoặc tải lại trước khi gửi/duyệt.`);
+    const error = new Error(`Có ${unavailable.length} chứng từ không khả dụng trong hồ sơ (không tồn tại hoặc không thuộc dự án). Vui lòng kiểm tra lại.`);
     error.statusCode = 409;
     error.details = { unavailableEvidenceIds: unavailable };
     throw error;
@@ -13871,6 +13880,8 @@ async function assertPaymentEvidenceAvailable(projectId, payload = {}, client = 
 
 async function syncPaymentEvidenceLinks(projectId, paymentRecordId, payload = {}, client = pool) {
   const entries = paymentEvidenceEntries(payload);
+  const ids = [...new Set(entries.map((entry) => entry.attachmentId))];
+  assertPaymentEvidenceIds(ids);
   await client.query("DELETE FROM payment_evidence WHERE payment_record_id=$1", [paymentRecordId]);
   for (const entry of entries) {
     await client.query(
@@ -13881,10 +13892,10 @@ async function syncPaymentEvidenceLinks(projectId, paymentRecordId, payload = {}
       [paymentRecordId, entry.attachmentId, projectId, entry.lineIndex, entry.evidenceIndex],
     );
   }
-  if (entries.length) {
+  if (ids.length) {
     await client.query(
       "UPDATE file_attachments SET lifecycle_status='attached', attached_at=COALESCE(attached_at,NOW()) WHERE id = ANY($1::uuid[])",
-      [[...new Set(entries.map((entry) => entry.attachmentId))]],
+      [ids],
     );
   }
 }
