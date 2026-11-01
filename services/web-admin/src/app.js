@@ -654,8 +654,14 @@ const roleHomeProfiles = [
   {
     key: "project-admin",
     title: "Admin dự án",
-    scope: "Quản trị dữ liệu nền, tài khoản, phân quyền và cấu hình vận hành dự án.",
-    focus: ["Quản trị tài khoản", "Thiết lập dự án", "Chuẩn hóa dữ liệu"],
+    scope: "Quản trị dữ liệu nền và cấu hình vận hành dự án.",
+    focus: ["Thiết lập dự án", "Chuẩn hóa dữ liệu", "Cấu hình vận hành"],
+  },
+  {
+    key: "system-admin",
+    title: "Admin kỹ thuật",
+    scope: "Quản trị tài khoản, sao lưu/phục hồi và nhật ký hệ thống; không xử lý nghiệp vụ dự án.",
+    focus: ["Quản trị tài khoản", "Sao lưu & phục hồi", "Nhật ký hệ thống"],
   },
   {
     key: "project-manager",
@@ -4702,11 +4708,18 @@ let backupSystemStatus = null;
 let backupSettingsPollTimer = null;
 
 function canManageSystemBackup() {
-  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey || "");
+  // Admin kỹ thuật lo sao lưu/phục hồi; Ban lãnh đạo phòng chỉ xem trạng thái.
+  return ["system-admin", "department-leadership"].includes(session?.user?.roleKey || "");
 }
 
 function canRestoreSystemBackup() {
-  return session?.user?.roleKey === "project-admin";
+  return session?.user?.roleKey === "system-admin";
+}
+
+// Admin kỹ thuật (system-admin) không có quyền đọc nghiệp vụ dự án: backend
+// trả 403 cho mọi GET projects/business, nên frontend không được gọi trước.
+function isSystemAdmin() {
+  return session?.user?.roleKey === "system-admin";
 }
 
 function canCreateProjects() {
@@ -5194,9 +5207,16 @@ async function applyRoute() {
   const route = getRoute();
   document.body.classList.remove('project-setup-mode');
   projectStartupGate = null;
+  // Admin kỹ thuật chỉ vào Tài khoản và Cấu hình hệ thống; mọi route nghiệp vụ
+  // bị đưa về #/users thay vì gọi API rồi nhận 403.
+  if (isSystemAdmin() && !["users", "settings"].includes(route.section)) {
+    writeRouteTarget("#/users", { replace: true });
+    switchView("users");
+    return;
+  }
   if (route.section === "settings") {
     if (!canManageSystemBackup()) {
-      warnRouteDenied("Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xem cấu hình hệ thống.");
+      warnRouteDenied("Chỉ Admin kỹ thuật hoặc Ban lãnh đạo phòng được xem cấu hình hệ thống.");
       switchView("summary");
       return;
     }
@@ -5346,7 +5366,8 @@ async function showApp() {
   loginScreen.classList.add("is-hidden");
   appShell.classList.remove("is-hidden");
   // Biểu đồ không chặn việc hiển thị shell và dữ liệu chính.
-  loadDashboardCharts().catch(() => {});
+  // Admin kỹ thuật không đọc dữ liệu nghiệp vụ nên không dựng biểu đồ dự án.
+  if (!isSystemAdmin()) loadDashboardCharts().catch(() => {});
   document.querySelector('#themeToggleBtn')?.classList.remove('is-hidden');
   document.querySelector('#mobileSidebarBtn')?.classList.remove('is-hidden');
   renderSessionUser();
@@ -5362,16 +5383,27 @@ async function showApp() {
   if (!canUsePlanBuilder() && getRoute().section === "plan-builder") window.location.hash = "#/summary";
   document.querySelector('[data-view="users"]')?.classList.toggle("is-hidden", !canViewUserAdministration());
   if (!canViewUserAdministration() && getRoute().section === "users") window.location.hash = "#/summary";
+  // Admin kỹ thuật chỉ dùng Tài khoản + Cấu hình hệ thống: ẩn lối vào nghiệp vụ
+  // dự án nhưng không ẩn nhầm users/settings (sao lưu, nhật ký hệ thống).
+  if (isSystemAdmin()) {
+    ["summary", "management", "handbook", "work-items", "plan-builder", "report-templates", "assets"].forEach((view) => {
+      document.querySelector(`[data-view="${view}"]`)?.classList.add("is-hidden");
+      document.querySelector(`[data-mobile-nav="${view}"]`)?.classList.add("is-hidden");
+    });
+    document.querySelector('[data-view="users"]')?.classList.remove("is-hidden");
+    document.querySelector('[data-view="settings"]')?.classList.remove("is-hidden");
+  }
   roles = session?.user?.role ? [session.user.role] : [];
   users = [];
   directoryUsers = [];
   rolesLoadPromise = null;
   directoryLoadPromise = null;
   resetForm();
-  await loadProjects();
+  // Bỏ qua danh mục dự án với Admin kỹ thuật (backend chặn mọi GET dự án).
+  if (!isSystemAdmin()) await loadProjects();
   await applyRoute();
   loadIdentityRoles().catch(() => {});
-  startNotifications();
+  if (!isSystemAdmin()) startNotifications();
   stabilizeMobileView();
   requestAnimationFrame(() => requestAnimationFrame(stabilizeMobileView));
 }
@@ -5402,7 +5434,8 @@ async function handleLogin(event) {
     // Giữ đích dự án được mở từ link trước khi đăng nhập; các màn khác về Hôm nay.
     const loginRoute = getRoute();
     if (!(loginRoute.section === "qlda" && (loginRoute.id || /^\/qlda\/?$/.test(window.location.pathname)))) {
-      writeRouteTarget("#/summary", { replace: true });
+      // Admin kỹ thuật vào thẳng Quản trị tài khoản, không đi qua Tổng quan.
+      writeRouteTarget(isSystemAdmin() ? "#/users" : "#/summary", { replace: true });
     }
     await showApp();
   } catch (error) {
@@ -5442,6 +5475,8 @@ const projectLeadersCache = new Map();
 const projectLeadersLoading = new Set();
 
 async function loadProjects({ force = false, background = false } = {}) {
+  // Chốt chặn cho mọi caller (boot, route, tìm kiếm, refresh nền, sau CRUD).
+  if (isSystemAdmin()) return projects;
   const key = "global:projects";
   const commitProjects = (items) => {
     projects = Array.isArray(items) ? items : [];
@@ -5473,6 +5508,7 @@ async function loadProjects({ force = false, background = false } = {}) {
 }
 
 async function loadOperationsToday({ force = false, background = false } = {}) {
+  if (isSystemAdmin()) return operationsToday;
   if (operationsCenterPaused()) {
     operationsToday = { items: [], totals: {} };
     operationsTodayLoaded = false;
@@ -17015,8 +17051,9 @@ function canViewPaymentItem(item = {}) {
 }
 
 function getPaymentStatusLabel(status = "") {
-  if (status === "approved") return "Admin đã duyệt";
-  if (status === "pending_admin") return "Chờ Admin duyệt";
+  // Tách bạch "Admin dự án" với "Admin kỹ thuật" trong luồng chi phí.
+  if (status === "approved") return "Admin dự án đã duyệt";
+  if (status === "pending_admin") return "Chờ Admin dự án duyệt";
   if (status === "pending_pm" || status === "pending") return "Chờ PM duyệt";
   if (status === "rejected") return "Bị từ chối";
   return "Nháp";
@@ -19839,7 +19876,7 @@ function renderApprovalFlow(item = {}, title = "Quy trình phê duyệt") {
   const lines = getPaymentDetailLines(item);
   const adminApprovedCount = lines.filter((line) => line.adminApproved || item.status === "approved").length;
   const statusLabel = item.status === "pending_admin" && lines.length
-    ? `Admin đã duyệt ${adminApprovedCount}/${lines.length} dòng · còn ${lines.length - adminApprovedCount} dòng`
+    ? `Admin dự án đã duyệt ${adminApprovedCount}/${lines.length} dòng · còn ${lines.length - adminApprovedCount} dòng`
     : getPaymentStatusLabel(item.status);
   const steps = getApprovalFlowSteps(item);
   const rejectInfo = item.status === "rejected" ? `
@@ -21552,6 +21589,8 @@ function getRoleClass(roleKey = "") {
 function resetUserForm() {
   userForm.reset();
   userId.value = "";
+  userRole.disabled = false;
+  userRole.title = "";
   userDepartment.value = "TKDA";
   userStatus.value = "active";
   if (roles[0]) userRole.value = roles[0].key;
@@ -21647,6 +21686,14 @@ function editUser(id) {
   userEmail.value = user.email;
   userTitle.value = user.title;
   userDepartment.value = user.department;
+  // Backend trả 409 khi Admin hệ thống tự đổi vai trò của chính mình (tránh tự
+  // khoá quyền quản trị). Khoá ô chọn và giải thích ngay trên UI.
+  const isSelf = Boolean(session?.user?.id && user.id === session.user.id)
+    || Boolean(user.username && user.username === session?.user?.username);
+  const lockSelfRole = isSelf && isSystemAdmin();
+  userRole.disabled = lockSelfRole;
+  userRole.title = lockSelfRole ? "Không thể tự đổi vai trò của chính mình. Nhờ Admin kỹ thuật khác thực hiện." : "";
+  userFormError.textContent = lockSelfRole ? "Bạn đang sửa tài khoản của chính mình nên không thể tự đổi vai trò." : "";
   userRole.value = user.roleKey;
   userStatus.value = user.status;
   userPhone.value = user.phone || "";
@@ -30842,13 +30889,14 @@ async function filterProjectsForCurrentUser(allProjects = []) {
 
 function roleHomeLabel(user) {
   const key = user?.roleKey || "";
-  return roleHomeProfiles.find((item) => item.key === key)?.title || user?.role?.name || "Người dùng";
+  // Ưu tiên tên vai do identity trả về; bảng roleHomeProfiles chỉ là fallback.
+  return user?.role?.name || roleHomeProfiles.find((item) => item.key === key)?.title || "Người dùng";
 }
 
 function renderSessionUser() {
   const u = session?.user;
   if (!u) return;
-  // Nhãn chuẩn lấy theo roleKey; chức danh riêng (u.title) chỉ nằm trong tooltip
+  // Nhãn ưu tiên tên vai từ API (fallback roleKey); chức danh riêng (u.title) chỉ nằm trong tooltip
   // để chip người dùng không hiển thị trùng nghĩa ("Leader · Quản lý dự án").
   const roleLine = roleHomeLabel(u);
   const roleTooltip = [u.title, u.role?.name].filter(Boolean).join(" · ");
@@ -31656,7 +31704,7 @@ if (publicParams.has("tracklist")) {
   });
 } else {
 if (!window.location.hash && !/^\/qlda(?:\/|$)/.test(window.location.pathname)) {
-  window.location.hash = "#/summary";
+  window.location.hash = isSystemAdmin() ? "#/users" : "#/summary";
 }
 
 if (session?.token && session?.user) {
