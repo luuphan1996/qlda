@@ -32,6 +32,12 @@ const {
 const { buildExecutiveActions } = require("./executive-actions");
 const { progress: buildDetailedSCurve } = require("../../../platforms/shared-libraries/node/project-scurve");
 const { isCompanyAttendance } = require("../../../platforms/shared-libraries/node/attendance-personnel");
+const {
+  hasBusinessGrant,
+  listBusinessGrants,
+  costPermission,
+  ensureBusinessSchema,
+} = require("../../../platforms/shared-libraries/node/business-user-permissions");
 const { scopedAttendanceRows, staffSyncCandidates, selectStaffForSync } = require("./project-staff-sync");
 const { createProjectRegisterService } = require("./project-register");
 const { createProjectReviewSnapshotService } = require("./project-review-snapshot");
@@ -1920,6 +1926,9 @@ async function initDatabaseWithRetry() {
     try {
       await initDatabase();
       await runMigrations();
+      // 025 cũng chạy qua runMigrations; gọi lại idempotent tại đây để chắc chắn
+      // bảng grant tồn tại TRƯỚC khi API phục vụ (hai service bootstrap độc lập).
+      await ensureBusinessSchema(pool);
       await projectMembership.init();
       await ensureAllProjectOperationalDefaults();
       await reconcileAssetShipments();
@@ -2616,7 +2625,18 @@ async function getSessionUser(token) {
       WHERE s.token = $1 AND s.expires_at > NOW() AND u.status = 'active'`,
     [token],
   );
-  return result.rows[0] || null;
+  const actor = result.rows[0] || null;
+  if (!actor) return null;
+  // Nạp lại quyền nghiệp vụ bổ sung ở MỌI request: thu hồi grant phải có hiệu
+  // lực ngay lần gọi kế tiếp, không dùng cache/session cũ. Lỗi đọc bảng quyền
+  // thì fail-closed (không quyền custom), không chặn đăng nhập.
+  try {
+    actor.businessGrants = await listBusinessGrants(pool, actor.id);
+  } catch (error) {
+    console.warn(`[business-grants] load failed for ${actor.id}: ${error.message}`);
+    actor.businessGrants = [];
+  }
+  return actor;
 }
 
 function isCostAdmin(actor) {
@@ -2645,6 +2665,31 @@ function canUpdateSalarySettings(actor) {
 
 function canViewProjectSalary(actor, access = {}) {
   return isCostAdmin(actor) || access.role === "manager";
+}
+
+// Quyền custom CHỈ cộng thêm bước duyệt chi phí đúng loại + đúng dự án.
+// Tuyệt đối không sửa các predicate cũ (isCostAdmin/isAssetAdmin/access.cost/
+// canViewProjectSalary) — chúng vẫn là baseline cho lương, kho chi phí, tài sản.
+function canReviewCostRequest(actor, access = {}, costType = "", stage = "", projectId = "") {
+  const scopedProjectId = projectId || access.projectId || "";
+  const legacyBaseline = isCostAdmin(actor) || (stage === "pm" && access.role === "manager");
+  if (legacyBaseline) return true;
+  const permission = costPermission(costType, stage);
+  return Boolean(permission && access.view && scopedProjectId
+    && hasBusinessGrant(actor, permission, scopedProjectId));
+}
+
+// Chỉ mở đúng thao tác chấm công của dự án (thêm/sửa/xóa dòng công), không mở
+// import, sản lượng, chấm công Leader hay nhân sự ngoài dự án.
+function canUpdateAttendance(actor, access = {}, projectId = "") {
+  if (access.attendance) return true;
+  return Boolean(access.view && hasBusinessGrant(actor, "attendance.update", projectId || access.projectId));
+}
+
+// Duyệt công theo ngày KHÔNG phải duyệt lương/kỳ lương.
+function canApproveAttendanceDay(actor, access = {}, projectId = "") {
+  if (isCostAdmin(actor) || access.role === "manager") return true;
+  return Boolean(access.view && hasBusinessGrant(actor, "attendance.review_day", projectId || access.projectId));
 }
 
 function redactStaffSalary(staff = {}) {
@@ -2792,20 +2837,20 @@ async function getProjectAccess(projectId, actor = {}) {
 }
 
 async function computeProjectAccess(projectId, actor = {}) {
-  if (!isUuid(projectId)) return { exists: false, view: false, manage: false, attendance: false, cost: false, role: "" };
+  if (!isUuid(projectId)) return { projectId, exists: false, view: false, manage: false, attendance: false, cost: false, role: "" };
   // Admin hệ thống không có quyền nghiệp vụ dự án — kể cả khi trùng tên PM/
   // Leader hoặc có dòng project_staff. Chặn TRƯỚC mọi nhánh suy quyền để một
   // dòng dữ liệu thành viên không thể biến vai trò kỹ thuật thành người xem.
   if (isSystemAdmin(actor)) {
     const exists = await pool.query("SELECT 1 FROM projects WHERE id = $1", [projectId]);
-    return { exists: Boolean(exists.rowCount), view: false, manage: false, attendance: false, cost: false, role: "" };
+    return { projectId, exists: Boolean(exists.rowCount), view: false, manage: false, attendance: false, cost: false, role: "" };
   }
   if (isCostAdmin(actor)) {
     const exists = await pool.query("SELECT 1 FROM projects WHERE id = $1", [projectId]);
-    return { exists: Boolean(exists.rowCount), view: Boolean(exists.rowCount), manage: Boolean(exists.rowCount), attendance: Boolean(exists.rowCount), cost: Boolean(exists.rowCount), role: "privileged" };
+    return { projectId, exists: Boolean(exists.rowCount), view: Boolean(exists.rowCount), manage: Boolean(exists.rowCount), attendance: Boolean(exists.rowCount), cost: Boolean(exists.rowCount), role: "privileged" };
   }
   const project = await pool.query("SELECT id, manager, manager_user_id, leader FROM projects WHERE id = $1", [projectId]);
-  if (!project.rowCount) return { exists: false, view: false, manage: false, attendance: false, cost: false, role: "" };
+  if (!project.rowCount) return { projectId, exists: false, view: false, manage: false, attendance: false, cost: false, role: "" };
   const row = project.rows[0];
   const isManager = isAssignedManager(row, actor, actorMatchesText(actor, row.manager));
   const hcnsMember = await projectMembership.hasHcnsAccess(projectId, actor);
@@ -2844,6 +2889,7 @@ async function computeProjectAccess(projectId, actor = {}) {
   const isTaskAssignee = task.rows.some((item) => actorMatchesText(actor, item.assignee));
   const inProject = isManager || isLeader || hcnsMember || Boolean(staff.rowCount) || isTaskAssignee;
   return {
+    projectId,
     exists: true,
     view: inProject,
     manage: isManager || isLeader,
@@ -3179,12 +3225,13 @@ async function authorizeRequest(actor, method, parts) {
       return (isCostAdmin(actor) || access.role === "manager") ? "" : "Chỉ Admin/BLĐ hoặc PM phụ trách được thêm/xóa Leader dự án.";
     }
     if (parts[0] === "projects" && costRequestTypeFromRoute(parts[2] || "")) {
-      const label = getCostRequestKind(costRequestTypeFromRoute(parts[2])).label;
+      const costType = costRequestTypeFromRoute(parts[2]);
+      const label = getCostRequestKind(costType).label;
       if (method === "GET") return access.view ? "" : `Bạn không có quyền xem ${label} dự án.`;
       const action = parts[4] || "";
       if (method === "DELETE") return isCostAdmin(actor) ? "" : `Chỉ Admin/BLĐ được xóa ${label} đã bị từ chối hoặc đã duyệt.`;
-      if (action === "admin-review") return isCostAdmin(actor) ? "" : `Chỉ Admin/BLĐ được duyệt cuối ${label}.`;
-      if (action === "pm-review") return (isCostAdmin(actor) || access.role === "manager") ? "" : `Chỉ PM phụ trách được duyệt ${label}.`;
+      if (action === "admin-review") return canReviewCostRequest(actor, access, costType, "final", parts[1]) ? "" : `Chỉ Admin/BLĐ hoặc người được cấp quyền duyệt cuối ${label} của dự án.`;
+      if (action === "pm-review") return canReviewCostRequest(actor, access, costType, "pm", parts[1]) ? "" : `Chỉ PM phụ trách hoặc người được cấp quyền kiểm tra ${label} của dự án.`;
       if (["project-manager", "project-leader"].includes(actor.role_key) && access.view) return "";
       // Nhân sự công ty trong dự án (Leader/đồng bộ HCNS) tự lập công tác phí và
       // thanh toán phí cho mình, bất kể role hệ thống — kể cả PM của dự án khác.
@@ -3216,7 +3263,7 @@ async function authorizeRequest(actor, method, parts) {
     }
     if (parts[0] === "projects" && parts[2] === "attendance") {
       if (parts[3] === "review" && method !== "GET") {
-        return (isCostAdmin(actor) || access.role === "manager") ? "" : "Chỉ PM phụ trách hoặc Admin/BLĐ được duyệt chấm công theo ngày.";
+        return canApproveAttendanceDay(actor, access, parts[1]) ? "" : "Chỉ PM phụ trách, Admin/BLĐ hoặc người được cấp quyền duyệt công ngày của dự án được duyệt chấm công theo ngày.";
       }
       if (parts[3] === "edit-requests" && method !== "GET") {
         if (parts[4] && parts[5] === "review") {
@@ -3227,6 +3274,13 @@ async function authorizeRequest(actor, method, parts) {
         return access.role === "leader"
           ? ""
           : "Chỉ Leader phụ trách dự án được gửi yêu cầu PBP mở sửa chấm công.";
+      }
+      // Chỉ mở đúng dòng công (POST /attendance, PUT|DELETE /attendance/:id);
+      // các nhánh import/sản lượng/đồng bộ giữ nguyên baseline access.attendance.
+      const attendanceEntryWrite = (method === "POST" && !parts[3])
+        || (["PUT", "DELETE"].includes(method) && Boolean(parts[3]) && parts.length === 4);
+      if (attendanceEntryWrite) {
+        return (access.attendance || canUpdateAttendance(actor, access, parts[1])) ? "" : "Bạn không có quyền thao tác chấm công dự án này.";
       }
       return access.attendance ? "" : "Bạn không có quyền thao tác chấm công dự án này.";
     }
@@ -13822,7 +13876,11 @@ async function transitionCostRequest(projectId, costType, requestId, action, pay
       status = access.role === "manager" || isCostAdmin(actor) ? "pending_admin" : "pending_pm";
       Object.assign(data, { rejectReason: "", rejectStage: "", rejectedByName: "", rejectedAt: "" });
     } else if (action === "pm-review") {
-      if (!(isCostAdmin(actor) || access.role === "manager")) throw costStatusError(`Chỉ PM phụ trách được duyệt ${kind.label}.`);
+      const legacyReviewer = isCostAdmin(actor) || access.role === "manager";
+      if (!canReviewCostRequest(actor, access, costType, "pm", projectId)) throw costStatusError(`Chỉ PM phụ trách được duyệt ${kind.label}.`);
+      // Grant custom chỉ mở bước duyệt, không cho tự duyệt hồ sơ mình lập.
+      // Hành vi Admin/BLĐ/PM theo vai trò giữ nguyên baseline.
+      if (!legacyReviewer && actorOwnsCostRecord(row, actor)) throw costStatusError("Bạn không được tự duyệt hồ sơ do chính mình lập.");
       if (!["pending", "pending_pm"].includes(status) && !(status === "rejected" && data.rejectStage === "admin")) { const error = new Error("Hồ sơ chưa ở bước PM duyệt."); error.statusCode = 409; throw error; }
       if (payload.decision === "reject") {
         const reason = requireReason(payload, `từ chối ${kind.label}`);
@@ -13849,7 +13907,9 @@ async function transitionCostRequest(projectId, costType, requestId, action, pay
         });
       }
     } else if (action === "admin-review") {
-      if (!isCostAdmin(actor)) throw costStatusError(`Chỉ Admin/BLĐ được duyệt cuối ${kind.label}.`);
+      const legacyReviewer = isCostAdmin(actor);
+      if (!canReviewCostRequest(actor, access, costType, "final", projectId)) throw costStatusError(`Chỉ Admin/BLĐ được duyệt cuối ${kind.label}.`);
+      if (!legacyReviewer && actorOwnsCostRecord(row, actor)) throw costStatusError("Bạn không được tự duyệt hồ sơ do chính mình lập.");
       if (status !== "pending_admin") { const error = new Error("Hồ sơ chưa ở bước Admin duyệt."); error.statusCode = 409; throw error; }
       if (payload.decision === "reject") {
         const reason = requireReason(payload, `từ chối ${kind.label}`);
@@ -14935,6 +14995,12 @@ async function approveAttendanceDay(projectId, workDate, payload = {}, actor = n
     const error = new Error("Ngày đối soát phải có định dạng YYYY-MM-DD và là ngày hợp lệ.");
     error.statusCode = 400;
     throw error;
+  }
+  // Duyệt công ngày (không phải duyệt lương): PM phụ trách/Admin/BLĐ baseline,
+  // hoặc grant attendance.review_day đúng dự án khi đã có quyền xem dự án.
+  const access = await getProjectAccess(projectId, actor || {});
+  if (!canApproveAttendanceDay(actor, access, projectId)) {
+    throw costStatusError("Chỉ PM phụ trách, Admin/BLĐ hoặc người được cấp quyền duyệt công ngày của dự án được duyệt chấm công theo ngày.");
   }
   const requestedStatus = String(payload.status || "pm_approved");
   if (!ATTENDANCE_DAILY_APPROVAL_STATUSES.includes(requestedStatus) || requestedStatus === "draft") {
@@ -20288,11 +20354,20 @@ async function handleRequest(req, res) {
         let records = await listProjectCostRecords(parts[1], costType);
         const access = await getProjectAccess(parts[1], actor);
         if (!isCostAdmin(actor) && access.role !== "manager") {
+          // Người được cấp quyền duyệt đúng loại chi phí này cần thấy hồ sơ
+          // người khác đã gửi/đã duyệt trong dự án để duyệt; hồ sơ Nháp của
+          // người khác vẫn ẩn, và quyền xem không mở quyền sửa.
+          const canSeeOthersRequests = canReviewCostRequest(actor, access, costType, "pm", parts[1])
+            || canReviewCostRequest(actor, access, costType, "final", parts[1]);
           const actorValues = actorLookupValues(actor);
           records = records.filter((record) => {
             const payload = record.payload || {};
-            return actorValues.includes(String(payload.createdByCode || "").trim().toLowerCase())
+            const owns = actorValues.includes(String(payload.createdByCode || "").trim().toLowerCase())
               || actorValues.includes(String(payload.createdByUsername || "").trim().toLowerCase());
+            if (owns) return true;
+            if (!canSeeOthersRequests) return false;
+            const status = String(record.status || payload.status || "");
+            return status !== "draft";
           });
         }
         sendJson(res, 200, records);
