@@ -19052,10 +19052,10 @@ function refreshPaymentApprovalRemaining() {
     if (rowId) draftAdds.set(rowId, (draftAdds.get(rowId) || 0) + amount);
     const estimate = estimateRows.find((item) => item.id === rowId);
     const remaining = estimate ? Number(estimate.amount || 0) - Number(spentMap.get(rowId) || 0) - Number(draftAdds.get(rowId) || 0) : 0;
-    const target = row.querySelector("[data-approval-field='remaining']");
-    if (target) {
-      target.textContent = rowId ? `${formatMoney(remaining)} đ` : "-";
-      target.classList.toggle("cost-negative", remaining < 0);
+    const remainingNode = row.querySelector("[data-approval-field='remaining']");
+    if (remainingNode) {
+      remainingNode.textContent = rowId ? `${formatMoney(remaining)} đ` : "-";
+      remainingNode.classList.toggle("cost-negative", remaining < 0);
     }
   });
 }

@@ -50,7 +50,6 @@
   function dirty() {
     if (!S.view) return false;
     if (norm(S.roleKey) !== norm(S.view.roleKey)) return true;
-    if (String(S.reason || "").trim()) return true;
     return S.pending.map(gkey).sort().join("|") !== (Array.isArray(S.view.grants) ? S.view.grants : []).map(gkey).sort().join("|");
   }
   function summaryHtml() {
@@ -120,6 +119,13 @@
   function renderEditor() {
     const sec = section(); if (!sec) return;
     const box = sec.querySelector("[data-bua-editor]"); if (!box) return;
+    const active = box.contains(document.activeElement) ? document.activeElement : null;
+    const focusAttr = active && ["data-bua-perm", "data-bua-role", "data-bua-project", "data-action"].find(a => active.hasAttribute(a));
+    const focusValue = focusAttr ? active.getAttribute(focusAttr) : null;
+    if (focusAttr) queueMicrotask(() => {
+      const replacement = [...box.querySelectorAll(`[${focusAttr}]`)].find(e => e.getAttribute(focusAttr) === focusValue);
+      replacement?.focus({ preventScroll: true });
+    });
     if (!S.userId) { box.innerHTML = `<p class="muted">Chọn một nhân sự ở cột bên trái để xem và chỉnh quyền bổ sung.</p>${statusHtml()}`; return; }
     if (!S.view) { box.innerHTML = `<p class="muted">${S.busy ? "Đang tải quyền của nhân sự…" : "Chưa có dữ liệu quyền."}</p>${statusHtml()}`; return; }
     const v = S.view, projects = Array.isArray(v.availableProjects) ? v.availableProjects : [];
@@ -139,6 +145,7 @@
     id = String(id || "");
     if (id === S.userId) return;
     S.seq += 1;
+    S.busy = false;
     S.userId = id;
     S.view = null; S.pending = []; S.projectId = ""; S.reason = ""; S.roleKey = ""; S.msg = ""; S.msgBad = false;
     const row = S.users.find(r => String(r.id) === id);
@@ -191,6 +198,7 @@
 
   function saveView() {
     if (!S.view || S.busy) return;
+    if (S.view.version === undefined || !Number.isSafeInteger(S.view.version) || S.view.version < 0) { S.msg = "Phiên bản dữ liệu không hợp lệ. Hãy tải lại trước khi lưu."; S.msgBad = true; renderEditor(); return; }
     const reason = String(S.reason || "").trim();
     if (!reason) { S.msg = "Vui lòng nhập lý do thay đổi trước khi lưu."; S.msgBad = true; renderEditor(); return; }
     const roleChanged = norm(S.roleKey) !== norm(S.view.roleKey);
@@ -215,14 +223,17 @@
     if (!mount()) return;
     if (S.catalog) { if (!S.users.length && !S.busy) loadUsers(S.page); return; }
     if (S.loadingCatalog) return;
+    const my = ++S.seq;
     S.loadingCatalog = true; S.busy = true;
     renderEditor();
     api(base() + "/business-access/catalog", { method: "GET" }).then(c => {
+      if (my !== S.seq || !canView()) return;
       S.loadingCatalog = false; S.busy = false;
       S.catalog = c && typeof c === "object" ? c : null;
       renderUsers(); renderEditor();
       loadUsers(1);
     }).catch(err => {
+      if (my !== S.seq || !canView()) return;
       S.loadingCatalog = false; S.busy = false; S.msg = errorText(err); S.msgBad = true;
       renderEditor();
     });
@@ -237,7 +248,9 @@
     if (!btn) {
       btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "ghost";
+      btn.className = "ghost-button";
+      btn.setAttribute("aria-controls", "businessUserAccessPanel");
+      btn.setAttribute("aria-selected", "false");
       btn.setAttribute("data-user-admin-tab", TAB);
       btn.textContent = "Phân quyền theo nhân sự";
       nav.appendChild(btn);
@@ -245,7 +258,8 @@
     let sec = section();
     if (!sec) {
       sec = document.createElement("section");
-      sec.className = "user-admin-panel is-hidden";
+      sec.id = "businessUserAccessPanel";
+      sec.className = "user-admin-panel user-admin-tab-panel is-hidden";
       sec.setAttribute("data-user-admin-panel", TAB);
       sec.setAttribute("aria-label", "Phân quyền theo nhân sự");
       v.appendChild(sec);
@@ -283,7 +297,10 @@
     schedule();
     activate();
   }, true);
-  window.addEventListener("hashchange", () => { S.seq += 1; S.useq += 1; schedule(); });
+  window.addEventListener("hashchange", () => {
+    S.seq += 1; S.useq += 1; S.busy = false; S.loadingCatalog = false;
+    schedule();
+  });
 
   const shell = document.getElementById("appShell") || document.body;
   if (shell && typeof MutationObserver === "function") {
