@@ -1,5 +1,10 @@
 # Bản đồ dự án QLDA
 
+## Khởi tạo UI và ổn định trang tài khoản — 40280
+- `services/web-admin/src/ui-startup.js`: bootstrap theme trong head, trạng thái kiểm tra phiên trung tính; không xác thực hoặc cấp quyền. `app.js` vẫn xác minh phiên, chọn đúng route trước reveal và phân biệt loading/error/empty.
+- `services/web-admin/src/ui-startup.css`: khung tải và viewport bảng/ma trận ổn định trong giao diện mới; không che toàn body, dữ liệu đầy đủ qua vùng cuộn. `index.html` nạp sớm script/CSS và cache version.
+- `business-user-access.js`: lifecycle tab khôi phục, editor cập nhật cục bộ; `shell-v3.js`/`ui-v3.css`: một chuyển cảnh/route, không animate lại hàng bảng async. Trạng thái nghiệm thu ở PLAN.md.
+
 ## Quyền nghiệp vụ theo nhân sự — 40280
 - `contexte/quyen-nghiep-vu-theo-user.md`: sử dụng, phạm vi mặc định/custom, hai đường đổi vai và kiểm thử.
 - `platforms/migrations/025_user_business_permissions.sql`, `platforms/shared-libraries/node/business-user-permissions.js`: version/lịch sử grant và catalog/predicate chung.

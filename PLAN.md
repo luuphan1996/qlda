@@ -1,5 +1,12 @@
 # Kế hoạch
 
+## Ổn định UX trang tài khoản/phân quyền — bản thử 40280 (01/11/2026)
+- 🔄 Người dùng yêu cầu “Sửa ngay cho tôi nhé” sau khảo sát nháy; base `4b34e82`. Chỉ giao diện/khởi tạo, không đổi quyền/API/backend, không push/deploy.
+- Đã tích hợp shell Worker `5acaf55` → `76c7118`, module nhân sự `0ce2b88` → `e0eb731`. Architect sửa theme sớm, trạng thái kiểm tra phiên trung tính, chọn đúng view trước reveal, loại animation chồng, loading/error/retry và viewport bảng/ma trận ổn định.
+- Architect chạy `node .../ux-stable-verify.cjs`: 118 checks/11 ca đạt trên 40280 (1280/390, sáng/tối, GET trễ250ms, classic, F5, giữ DOM/focus/details, lỗi phiên, cuộn tới cuối ma trận). Hồi quy trước bản sửa layout cuối: custom/IAM132 + Admin82 đạt; cần chạy lại sau tích hợp cuối.
+- Review module R1 chỉ đọc không thấy mức cao, nhưng có hai medium về PUT đang chạy khi chuyển tab và cache viewer. Đã tái hiện medium PUT bằng trình duyệt giữ response thật của PUT trên fixture; đang giao Worker attempt2 sửa, CHƯA accepted. Lần chạy harness đầu timeout vì chưa nhận dialog xác nhận đổi role; đã thêm nhận dialog, đối soát không còn process harness và dọn đúng5 fixture thử còn lại.
+- Bằng chứng tạm: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/admin-split/ux-stable/`; còn chờ review/tích hợp attempt2 và nghiệm thu cuối. Production vẫn `27d6d18`, PR21 chưa deploy/migration/chuyển nhóm production.
+
 ## Quyền nghiệp vụ theo nhân sự — bản thử 40280
 - ✅ Triển khai theo duyệt của người dùng: BLĐ và Admin dự án cấp bốn vai nghiệp vụ và sáu quyền bổ sung theo user/dự án. Base đợt này `f25939a`; mã tích hợp kiểm thử `1dc52bd`. Chưa push/PR/production.
 - Catalog/shared và migration `025` (`f016ba7`); identity API (`82a8d71` → `89a8735`), backend (`4307768` → `81ac936`), module UI (`bbaec24` → `f301b1a`), Architect tích hợp app/cache, sửa target TDZ (`1a6c7c8`); API tổng dự toán Worker/P2 chưa commit được Architect review/commit `2802164` → `9d930c7`; IAM role-change revoke/version/audit Worker `c5a8d3a` → `1dc52bd`.
