@@ -4,6 +4,8 @@ Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc tha
 
 ## Trang Hôm nay — bản thử giao diện mới 01/11/2026
 
+- `contexte/hom-nay-design.md`: hợp đồng thiết kế cục bộ “Bản tin cá nhân + sổ dự án”, phác thảo đã được người dùng duyệt để áp dụng lên 40080; giữ nhận diện/menu toàn hệ thống. Markup ở `app.js`, trình bày ở `today-layout.css`, tài sản/cache-version ở `index.html`.
+- Bản editorial bổ sung ngày Việt Nam, mã dự án luôn hiện, nhãn năm cột và gợi ý mở tại chỗ; bằng chứng render thật ở `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/today-redesign/`. Chưa push/PR/production.
 - `services/web-admin/src/today-model.js`: model thuần dùng lại hàm tín hiệu/tiến độ/ưu tiên hiện có; một dự án một dòng, hai tập cần chú ý và chưa hoàn thành, không đổi quyền hay công thức.
 - `services/web-admin/src/today-layout.css`: bố cục chỉ UI mới, lời chào trước danh sách, hướng dẫn trong dòng dự án, phân tích thu gọn; giữ `.is-hidden` khi chuyển trang.
 - `services/web-admin/src/app.js`: tích hợp `renderOrganizedToday`, bộ lọc/pager và chuyển ba biểu đồ cũ vào `#todayAnalysis`; `index.html` nạp helper/CSS trước app.

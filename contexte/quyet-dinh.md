@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Duyệt áp dụng thiết kế editorial cho Hôm nay trên 40080
+- **Người quyết:** người dùng: “duyệt áp dụng lên 40080”, sau khi xem phác thảo desktop/mobile “Bản tin cá nhân + sổ dự án” được dựng bằng các skill đã cài.
+- **Phạm vi:** thay trình bày Hôm nay của giao diện mới, giữ menu/shell hiện tại, model/công thức/phân quyền/dữ liệu, phân trang và tính năng đang tạm ngưng. Chưa đồng nghĩa chốt production, push hoặc mở PR.
+- **Căn cứ:** hợp đồng `contexte/hom-nay-design.md`; ảnh phác thảo và bằng chứng bản thực trong scratch `qlda-uat-ui/today-redesign/`.
+
 ## 2026-11-01: Tiếp tục tinh gọn Hôm nay trên bản thử 40080, chưa chốt production
 - **Người quyết:** người dùng: “Chỉnh lại trên bản 40080 trước khi tôi chốt nhé”, sau phương án giữ lời chào, gộp danh sách dự án và hướng dẫn, thu gọn biểu đồ.
 - **Phạm vi:** giao diện mới trên worktree `giao-dien-huong-dan`; không đổi công thức, quyền, dữ liệu nghiệp vụ hoặc trạng thái tạm ngưng thông báo/giao việc. Classic giữ nguyên.
