@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Duyệt tách hai nhóm Admin trên bản thử
+- Người dùng xác nhận Admin dự án là chị Nguyễn Thị Hồng Hạnh, Admin còn lại là kỹ thuật, sau đó “Duyệt nhé” phạm vi tách quyền.
+- Thêm `system-admin` cho kỹ thuật; `project-admin` giữ nghiệp vụ, thu quyền quản trị tài khoản và backup/restore. BLĐ/PM/Leader giữ quyền nghiệp vụ; BLĐ giữ backup, không restore.
+- Chỉ bản thử 40280 và DB 37632. Đã đối chiếu UUID/username trong bản sao: `admin` chuyển kỹ thuật, `hanhnth` giữ nghiệp vụ. Không tự chuyển người dùng production, không gán theo tên; push/PR/deploy cần duyệt riêng. Chi tiết `contexte/tach-nhom-admin.md`.
+
 ## 2026-11-01: Duyệt bố cục Kế hoạch gọn, làm trên phiên gon-tab-ke-hoach
 - **Người quyết:** người dùng: “Duyệt” phác thảo `qlda-uat-ui/plan-compact/proposal-1280.png`, sau đó “làm trên gon-tab-ke-hoach” khi phát hiện phiên song song cùng việc.
 - **Phạm vi:** chỉ trình bày phần đầu tab Kế hoạch ở giao diện mới; giữ quyền, trạng thái, xác nhận xóa, WBS/Gantt, classic. Không phải duyệt push/PR/production.

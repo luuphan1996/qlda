@@ -8,6 +8,7 @@
   const ROLE_LABELS = {
     "system-admin": "Admin hệ thống", "project-admin": "Admin dự án", "project-manager": "Quản lý dự án",
     "department-leadership": "Lãnh đạo phòng", "project-member": "Thành viên dự án",
+    "project-leader": "Leader dự án", "project-support": "Support dự án",
   };
   const ACTION_LABELS = {
     create: "Tạo mới", update: "Cập nhật", delete: "Xóa", login: "Đăng nhập", logout: "Đăng xuất",
@@ -98,7 +99,7 @@
 
   async function load(offset) {
     const details = document.getElementById("systemAdminAudit");
-    if (!details || !isAdmin() || !onSettingsRoute() || state.loading) return;
+    if (!details || !details.open || !isAdmin() || !onSettingsRoute() || state.loading) return;
     const key = sessionKey();
     const seq = ++state.seq;
     const nextOffset = Math.max(0, Number(offset) || 0);

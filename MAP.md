@@ -1,5 +1,11 @@
 # Bản đồ dự án QLDA
 
+## Tách nhóm Admin — bản thử 40280
+- `contexte/tach-nhom-admin.md`: ranh giới kỹ thuật/nghiệp vụ, tài khoản đã đối chiếu trong DB thử, chuyển đổi có kiểm soát và giới hạn còn lại.
+- `scripts/tach-nhom-admin.cjs`: chuyển đúng hai UUID/username; mặc định dry-run, `--apply` mới ghi; không tự thay đổi tài khoản cũ khi khởi động.
+- `services/identity-service/src/server.js`: vai `system-admin`, IAM và bảo vệ Admin cuối. `services/project-service/src/server.js`: chốt quyền nghiệp vụ/backup. `services/web-admin/src/permission-matrix.js`, `app.js`: phân biệt hai nhóm và bước duyệt.
+- `services/web-admin/src/system-admin-audit.js`: khối nhật ký toàn cục chỉ đọc trong trang cấu hình kỹ thuật, dùng API audit hiện có, chỉ tải khi mở và đúng vai/route, có phân trang; không phụ thuộc quyền dự án.
+
 Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc thay đổi (xem [CLAUDE.md](CLAUDE.md)).
 
 ## Utility Dock — header giao diện mới (01/11/2026)
