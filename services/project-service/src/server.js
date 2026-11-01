@@ -271,6 +271,13 @@ function getBackupSystemStatus() {
 }
 
 function startBackupFromUi(actor = {}) {
+  // Lớp thứ hai sau authorizeRequest: hàm này spawn tiến trình backup thật, nên
+  // tự kiểm vai trò để không phụ thuộc duy nhất vào guard phía route.
+  if (!isSystemAdmin(actor)) {
+    const error = new Error("Chỉ Admin hệ thống được chạy backup.");
+    error.statusCode = 403;
+    throw error;
+  }
   if (!fs.existsSync(backupScriptPath)) {
     const error = new Error("Máy chủ API không có script backup để chạy trực tiếp.");
     error.statusCode = 503;
@@ -366,6 +373,13 @@ function validateRestoreRequest(payload = {}) {
 }
 
 function startRestoreFromUi({ actor = {}, snapshot, reason, req }) {
+  // Restore ghi đè production: bắt buộc là Admin hệ thống, kiểm lại tại đây
+  // ngoài guard route (project-admin trước đây được phép — đã thu hồi).
+  if (!isSystemAdmin(actor)) {
+    const error = new Error("Chỉ Admin hệ thống được khôi phục dữ liệu production.");
+    error.statusCode = 403;
+    throw error;
+  }
   if (!fs.existsSync(restoreScriptPath)) {
     const error = new Error("Máy chủ API chưa có script restore production.");
     error.statusCode = 503;
@@ -2571,7 +2585,12 @@ function appendEvent(type, projectId) {
 }
 
 // ============ NOTIFICATIONS ============
+// Chỉ vai trò NGHIỆP VỤ. "system-admin" là vai trò KỸ THUẬT nên tuyệt đối
+// không thêm vào đây, cũng không thêm vào các helper cost/asset/operator hay
+// bất kỳ nhánh nào cấp toàn bộ dữ liệu dự án (xem isSystemAdmin + guard route).
 const PRIVILEGED_ROLES = ["project-admin", "department-leadership"];
+
+const SYSTEM_ADMIN_ROLE = "system-admin";
 
 function getBearerToken(req) {
   const header = req.headers["authorization"] || "";
@@ -2602,6 +2621,14 @@ async function getSessionUser(token) {
 
 function isCostAdmin(actor) {
   return ["project-admin", "department-leadership"].includes(actor?.role_key);
+}
+
+// Admin hệ thống: vai trò kỹ thuật, CHỈ dùng API vận hành (nhật ký, backup/
+// restore). Đây là contract interface duy nhất cho phần kỹ thuật — mọi helper
+// nghiệp vụ (cost/asset/operator) giữ nguyên project-admin | BLĐ, không suy ra
+// từ isSystemAdmin.
+function isSystemAdmin(actor) {
+  return actor?.role_key === SYSTEM_ADMIN_ROLE;
 }
 
 function isAssetAdmin(actor) {
@@ -2766,6 +2793,13 @@ async function getProjectAccess(projectId, actor = {}) {
 
 async function computeProjectAccess(projectId, actor = {}) {
   if (!isUuid(projectId)) return { exists: false, view: false, manage: false, attendance: false, cost: false, role: "" };
+  // Admin hệ thống không có quyền nghiệp vụ dự án — kể cả khi trùng tên PM/
+  // Leader hoặc có dòng project_staff. Chặn TRƯỚC mọi nhánh suy quyền để một
+  // dòng dữ liệu thành viên không thể biến vai trò kỹ thuật thành người xem.
+  if (isSystemAdmin(actor)) {
+    const exists = await pool.query("SELECT 1 FROM projects WHERE id = $1", [projectId]);
+    return { exists: Boolean(exists.rowCount), view: false, manage: false, attendance: false, cost: false, role: "" };
+  }
   if (isCostAdmin(actor)) {
     const exists = await pool.query("SELECT 1 FROM projects WHERE id = $1", [projectId]);
     return { exists: Boolean(exists.rowCount), view: Boolean(exists.rowCount), manage: Boolean(exists.rowCount), attendance: Boolean(exists.rowCount), cost: Boolean(exists.rowCount), role: "privileged" };
@@ -2904,19 +2938,46 @@ function projectIdFromRoute(parts = []) {
   return "";
 }
 
+// Phạm vi route của Admin hệ thống: chỉ vận hành kỹ thuật — nhật ký hệ thống và
+// backup/restore. Các API settings/roles metadata KHÔNG tồn tại trong
+// project-service (chúng thuộc identity-service), nên không mở thêm bề mặt nào;
+// /health là route công khai đặt trước xác thực.
+function isSystemAdminTechRoute(parts = []) {
+  if (parts[0] === "audit-logs") return true;
+  if (parts[0] === "projects" && (parts[1] === "audit-logs" || (parts[1] === "system" && parts[2] === "backup"))) return true;
+  return false;
+}
+
+function systemAdminRouteError(actor, parts = []) {
+  if (!isSystemAdmin(actor)) return "";
+  if (isSystemAdminTechRoute(parts)) return "";
+  return "Tài khoản Admin hệ thống chỉ dùng được chức năng kỹ thuật (nhật ký, backup/restore); không có quyền dữ liệu dự án.";
+}
+
 async function authorizeRequest(actor, method, parts) {
   if (parts[0] === "notifications") return "";
-  // Nhật ký hệ thống: canonical là Admin dự án | Ban lãnh đạo phòng, áp dụng
-  // như nhau cho cả /audit-logs và /projects/audit-logs (trước đây route
-  // /projects/audit-logs mở cho mọi project operator — đã đóng lại).
+
+  // Admin hệ thống: deny guard đặt SỚM, trước mọi nhánh getProjectAccess /
+  // fallback GET của route dự án, để không có đường vòng nào (kể cả khi tài
+  // khoản trùng tên PM/Leader) mở dữ liệu nghiệp vụ.
+  const systemAdminError = systemAdminRouteError(actor, parts);
+  if (systemAdminError) return systemAdminError;
+
+  // Nhật ký hệ thống: Admin hệ thống (vận hành) + Admin dự án | Ban lãnh đạo
+  // phòng (nghiệp vụ), áp dụng như nhau cho cả /audit-logs và /projects/audit-logs.
   if (parts[0] === "audit-logs" || (parts[0] === "projects" && parts[1] === "audit-logs")) {
-    return isCostAdmin(actor) ? "" : "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xem nhật ký.";
+    return (isCostAdmin(actor) || isSystemAdmin(actor)) ? "" : "Chỉ Admin hệ thống, Admin dự án hoặc Ban lãnh đạo phòng được xem nhật ký.";
   }
   if (parts[0] === "projects" && parts[1] === "system" && parts[2] === "backup") {
     if (parts[3] === "restore") {
-      return actor?.role_key === "project-admin" ? "" : "Chỉ Admin dự án được khôi phục dữ liệu production.";
+      return isSystemAdmin(actor) ? "" : "Chỉ Admin hệ thống được khôi phục dữ liệu production.";
     }
-    return isCostAdmin(actor) ? "" : "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được quản trị backup.";
+    // Chạy / kiểm tra backup là thao tác vận hành hạ tầng: system-admin ONLY.
+    if (method !== "GET") {
+      return isSystemAdmin(actor) ? "" : "Chỉ Admin hệ thống được chạy hoặc kiểm tra backup.";
+    }
+    // Đọc trạng thái backup: giữ nguyên Admin dự án + BLĐ như trước (chỉ đọc).
+    return (isCostAdmin(actor) || isSystemAdmin(actor)) ? "" : "Chỉ Admin hệ thống, Admin dự án hoặc Ban lãnh đạo phòng được xem trạng thái backup.";
   }
   if (parts[0] === "projects" && ["work-items", "work-item-templates"].includes(parts[1] || "")) {
     return ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"].includes(actor?.role_key)
@@ -4104,6 +4165,8 @@ async function countUnread(actor = {}) {
 }
 
 function hasAllProjectViewAccess(actor) {
+  // system-admin là vai trò kỹ thuật: không bao giờ nhận "xem mọi dự án".
+  if (isSystemAdmin(actor)) return false;
   return !actor || PRIVILEGED_ROLES.includes(actor.role_key);
 }
 
@@ -18332,6 +18395,12 @@ async function handleRequest(req, res) {
     }
 
     if (parts[0] === "projects" && parts[1] === "system" && parts[2] === "backup") {
+      // Guard lặp tại handler: authorizeRequest đã chặn, nhưng đây là thao tác
+      // vận hành (chạy backup/verify/restore) nên không dựa vào một lớp duy nhất.
+      if (req.method !== "GET" && !isSystemAdmin(actor)) {
+        sendJson(res, 403, { error: "Chỉ Admin hệ thống được chạy, kiểm tra hoặc khôi phục backup." });
+        return;
+      }
       if (!parts[3] && req.method === "GET") {
         sendJson(res, 200, getBackupSystemStatus());
         return;
