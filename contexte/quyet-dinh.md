@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Quyền bổ sung từng user và sửa hai blocker
+- Người dùng chốt BLĐ và chị Hạnh đều được bổ nhiệm vai nghiệp vụ và cần custom ngoài quyền role; duyệt phạm vi trước ba nhóm Thanh toán/Công tác phí/Chấm công. Sau review, yêu cầu “Sửa nhé” lỗi modal và grant cũ khi đổi role IAM.
+- Additive theo từng dự án, không thu quyền mặc định; không cấp quyền kỹ thuật/BLĐ qua tab nghiệp vụ, không tự cấp. Đổi vai trong tab nghiệp vụ giữ grant được xác nhận; đổi qua IAM thu hồi hết, tăng version và audit cùng transaction.
+- Chỉ bản thử 40280/DB37632, migration thêm bảng không thay đổi người dùng cũ. Chưa duyệt push/PR/deploy. Chi tiết `contexte/quyen-nghiep-vu-theo-user.md`.
+
 ## 2026-11-01: Duyệt tách hai nhóm Admin trên bản thử
 - Người dùng xác nhận Admin dự án là chị Nguyễn Thị Hồng Hạnh, Admin còn lại là kỹ thuật, sau đó “Duyệt nhé” phạm vi tách quyền.
 - Thêm `system-admin` cho kỹ thuật; `project-admin` giữ nghiệp vụ, thu quyền quản trị tài khoản và backup/restore. BLĐ/PM/Leader giữ quyền nghiệp vụ; BLĐ giữ backup, không restore.
