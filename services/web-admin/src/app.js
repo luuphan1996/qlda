@@ -14188,6 +14188,7 @@ let surveyChampionLoading = null;
 let surveyLeaderboardVisible = false;
 
 async function refreshSurveyChampion({ force = false } = {}) {
+  if (isSystemAdmin()) return null;
   if (surveyChampionLoading && !force) return surveyChampionLoading;
   surveyChampionLoading = (async () => {
     try {
@@ -15914,7 +15915,7 @@ const auditActionLabels = {
   sync: "Đồng bộ",
   approve: "Duyệt",
   "pm-review": "PM duyệt",
-  "admin-review": "Admin duyệt cuối",
+  "admin-review": "Admin dự án/BLĐ duyệt cuối",
   reject: "Từ chối",
   submit: "Gửi duyệt",
   review: "Rà soát",
@@ -17052,8 +17053,8 @@ function canViewPaymentItem(item = {}) {
 
 function getPaymentStatusLabel(status = "") {
   // Tách bạch "Admin dự án" với "Admin kỹ thuật" trong luồng chi phí.
-  if (status === "approved") return "Admin dự án đã duyệt";
-  if (status === "pending_admin") return "Chờ Admin dự án duyệt";
+  if (status === "approved") return "Đã duyệt cuối";
+  if (status === "pending_admin") return "Chờ Admin dự án/BLĐ duyệt";
   if (status === "pending_pm" || status === "pending") return "Chờ PM duyệt";
   if (status === "rejected") return "Bị từ chối";
   return "Nháp";
@@ -17639,7 +17640,7 @@ function renderLeaderCosts() {
     const canApprove = canApproveLeaderCostItem(item);
     const canDelete = canDeleteCostRequest(item);
     const canAdminApprove = canAdminApproveLeaderCost(item);
-    const approveTitle = canAdminApprove ? "Admin duyệt cuối và gán dự toán" : "PM duyệt";
+    const approveTitle = canAdminApprove ? "Admin dự án/BLĐ duyệt cuối và gán dự toán" : "PM duyệt";
     const approveButton = canApprove
       ? (conversationUiNew
         ? `<button class="icon-button conversation-approval-button" data-cost-action="approve-leader" data-id="${item.id}" title="${approveTitle}">✓<span class="conversation-approval-label">${escapeHtml(canAdminApprove ? "Duyệt & gán dự toán" : "PM duyệt")}</span></button>`
@@ -19023,7 +19024,7 @@ async function openPaymentApprovalModal(paymentId, kind = "payment") {
   const confirmBtn = document.querySelector("#confirmPaymentApprovalBtn");
   confirmBtn?.classList.toggle("is-hidden", ["payment", "leader"].includes(kind));
   if (confirmBtn && kind === "payment") {
-    confirmBtn.textContent = isPaymentAdmin() ? "Admin duyệt cuối" : "PM duyệt";
+    confirmBtn.textContent = isPaymentAdmin() ? "Admin dự án/BLĐ duyệt cuối" : "PM duyệt";
   } else if (confirmBtn) {
     confirmBtn.textContent = "Phê duyệt";
   }
@@ -19863,7 +19864,7 @@ function getApprovalFlowSteps(item = {}) {
     },
     {
       key: "admin",
-      label: "Admin duyệt cuối",
+      label: "Admin dự án/BLĐ duyệt cuối",
       meta: rejectedByAdmin
         ? `Admin đã từ chối${rejectedByName ? `: ${rejectedByName}` : ""}`
         : item.approvedByName || (adminDone ? adminProgress : item.status === "pending_admin" ? adminProgress : "Chờ duyệt"),
@@ -19876,7 +19877,7 @@ function renderApprovalFlow(item = {}, title = "Quy trình phê duyệt") {
   const lines = getPaymentDetailLines(item);
   const adminApprovedCount = lines.filter((line) => line.adminApproved || item.status === "approved").length;
   const statusLabel = item.status === "pending_admin" && lines.length
-    ? `Admin dự án đã duyệt ${adminApprovedCount}/${lines.length} dòng · còn ${lines.length - adminApprovedCount} dòng`
+    ? `Đã duyệt cuối ${adminApprovedCount}/${lines.length} dòng · còn ${lines.length - adminApprovedCount} dòng`
     : getPaymentStatusLabel(item.status);
   const steps = getApprovalFlowSteps(item);
   const rejectInfo = item.status === "rejected" ? `
