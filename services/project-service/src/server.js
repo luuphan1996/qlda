@@ -12992,6 +12992,82 @@ function costRecordRowToStateItem(row = {}) {
   };
 }
 
+// Số đã dùng theo mục dự toán cho người duyệt cuối custom: CHỈ trả tổng hợp
+// theo estimateRowId + phần chưa gán được mục, không trả lương/người lập.
+const COST_REVIEW_BUDGET_TYPES = ["leader", "payments"];
+const COST_REVIEW_EXCLUDE_MAX_LENGTH = 100;
+
+function finiteCostAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function costReviewLineAmount(line = {}) {
+  const hasAmount = line.amount !== undefined && line.amount !== null;
+  return hasAmount ? finiteCostAmount(line.amount) : finiteCostAmount(line.quantity) * finiteCostAmount(line.unitPrice);
+}
+function costReviewDateMs(value) {
+  const text = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+}
+function costReviewLeaderLineAmount(line = {}) {
+  const explicit = finiteCostAmount(line.amount);
+  if (explicit) return explicit;
+  const start = costReviewDateMs(line.fromDate);
+  const end = costReviewDateMs(line.toDate);
+  const days = Number.isFinite(start) && Number.isFinite(end) && end >= start
+    ? Math.floor((end - start) / 86400000) + 1
+    : 0;
+  const rate = line.type === "deputy" ? 200000 : line.type === "stay" ? 150000 : 100000;
+  return days * rate;
+}
+function costReviewEquipmentEstimateRowId(state = {}) {
+  const versions = Array.isArray(state.estimateVersions) ? state.estimateVersions : [];
+  const activeVersionId = String(state.activeEstimateVersionId || versions.find((item) => item.isActive)?.id || "");
+  const rows = (Array.isArray(state.estimateRows) ? state.estimateRows : [])
+    .filter((row) => !activeVersionId || String(row.versionId || "") === activeVersionId);
+  const legacy = rows.find((row) => row.id === "legacy-rent_purchase");
+  if (legacy) return legacy.id;
+  const matched = rows.find((row) => {
+    const content = normalizeLookup(`${row.content || ""} ${row.note || ""}`);
+    return content.includes("thiet bi") || content.includes("may moc")
+      || (content.includes("thue") && content.includes("mua"));
+  });
+  return matched?.id || "";
+}
+
+function buildCostReviewBudget(state = {}, excludeId = "") {
+  const spentByEstimateRowId = Object.create(null);
+  let unallocatedAmount = 0;
+  const equipmentRowId = costReviewEquipmentEstimateRowId(state);
+  const add = (estimateRowId, amount) => {
+    const value = finiteCostAmount(amount);
+    if (!estimateRowId) { unallocatedAmount += value; return; }
+    spentByEstimateRowId[estimateRowId] = finiteCostAmount(spentByEstimateRowId[estimateRowId]) + value;
+  };
+  const items = (key) => (Array.isArray(state[key]) ? state[key] : [])
+    .filter((item) => item && String(item.id || "") !== excludeId);
+  const isFinal = (item) => FINAL_COST_STATUSES.includes(String(item.status || ""));
+  const linesAmount = (item) => (Array.isArray(item.lines) ? item.lines : []).reduce((sum, line) => sum + costReviewLineAmount(line), 0);
+  const isRecognizedEquipment = (item) => isFinal(item)
+    || (String(item.source || "") === "external_equipment" && linesAmount(item) > 0);
+  [
+    ["salary", isFinal, costReviewLineAmount],
+    ["equipment", isRecognizedEquipment, costReviewLineAmount],
+    ["payments", isFinal, costReviewLineAmount],
+    ["leader", isFinal, costReviewLeaderLineAmount],
+  ].forEach(([key, isIncluded, pickAmount]) => {
+    items(key).filter(isIncluded).forEach((item) => {
+      const lines = Array.isArray(item.lines) ? item.lines : [];
+      if (!lines.length) { add("", item.amount); return; }
+      lines.forEach((line) => add(String(line.estimateRowId
+        || (key === "equipment" && String(item.source || "") === "external_equipment" ? equipmentRowId : "")
+        || ""), pickAmount(line)));
+    });
+  });
+  return { spentByEstimateRowId, unallocatedAmount };
+}
+
 /**
  * Snapshot nhân sự dự án cho nhật ký. CHỈ whitelist trường nghiệp vụ — tuyệt đối
  * không đưa lương/OT, email, số điện thoại hay checkinRaw vào details.
@@ -20417,6 +20493,31 @@ async function handleRequest(req, res) {
         sendJson(res, 200, record);
         return;
       }
+    }
+
+    // Read-only: số đã dùng theo mục dự toán cho người duyệt cuối custom. Chỉ
+    // trả tổng hợp (không lương/người lập/chứng từ) để client tính đúng số dư.
+    if (parts[0] === "projects" && parts[1] && parts[2] === "cost-review-budget" && !parts[3] && req.method === "GET") {
+      const costType = String(url.searchParams.get("costType") || "").trim();
+      const excludeId = String(url.searchParams.get("excludeId") || "").trim();
+      if (!COST_REVIEW_BUDGET_TYPES.includes(costType)) {
+        sendJson(res, 400, { error: "Loại chi phí cần xem số đã dùng không hợp lệ" });
+        return;
+      }
+      if (excludeId.length > COST_REVIEW_EXCLUDE_MAX_LENGTH) {
+        sendJson(res, 400, { error: "excludeId không hợp lệ" });
+        return;
+      }
+      // Guard lặp tại handler: authorizeRequest chỉ chặn Admin hệ thống, còn
+      // phạm vi dự án + đúng loại chi phí phải kiểm ở đây.
+      const access = await getProjectAccess(parts[1], actor);
+      if (!access.exists || !access.view || !canReviewCostRequest(actor, access, costType, "final", parts[1])) {
+        sendJson(res, 403, { error: `Chỉ Admin/BLĐ hoặc người được cấp quyền duyệt cuối ${getCostRequestKind(costType).label} của dự án được xem số đã dùng.` });
+        return;
+      }
+      const { state } = await getProjectCostState(parts[1]);
+      sendJson(res, 200, buildCostReviewBudget(state, excludeId));
+      return;
     }
 
     if (parts[0] === "projects" && parts[1] && parts[2] === "costs" && parts[3]) {
