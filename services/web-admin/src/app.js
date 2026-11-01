@@ -7988,7 +7988,7 @@ function todayProjectRow(item) {
       <div class="actions">
         ${href ? `<a class="ghost-button today-project-open" href="${href}">Mở chi tiết</a>` : ""}
       </div>
-      <details class="today-project-guidance">
+      <details class="guidance today-project-guidance">
         <summary>Gợi ý đối chiếu</summary>
         <p>${escapeHtml(todayProjectGuidance(signalKey))}</p>
       </details>

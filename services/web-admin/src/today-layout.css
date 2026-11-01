@@ -1064,6 +1064,95 @@ html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap can
   }
 }
 
+/* Hoàn thiện theo kiểm tra bản render: bỏ lối tắt trùng danh mục, giữ form
+   tại chỗ và màu chữ trạng thái đủ tương phản ở cả hai theme. */
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions {
+  display: none;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary {
+  border: 0;
+  border-radius: 0;
+}
+html.v3 #summaryView.today-organized .today-project-signal.status-due-soon {
+  color: #92400e;
+}
+html.v3 #summaryView.today-organized .today-project-signal.status-paused {
+  color: #6d4aa8;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-overdue {
+  color: #ff9da4;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-due-soon {
+  color: #ffd18a;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-paused {
+  color: #cbb8ff;
+}
+
+@media (max-width: 1099px) {
+  html.v3 #summaryView.today-organized .today-project-row > .today-project-grid {
+    grid-template-areas:
+      "main main"
+      "people people"
+      "due progress"
+      "guidance actions";
+  }
+  html.v3 #summaryView.today-organized .today-project-grid > .actions {
+    justify-content: flex-end;
+  }
+  html.v3 #summaryView.today-organized .today-project-guidance[open] {
+    grid-area: auto;
+    grid-column: 1 / -1;
+    grid-row: 5;
+  }
+}
+@media (max-width: 767px) {
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy h2 {
+    font-size: 24px;
+  }
+  html.v3 #summaryView.today-organized .conversation-greeting-aside {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-top: 8px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences[open] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+  html.v3 #summaryView.today-organized .today-project-grid > .progress::before {
+    text-align: right;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-head > .eyebrow {
+    display: none;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-action {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-action > span {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html.v3 #summaryView.today-organized .today-project-filter,
   html.v3 #summaryView.today-organized .today-project-open,
