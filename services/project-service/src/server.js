@@ -273,8 +273,8 @@ function getBackupSystemStatus() {
 function startBackupFromUi(actor = {}) {
   // Lớp thứ hai sau authorizeRequest: hàm này spawn tiến trình backup thật, nên
   // tự kiểm vai trò để không phụ thuộc duy nhất vào guard phía route.
-  if (!isSystemAdmin(actor)) {
-    const error = new Error("Chỉ Admin hệ thống được chạy backup.");
+  if (!isSystemAdmin(actor) && actor?.role_key !== "department-leadership") {
+    const error = new Error("Chỉ Admin hệ thống hoặc Ban lãnh đạo phòng được chạy backup.");
     error.statusCode = 403;
     throw error;
   }
@@ -2972,12 +2972,12 @@ async function authorizeRequest(actor, method, parts) {
     if (parts[3] === "restore") {
       return isSystemAdmin(actor) ? "" : "Chỉ Admin hệ thống được khôi phục dữ liệu production.";
     }
-    // Chạy / kiểm tra backup là thao tác vận hành hạ tầng: system-admin ONLY.
+    // Admin hệ thống quản trị backup; BLĐ giữ quyền sao lưu/kiểm tra cũ, không có restore.
     if (method !== "GET") {
-      return isSystemAdmin(actor) ? "" : "Chỉ Admin hệ thống được chạy hoặc kiểm tra backup.";
+      return (isSystemAdmin(actor) || actor?.role_key === "department-leadership") ? "" : "Chỉ Admin hệ thống hoặc Ban lãnh đạo phòng được chạy hoặc kiểm tra backup.";
     }
-    // Đọc trạng thái backup: giữ nguyên Admin dự án + BLĐ như trước (chỉ đọc).
-    return (isCostAdmin(actor) || isSystemAdmin(actor)) ? "" : "Chỉ Admin hệ thống, Admin dự án hoặc Ban lãnh đạo phòng được xem trạng thái backup.";
+    // Tách Admin dự án khỏi chức năng kỹ thuật; BLĐ giữ quyền đọc trạng thái cũ.
+    return (isSystemAdmin(actor) || actor?.role_key === "department-leadership") ? "" : "Chỉ Admin hệ thống hoặc Ban lãnh đạo phòng được xem trạng thái backup.";
   }
   if (parts[0] === "projects" && ["work-items", "work-item-templates"].includes(parts[1] || "")) {
     return ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"].includes(actor?.role_key)
@@ -18397,8 +18397,9 @@ async function handleRequest(req, res) {
     if (parts[0] === "projects" && parts[1] === "system" && parts[2] === "backup") {
       // Guard lặp tại handler: authorizeRequest đã chặn, nhưng đây là thao tác
       // vận hành (chạy backup/verify/restore) nên không dựa vào một lớp duy nhất.
-      if (req.method !== "GET" && !isSystemAdmin(actor)) {
-        sendJson(res, 403, { error: "Chỉ Admin hệ thống được chạy, kiểm tra hoặc khôi phục backup." });
+      if (req.method !== "GET" && !isSystemAdmin(actor)
+        && !(actor?.role_key === "department-leadership" && parts[3] !== "restore")) {
+        sendJson(res, 403, { error: "Chỉ Admin hệ thống được khôi phục; Ban lãnh đạo phòng chỉ được chạy hoặc kiểm tra backup." });
         return;
       }
       if (!parts[3] && req.method === "GET") {

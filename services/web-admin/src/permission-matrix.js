@@ -26,7 +26,7 @@
   const ADMIN_ONLY = ["project-admin"];                                    // isAssetAdmin()
   const SYSTEM_ADMIN_ONLY = ["system-admin"];
   const SYSTEM_ADMIN_AND_LEADERSHIP = ["system-admin", "department-leadership"];
-  const ACCOUNT_READERS = ["system-admin", "project-admin"];              // user:read
+  const ACCOUNT_READERS = ["system-admin", "project-admin", "department-leadership"]; // user:read; PM chỉ đọc cấp dưới
   const LEADERSHIP_ONLY = ["department-leadership"];
   const ALL_OPERATORS = ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"];
 
