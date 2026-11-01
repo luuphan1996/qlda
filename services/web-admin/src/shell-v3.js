@@ -158,7 +158,14 @@
     var bar = $(".v3-headbar-actions");
     if (!bar) return;
     if (desktop) {
-      if (moved.length) return;
+      if (moved.length) {
+        // App có thể chuyển nút theme khi nhận diện lại thiết bị. Đưa đúng node
+        // trở về dock, giữ nguyên listener và thứ tự theme/thông báo/tài khoản.
+        if (moved.some(function (m) { return m.el.parentNode !== bar; })) {
+          moved.forEach(function (m) { bar.appendChild(m.el); });
+        }
+        return;
+      }
       var items = [$("#themeToggleBtn")].concat($$(".topbar-actions > .topbar-pop-wrap"));
       items.forEach(function (el) {
         if (!el) return;
@@ -207,8 +214,16 @@
     if (!clock) return;
     var d = new Date();
     var p = function (n) { return String(n).padStart(2, "0"); };
+    var hour = p(d.getHours()) + ":" + p(d.getMinutes());
+    var day = p(d.getDate()) + "/" + p(d.getMonth() + 1);
     clock.dateTime = d.toISOString();
-    clock.textContent = p(d.getHours()) + ":" + p(d.getMinutes()) + " · " + p(d.getDate()) + "/" + p(d.getMonth() + 1);
+    clock.setAttribute("aria-label", hour + ", ngày " + day);
+    if (!clock.querySelector(".v3-clock-hour")) {
+      // Chỉ dựng cấu trúc một lần; các lần tick cập nhật text, không thay node.
+      clock.innerHTML = '<span class="v3-clock-hour" aria-hidden="true"></span><span class="v3-clock-date" aria-hidden="true"><span class="v3-clock-day"></span><small class="v3-clock-caption">Ngày / tháng</small></span>';
+    }
+    clock.querySelector(".v3-clock-hour").textContent = hour;
+    clock.querySelector(".v3-clock-day").textContent = day;
   }
 
   /* ---- Cột ngữ cảnh -------------------------------------------------------------- */
@@ -253,6 +268,7 @@
   function render() {
     renderPending = false;
     if (!rail || !DESKTOP.matches) return;
+    placeActions(true);
     var route = readRoute();
     var a = areaOf(route);
     var pid = a === "project" ? resolveProjectId(route.id) : "";
