@@ -1,5 +1,9 @@
 # Nhật ký quyết định
 
+## 2026-11-01: Duyệt bố cục Kế hoạch gọn, làm trên phiên gon-tab-ke-hoach
+- **Người quyết:** người dùng: “Duyệt” phác thảo `qlda-uat-ui/plan-compact/proposal-1280.png`, sau đó “làm trên gon-tab-ke-hoach” khi phát hiện phiên song song cùng việc.
+- **Phạm vi:** chỉ trình bày phần đầu tab Kế hoạch ở giao diện mới; giữ quyền, trạng thái, xác nhận xóa, WBS/Gantt, classic. Không phải duyệt push/PR/production.
+
 ## 2026-11-01: Cho phép push và mở PR nhánh giao-dien-huong-dan
 - **Người quyết:** người dùng yêu cầu “Push vaf mowr PR nhes”.
 - **Phạm vi:** push `feature/giao-dien-huong-dan` và mở PR vào `main`, gồm toàn bộ lời chào/hướng dẫn, thiết kế Hôm nay, thanh tiến độ và Utility Dock đã kiểm trên40080; lưu tài liệu review trước khi push.

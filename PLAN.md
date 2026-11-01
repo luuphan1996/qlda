@@ -3,6 +3,13 @@
 Người đọc: Dev / AI agent, Phó bộ phận. Cập nhật: 2026-10-24.
 Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định · ✅ xong. Làm xong việc nào thì sửa trạng thái việc đó ngay. Quyết định phát sinh thì ghi vào `contexte/quyet-dinh.md`.
 
+## Kế hoạch gọn — tab Kế hoạch giao diện mới 40080 (01/11/2026)
+
+- ✅ Người dùng duyệt phác thảo `plan-compact/proposal-1280.png` và chọn tiếp tục phiên `gon-tab-ke-hoach` (kế thừa JS gom node chưa commit của phiên trước, Architect review rồi lưu `2c47df0`). Mã đã kiểm `a5282ec`; chưa push/PR/production.
+- Chỉ di chuyển node cũ (giữ ID/listener/quyền/confirm xóa): tiêu đề + chọn phiên bản + Tải PDF + “Thao tác khác” (Xóa); thanh thao tác sửa/thêm dòng/menu Excel bên trái, Lưu/Gửi duyệt (và Duyệt/Từ chối/Điều chỉnh theo trạng thái) bên phải; điều kiện gửi duyệt và lỗi 422 thành dải dưới thanh; hướng dẫn xuống dưới bảng. CSS scope `html.ui-new .project-plan-page.plan-compact` trong `ui-v3-projects.css`.
+- Worker CSS `plan-compact-css-W1` (`sa-0-751762b6`, deepseek-v4.1-flash, usage unknown) `9e15e34` → `88be47c`; Architect sửa menu tràn mobile và vị trí lỗi gửi duyệt. Review `plan-compact-review-W2` (`sa-0-ae6fdc74`): PASS, ghi chú vị trí blockers đã xử lý.
+- `verify.cjs` 291 checks/15 cấu hình (1024–1920, 768/390/320, tối, Admin/PM/Leader, nháp/chờ duyệt/nháp khác, classic), tập nút trùng classic, 0 lỗi JS/0 API ghi; bảng bắt đầu 372→228px (1280), 743→540px (390). `npm run check`, `git diff --check` exit0. UAT phophong/support vẫn 401, chưa kiểm hai vai trò này. Bằng chứng: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/plan-compact/`.
+
 ## Utility Dock — header giao diện mới 40080 (01/11/2026)
 
 - ✅ Người dùng duyệt mẫu sáng/tối cho cụm giờ/ngày, theme và tài khoản. Base `c085f1e0924e5372acb6a6c2346c2f3bddc59d5b`; scope `shell-v3.js`, `ui-v3.css`, `ui-v3-mobile.css`, cache assets `index.html`. Đã nghiệm thu preview; người dùng cho phép push/mở PR ở lượt tiếp theo, chưa production.
