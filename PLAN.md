@@ -1,11 +1,11 @@
 # Kế hoạch
 
 ## Ổn định UX trang tài khoản/phân quyền — bản thử 40280 (01/11/2026)
-- 🔄 Người dùng yêu cầu “Sửa ngay cho tôi nhé” sau khảo sát nháy; base `4b34e82`. Chỉ giao diện/khởi tạo, không đổi quyền/API/backend, không push/deploy.
+- ✅ accepted_for_preview theo yêu cầu “Sửa ngay cho tôi nhé”; base `4b34e82`, source cuối `d497f81`. Chỉ giao diện/khởi tạo, không đổi quyền/API/backend, không push/deploy.
 - Đã tích hợp shell Worker `5acaf55` → `76c7118`, module nhân sự `0ce2b88` → `e0eb731`. Architect sửa theme sớm, trạng thái kiểm tra phiên trung tính, chọn đúng view trước reveal, loại animation chồng, loading/error/retry và viewport bảng/ma trận ổn định.
-- Architect chạy `node .../ux-stable-verify.cjs`: 118 checks/11 ca đạt trên 40280 (1280/390, sáng/tối, GET trễ250ms, classic, F5, giữ DOM/focus/details, lỗi phiên, cuộn tới cuối ma trận). Hồi quy trước bản sửa layout cuối: custom/IAM132 + Admin82 đạt; cần chạy lại sau tích hợp cuối.
-- Review module R1 chỉ đọc không thấy mức cao, nhưng có hai medium về PUT đang chạy khi chuyển tab và cache viewer. Đã tái hiện medium PUT bằng trình duyệt giữ response thật của PUT trên fixture; đang giao Worker attempt2 sửa, CHƯA accepted. Lần chạy harness đầu timeout vì chưa nhận dialog xác nhận đổi role; đã thêm nhận dialog, đối soát không còn process harness và dọn đúng5 fixture thử còn lại.
-- Bằng chứng tạm: `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/admin-split/ux-stable/`; còn chờ review/tích hợp attempt2 và nghiệm thu cuối. Production vẫn `27d6d18`, PR21 chưa deploy/migration/chuyển nhóm production.
+- Architect chạy lại source tích hợp cuối: UX125 checks/11 cấu hình + lỗi/route bổ sung, lifecycle10 checks bằng PUT thật, custom/IAM132 + Admin82; tổng349 assertions đạt, cùng typecheck/cú pháp/diff-check exit0. Không frame sai màn/login/theme sai/empty giả trong trace cuối; min/max chiều cao khung không đổi ở các cấu hình đã đo. Không suy ra zero CLS toàn app hoặc pixel review.
+- Review module R1 tìm hai medium PUT/cache; Architect tái hiện medium PUT. Worker attempt2 `b0b416d` → `3eb7ca6` có token khóa/cache viewer; Architect review toàn diff và kiểm lại chuyển tab khi giữ PUT thật, chỉ một PUT, GET mới/readback version và catalog theo viewer. Accepted trong source tích hợp. Architect sửa thêm shell chỉ animate sau `qlda:routechange` vì `hashchange` xảy ra trước applyRoute. Smoke11 Worker có cảnh báo ghi scratch thất bại, không dùng làm bằng chứng.
+- Biên bản/ledger `contexte/ux-on-dinh.md`; trace/JSON/screenshot `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/admin-split/ux-stable/`. HTTP7 assets khớp source. Production vẫn sạch ở `27d6d18`, PR21 chưa deploy/migration/chuyển nhóm production. Giới hạn Chromium1280/390 và phạm vi ca đã kiểm.
 
 ## Quyền nghiệp vụ theo nhân sự — bản thử 40280
 - ✅ Triển khai theo duyệt của người dùng: BLĐ và Admin dự án cấp bốn vai nghiệp vụ và sáu quyền bổ sung theo user/dự án. Base đợt này `f25939a`; mã tích hợp kiểm thử `1dc52bd`. Chưa push/PR/production.
