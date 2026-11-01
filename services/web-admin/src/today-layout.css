@@ -650,11 +650,11 @@ html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > s
 html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(1) { left: 25%; }
 html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(2) { left: 50%; }
 html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(3) { left: 75%; }
-/* Con trỏ là điểm đo thật: kẹp 5px mỗi đầu để không tràn khỏi rail. */
+/* Hành trình tuyến tính trong vùng an toàn 5px, không bão hòa 0/1 hoặc 99/100. */
 html.v3 #summaryView.today-organized .today-project-meter .today-meter-cursor {
   position: absolute;
   top: 50%;
-  left: clamp(5px, calc(var(--today-progress, 0) * 1%), calc(100% - 5px));
+  left: calc(5px + (100% - 10px) * var(--today-progress, 0) / 100);
   width: 10px;
   height: 10px;
   border: 1.5px solid var(--ink, #142033);
