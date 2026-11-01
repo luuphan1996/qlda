@@ -239,21 +239,131 @@ html.v3-desktop .nav-count, html.v3-desktop #workInboxNavCount {
   font-variant-numeric: tabular-nums;
 }
 
-html.v3-desktop .v3-headbar-tail { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; }
-html.v3-desktop .v3-clock {
-  font: 600 13px/1 var(--v3-mono);
-  color: var(--v3-muted);
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--v3-raised);
-  font-variant-numeric: tabular-nums;
-  margin-right: 4px;
+/* 2c. Utility Dock — cụm giờ/ngày · sáng-tối · tài khoản ở cuối thanh trên.
+   Cùng một hình thức: khung 1px viền rõ, bo 16px, cao 48px (vừa thanh trên
+   52–68px), chữ số đều bề rộng. Không gradient, không bóng, không huy hiệu
+   trạng thái. Viền dùng --v3-dock-line: đủ rõ trên nền trắng (2.6:1) và trên
+   nền tối (3.1:1) — thay cho viền trong suốt của bản cũ. */
+html.v3 { --v3-dock-line: #8fa1b1; }
+html.v3[data-theme="dark"] { --v3-dock-line: #5b6b7a; }
+
+html.v3-desktop .v3-headbar-tail {
+  display: flex; align-items: center; gap: 8px;
+  margin-left: auto; flex: 0 0 auto; min-width: 0;
+  overflow: visible;
 }
-html.v3-desktop .v3-headbar-actions { display: flex; align-items: center; gap: 4px; }
-html.v3-desktop .v3-headbar-actions #themeToggleBtn { min-height: 34px !important; width: 34px; padding: 0 !important; border-color: transparent !important; background: transparent !important; }
-html.v3-desktop .v3-headbar-actions #themeToggleBtn:hover { background: var(--v3-raised) !important; }
-html.v3-desktop .v3-headbar-actions .user-chip { min-height: 38px; padding: 3px 8px 3px 3px !important; border-radius: 999px !important; }
-html.v3-desktop .v3-headbar-actions .user-chip-text span { display: none; }
+
+/* Giờ là điểm nhấn duy nhất: số lớn, đều cột; ngày tách sang ô phải bằng vạch dọc. */
+html.v3-desktop .v3-clock {
+  display: inline-flex; align-items: center; gap: 12px;
+  height: 48px; min-height: 48px;
+  margin-right: 2px; padding: 5px 14px;
+  border: 1px solid var(--v3-dock-line);
+  border-radius: 16px;
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+  font: 600 21px/1 var(--v3-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+html.v3-desktop .v3-clock-hour { font-size: 21px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+html.v3-desktop .v3-clock-date {
+  display: flex; flex-direction: column; gap: 1px;
+  padding-left: 12px;
+  border-left: 1px solid var(--v3-dock-line);
+  line-height: 1.15; letter-spacing: 0;
+}
+html.v3-desktop .v3-clock-day { font: 600 12.5px/1.15 var(--v3-mono); color: var(--v3-ink-2); font-variant-numeric: tabular-nums; }
+html.v3-desktop .v3-clock-caption { font: 500 11px/1.15 var(--font, inherit); color: var(--v3-muted); letter-spacing: 0.01em; white-space: nowrap; }
+
+html.v3-desktop .v3-headbar-actions { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: visible; }
+html.v3-desktop .v3-headbar-actions .topbar-pop-wrap:has(> .user-chip) { overflow: visible; }
+
+/* Nút sáng/tối: điều khiển có khung, nền teal nhạt, icon lấy từ SVG do JS đặt. */
+html.v3-desktop .v3-headbar-actions #themeToggleBtn {
+  display: inline-grid; place-items: center;
+  width: 44px; min-width: 44px; height: 44px; min-height: 44px;
+  padding: 0 !important;
+  border: 1px solid var(--v3-dock-line) !important;
+  border-radius: 16px !important;
+  background: var(--v3-accent-soft) !important;
+  color: var(--v3-accent-ink) !important;
+  box-shadow: none !important;
+  font-size: 17px; line-height: 1;
+  transition: border-color var(--v3-fast) var(--v3-ease),
+              background-color var(--v3-fast) var(--v3-ease),
+              color var(--v3-fast) var(--v3-ease);
+}
+html.v3-desktop .v3-headbar-actions #themeToggleBtn:hover {
+  border-color: var(--v3-accent) !important;
+  color: var(--v3-accent) !important;
+}
+html.v3-desktop .v3-headbar-actions #themeToggleBtn:active { transform: scale(0.97); }
+html.v3-desktop .v3-headbar-actions #themeToggleBtn:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 2px; }
+html.v3-desktop .v3-headbar-actions #themeToggleBtn svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* Tài khoản: avatar vuông bo 12, tên + nhãn "Tài khoản" (nhãn trung tính, không
+   suy ra vai trò), caret luôn hiện. Vai trò cũ vẫn ẩn như trước. */
+html.v3-desktop .v3-headbar-actions .user-chip {
+  display: inline-flex; align-items: center; gap: 10px;
+  height: 48px; min-height: 48px;
+  max-width: min(250px, 21vw);
+  padding: 5px 12px 5px 5px !important;
+  border: 1px solid var(--v3-dock-line) !important;
+  border-radius: 16px !important;
+  background: var(--v3-surface) !important;
+  color: var(--v3-ink);
+  box-shadow: none !important;
+  transition: border-color var(--v3-fast) var(--v3-ease),
+              background-color var(--v3-fast) var(--v3-ease);
+}
+html.v3-desktop .v3-headbar-actions .user-chip:hover {
+  border-color: var(--v3-accent) !important;
+  background: var(--v3-raised) !important;
+}
+html.v3-desktop .v3-headbar-actions .user-chip:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 2px; }
+html.v3-desktop .v3-headbar-actions .user-chip .user-avatar {
+  width: 36px; height: 36px; min-width: 36px;
+  border: 1px solid var(--v3-accent);
+  border-radius: 12px;
+  background-color: var(--v3-accent-soft) !important;
+  color: var(--v3-accent-ink) !important;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.01em;
+}
+html.v3-desktop .v3-headbar-actions .user-avatar img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+html.v3-desktop .v3-headbar-actions .user-chip-text {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 1px; min-width: 0; line-height: 1.15;
+}
+html.v3-desktop .v3-headbar-actions .user-chip-text strong {
+  min-width: 0;
+  max-width: clamp(96px, 9vw, 168px);
+  font-size: 13.5px; font-weight: 600; line-height: 1.15;
+  color: var(--v3-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Vai trò/cấp bậc giữ nguyên trạng thái ẩn cũ; chỉ thêm nhãn trung tính. */
+html.v3-desktop .v3-headbar-actions .user-chip-text > span:not(.user-chip-level) { display: none !important; }
+html.v3-desktop .v3-headbar-actions .user-chip-text::after {
+  content: "Tài khoản";
+  font: 500 11px/1.15 var(--font, inherit);
+  color: var(--v3-muted);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+html.v3-desktop .v3-headbar-actions .user-chip-caret {
+  width: 14px; height: 14px; flex: 0 0 auto;
+  color: var(--v3-muted); opacity: 1;
+}
+
 html.v3:not(.v3-desktop) .v3-headbar-tail { display: none; }
 
 /* 2b. Cột ngữ cảnh */
