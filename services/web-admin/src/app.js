@@ -7981,9 +7981,16 @@ function todayProjectRow(item) {
         <span class="today-project-signal status-badge status-${escapeHtml(signalKey)}">${escapeHtml(String(signal?.label || ""))}</span>
         <time class="today-project-deadline"${deadlineIso ? ` datetime="${escapeHtml(deadlineIso)}"` : ""}>${deadline ? `Hạn ${escapeHtml(deadline)}` : "Chưa có hạn"}</time>
       </div>
-      <div class="progress">
-        <span class="today-project-progress">${progress}%</span>
-        <div class="progress-track"><div class="progress-fill prog-${escapeHtml(signalKey)}" style="width: ${progress}%"></div></div>
+      <div class="progress today-project-meter" style="--today-progress: ${progress}" data-progress-state="${progress === 0 ? "zero" : progress === 100 ? "full" : "partial"}">
+        <div class="today-meter-caption">
+          <span class="today-project-progress" aria-hidden="true">${progress}%</span>
+        </div>
+        <div class="today-meter-rail" role="progressbar" aria-label="${escapeHtml(`Tiến độ dự án ${name}`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" aria-valuetext="${progress}%">
+          <div class="progress-track"><div class="progress-fill prog-${escapeHtml(signalKey)}" style="width: ${progress}%"></div></div>
+          <div class="today-meter-ticks" aria-hidden="true"><span></span><span></span><span></span></div>
+          <span class="today-meter-cursor" aria-hidden="true"></span>
+        </div>
+        <div class="today-meter-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
       </div>
       <div class="actions">
         ${href ? `<a class="ghost-button today-project-open" href="${href}">Mở chi tiết</a>` : ""}

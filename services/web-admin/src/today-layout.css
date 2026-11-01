@@ -599,6 +599,10 @@ html.v3[data-theme="dark"] #summaryView.today-organized .today-project-meter .to
   background: var(--primary, #2aa5bf);
   color: #0b1418;
 }
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-meter[data-progress-state="zero"] .today-project-progress {
+  background: var(--today-soft-surface);
+  color: var(--ink-2, #33475a);
+}
 html.v3 #summaryView.today-organized .today-project-meter .today-meter-rail {
   position: relative;
   display: block;
@@ -1301,7 +1305,8 @@ html.v3 #summaryView.today-organized .today-chart-data > summary {
 
 /* ui-v3.css ép transition 500ms bằng !important; tôn trọng giảm chuyển động. */
 @media (prefers-reduced-motion: reduce) {
-  html.v3 #summaryView.today-organized .today-project-meter .progress-fill {
+  html.v3 #summaryView.today-organized .today-project-meter .progress-fill,
+  html.v3 #summaryView.today-organized .today-project-meter .today-meter-cursor {
     transition: none !important;
   }
 }
