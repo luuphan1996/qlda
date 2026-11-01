@@ -4,7 +4,8 @@
    - Cột ngữ cảnh CHỈ phản chiếu nút/liên kết đã có và đang hiển thị trong ứng dụng
      (bấm = bấm vào nút gốc), cùng danh sách dự án mà API đã trả cho người dùng.
      Không tự quyết định quyền, không gọi API, không đổi route.
-   - Chuyển động: lớp .v3-enter khi đổi màn (CSS lo phần còn lại), tôn trọng prefers-reduced-motion.
+   - Chuyển động: một lần cho mỗi điều hướng thật (pathname+search+hash), chạy WAAPI trên
+     topbar/section của .workspace; không animate bảng/panel nên dòng async không nháy.
    Nạp SAU app.js và nav-groups.js. */
 (function () {
   "use strict";
@@ -315,16 +316,32 @@
     if (src && document.contains(src)) { src.click(); setTimeout(schedule, 60); }
   }
 
-  /* ---- Chuyển động khi đổi màn -------------------------------------------------------- */
-  var enterTimer = 0;
+  /* ---- Chuyển động khi đổi màn --------------------------------------------------------
+     "Một điều hướng một lần chuyển cảnh": khoá theo route thực (pathname+search+hash) nên
+     hashchange và qlda:routechange của cùng một lần đi chỉ vẽ một chuyển cảnh. Chỉ làm mờ
+     phần khung (topbar + section trực tiếp của .workspace), không đụng bảng/panel/ô: nội dung
+     render async sau đó không bị giữ ở opacity 0 rồi nháy. Không dùng class + timeout + ép
+     reflow (void offsetWidth) như trước; animation chạy một lần với fill "none". */
+  var lastRoute = "";
+  var calm = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  function routeKey() { return location.pathname + location.search + location.hash; }
   function enter() {
     var ws = $(".workspace");
     if (!ws) return;
-    ws.classList.remove("v3-enter");
-    void ws.offsetWidth;
-    ws.classList.add("v3-enter");
-    clearTimeout(enterTimer);
-    enterTimer = setTimeout(function () { ws.classList.remove("v3-enter"); }, 700);
+    var key = routeKey();
+    if (key === lastRoute) return;   // cùng route: đã chuyển cảnh rồi, không chạy lại
+    lastRoute = key;
+    if ((calm && calm.matches) || typeof ws.animate !== "function") return;
+    var kids = ws.children;
+    for (var i = 0; i < kids.length; i++) {
+      var el = kids[i];
+      if (!el.classList.contains("topbar") && el.tagName !== "SECTION") continue;
+      if (el.classList.contains("is-hidden")) continue;
+      el.animate(
+        [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+        { duration: 320, easing: "cubic-bezier(.2,.7,.3,1)", fill: "none" }
+      );
+    }
   }
 
   function applyMode() {
@@ -338,10 +355,14 @@
   function start() {
   if (document.documentElement.classList.contains("ui-classic")) return;  // đang dùng giao diện cũ (ui-mode.js)
     if (!buildShell()) return;
+    // Lưới khung áp lần đầu: chặn transition cột để rail không "trượt" vào khi tải trang.
+    // Gỡ ngay sau khi khung đã vẽ xong, không để class rò rỉ.
+    root.classList.add("v3-shell-init");
     root.classList.add("v3");
     rail.addEventListener("click", onRailClick);
     document.addEventListener("keydown", onKey);
     applyMode();
+    requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove("v3-shell-init"); }); });
     if (DESKTOP.addEventListener) DESKTOP.addEventListener("change", applyMode); else DESKTOP.addListener(applyMode);
     tick(); setInterval(tick, 30000);
     // hashchange cho URL cũ; qlda:routechange do app phát sau history/canonical/popstate
@@ -353,7 +374,7 @@
     new MutationObserver(schedule).observe(obsTarget, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-selected", "hidden"] });
     var nav = $(".nav-list");
     if (nav) new MutationObserver(schedule).observe(nav, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
-    enter();
+    lastRoute = routeKey();   // lần vẽ đầu không phải điều hướng: không chạy chuyển cảnh
   }
 
   window.ShellV3 = { render: schedule };
