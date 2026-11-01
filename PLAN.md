@@ -3,6 +3,13 @@
 ## Xuất Excel chấm công TKDA cho Admin dự án/BLĐ — 04/11/2026
 - ✅ accepted_for_preview 40280; nhánh `feature/xuat-cham-cong-admin`, chưa push/production. Nguồn giờ/địa điểm in-out là API chấm công ngoài (không có trong DB). Kiểm 31 API + 110 UI + 55 hồi quy Cấu hình gọn trên preview gộp `ca0d2bf`. Chi tiết `contexte/xuat-cham-cong-admin.md`.
 
+## Gọn Cấu hình và bỏ tab Sản lượng — bản thử40280 (02/11/2026)
+- ✅ accepted_for_preview, đã cập nhật40280 theo yêu cầu gỡ Sản lượng/checklist/khuyến nghị/nút khóa Cấu hình; source `c49976a`, chưa push/production.
+- Base `c9ed0dc`, worktree `gon-cau-hinh-bo-san-luong`. Khảo sát xác minh sổ sản lượng là nguồn tiến độ WBS/báo cáo, nên chỉ gỡ tab/lối vào và giữ data/API/Nạp tiến độ. Nút khóa là khóa Leader; chỉ bỏ khỏi Cấu hình, không tự mở khóa hoặc bỏ guard quyền.
+- Worker core attempt1 hết lượt chưa commit: Architect đối soát diff rồi giao phần thiếu attempt2 `5ef4e74` → `0abd794`; Worker phụ `b7e9976` → `e70f173`. Architect review/tích hợp/cache, xác minh Nạp tiến độ đọc confirmedProducedQuantity từ tasks (không phụ thuộc panel đã gỡ).
+- Architect tự chạy173 checks/10 cấu hình: Admin dự án/BLĐ/PM/Leader,1280/390, new và classic (Admin),0pageerror/0APIghi. Config/F5 không dựng lại khối đã gỡ, production bookmark về tasks, Nạp tiến độ giữ lũy kế. Typecheck/cú pháp/diff-check exit0,5assets HTTP200 khớp source.
+- Backup code + fingerprint toàn row DB trước/sau khớp:28 projects,71 WBS,477 dòng sản lượng,167 hồ sơ chi phí; không reset/nạp đè DB40280. Production vẫn sạch ởc9ed0dc. Biên bản/ledger `contexte/gon-cau-hinh-bo-san-luong.md`; artifact `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/compact-config/`.
+
 ## Chứng từ thanh toán không bắt buộc — 02/11/2026
 - ✅ Accepted trên stack40480/DB37832, base `ea8c432`; user đã duyệt phạm vi và yêu cầu push nhánh `fix/thanh-toan-file-tuy-chon`, chưa duyệt deploy.
 - Worker backend `58eee8e` → `48f7dbd`, UI/hướng dẫn `88dfe7c` → `5295c86`; Architect review/tích hợp, sửa thêm bảo toàn lifecycle missing/lost sau khi tái hiện FAIL ở luồng sync cũ.

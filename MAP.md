@@ -3,6 +3,10 @@
 ## Xuất chấm công TKDA
 - `server.js` `sendAttendanceCheckinExport`/`fetchCheckinAttendanceRange`, route `GET /projects/exports/attendance-checkin`; `app.js` `bootstrapAttendanceExportUi`/`submitAttendanceExport`, route `#/attendance-export`; nghiệm thu `contexte/xuat-cham-cong-admin.md`.
 
+## Gọn Cấu hình/bỏ tab Sản lượng — preview40280
+- `contexte/gon-cau-hinh-bo-san-luong.md`: quyết định UI-only, ledger Worker/Architect,173checks và fingerprint DB không đổi.
+- `app.js`/`index.html`/`ui-catalog.js`: gỡ panel/tab Sản lượng và hai khối/nút khóa Cấu hình; giữ dữ liệu/API/Nạp tiến độ, alias production→tasks. `conversation-ui.js`/`operations-cockpit.js`: lối dẫn phụ về Công việc. Cache `20261102-compact-config-v1`.
+
 ## Chứng từ thanh toán tùy chọn
 - `contexte/thanh-toan-file-tuy-chon.md`: phạm vi user duyệt, ledger Worker/Architect, kiểm thử331 checks và giới hạn rollout.
 - `services/project-service/src/server.js`: guard action thanh toán xác minh metadata/dự án nhưng không bắt buộc file hoặc tồn tại vật lý; sync giữ missing/lost. `index.html` và `docs/huong-dan-su-dung-cac-tab-du-an.md`: nhãn/hướng dẫn chứng từ không bắt buộc.
