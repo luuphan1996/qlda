@@ -17,10 +17,16 @@
 //   ◐  chỉ trong dự án mình phụ trách
 //   —  không có quyền
 (function attach(root) {
-  const CATALOG_VERSION = "2026-10-16";
-  const ROLE_KEYS = ["department-leadership", "project-admin", "project-manager", "project-leader", "project-support"];
+  const CATALOG_VERSION = "2026-11-01";
+  // system-admin là vai quản trị HỆ THỐNG (tài khoản, sao lưu/phục hồi, nhật ký),
+  // tách hẳn khỏi project-admin (quản trị DỰ ÁN). system-admin không có quyền
+  // nghiệp vụ dự án nào — cố ý không nằm trong bất kỳ nhóm quyền dự án/chi phí.
+  const ROLE_KEYS = ["system-admin", "department-leadership", "project-admin", "project-manager", "project-leader", "project-support"];
   const ADMIN_AND_LEADERSHIP = ["project-admin", "department-leadership"]; // isCostAdmin()
   const ADMIN_ONLY = ["project-admin"];                                    // isAssetAdmin()
+  const SYSTEM_ADMIN_ONLY = ["system-admin"];
+  const SYSTEM_ADMIN_AND_LEADERSHIP = ["system-admin", "department-leadership"];
+  const ACCOUNT_READERS = ["system-admin", "project-admin"];              // user:read
   const LEADERSHIP_ONLY = ["department-leadership"];
   const ALL_OPERATORS = ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"];
 
@@ -56,7 +62,7 @@
     // ===== Tiền =====
     { key: "cost:submit", label: "Gửi đề nghị thanh toán / công tác phí", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: true, scopeNote: "mọi người trong dự án", enforcedBy: "COST_REQUEST_KINDS" },
     { key: "cost:update", label: "Sửa chi phí / dự toán", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: true, enforcedBy: "costWritePermissionError" },
-    { key: "cost:pending-admin", label: "Chuyển thanh toán sang bước Admin duyệt", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: true, enforcedBy: 'status === "pending_admin"' },
+    { key: "cost:pending-admin", label: "Chuyển thanh toán sang bước Admin dự án/BLĐ duyệt", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: true, enforcedBy: 'status === "pending_admin"' },
     { key: "cost:approve-final", label: "Duyệt thanh toán bước cuối", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: false, enforcedBy: "FINAL_COST_STATUSES" },
     { key: "payroll:manage", label: "Tính và chốt kỳ lương", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: true, enforcedBy: 'parts[2] === "payroll"' },
     { key: "salary:config", label: "Cấu hình lương dự án", group: "Tiền", roles: ADMIN_AND_LEADERSHIP, projectScoped: true, enforcedBy: "canUpdateSalarySettings" },
@@ -68,10 +74,16 @@
 
     // ===== Vận hành & quản trị =====
     { key: "work-item:manage", label: "Việc ngoài dự án", group: "Vận hành & quản trị", roles: ["project-admin", "department-leadership", "project-manager", "project-leader", "project-support"], projectScoped: false, enforcedBy: '"work-items"' },
-    { key: "audit-log:read", label: "Xem nhật ký kiểm toán", group: "Vận hành & quản trị", roles: ADMIN_AND_LEADERSHIP, projectScoped: false, enforcedBy: 'parts[0] === "audit-logs"' },
-    { key: "system:backup", label: "Quản trị sao lưu", group: "Vận hành & quản trị", roles: ADMIN_AND_LEADERSHIP, projectScoped: false, enforcedBy: 'parts[2] === "backup"' },
+    // W2: sao lưu/phục hồi chỉ system-admin; BLĐ giữ quyền sao lưu cũ, project-admin bị thu.
+    { key: "system:backup", label: "Quản trị sao lưu", group: "Vận hành & quản trị", roles: SYSTEM_ADMIN_AND_LEADERSHIP, projectScoped: false, enforcedBy: 'parts[2] === "backup"' },
+    { key: "system:restore", label: "Phục hồi dữ liệu", group: "Vận hành & quản trị", roles: SYSTEM_ADMIN_ONLY, projectScoped: false, enforcedBy: "canRestoreSystemBackup" },
+    // Nhật ký kiểm toán: system-admin, Admin dự án và BLĐ đều đọc được.
+    { key: "audit-log:read", label: "Xem nhật ký kiểm toán", group: "Vận hành & quản trị", roles: ["system-admin", ...ADMIN_AND_LEADERSHIP], projectScoped: false, enforcedBy: 'parts[0] === "audit-logs"' },
     { key: "project:settings", label: "Cấu hình dự án", group: "Vận hành & quản trị", roles: ADMIN_AND_LEADERSHIP, projectScoped: false, enforcedBy: 'parts[2] === "settings"' },
-    { key: "user:manage", label: "Quản trị tài khoản", group: "Vận hành & quản trị", roles: ADMIN_ONLY, projectScoped: false, scopeNote: "PM tạo được Leader/Support", enforcedBy: "canManageUsers" },
+    // Tách quyền tài khoản khỏi quyền dự án: system-admin quản trị tài khoản,
+    // project-admin chỉ đọc danh mục thành viên để làm nghiệp vụ.
+    { key: "user:manage", label: "Quản trị tài khoản", group: "Vận hành & quản trị", roles: SYSTEM_ADMIN_ONLY, projectScoped: false, scopeNote: "PM tạo được Leader/Support", enforcedBy: "canManageUsers" },
+    { key: "user:read", label: "Xem danh mục tài khoản", group: "Vận hành & quản trị", roles: ACCOUNT_READERS, projectScoped: false, scopeNote: "chỉ đọc, không sửa", enforcedBy: 'parts[0] === "users" && method === "GET"' },
   ];
 
   const PERMISSION_GROUPS = [...new Set(PERMISSION_DOMAINS.map((item) => item.group))];
