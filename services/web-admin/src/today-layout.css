@@ -211,6 +211,9 @@ html.v3 #summaryView.today-organized #conversationGreeting .conversation-prefere
   width: 100%;
   min-width: 0;
   margin: 0;
+  border: 0;
+  border-radius: var(--today-radius-control);
+  background: transparent;
   overflow: visible;
 }
 html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary {
@@ -796,8 +799,8 @@ html.v3 #summaryView.today-organized .today-analysis-grid > .panel-pm {
   min-width: 0;
   max-width: 100%;
   margin: 0 !important;
-  border: 1px solid var(--today-frame);
-  border-radius: var(--today-radius-inner);
+  border: 1px solid var(--today-frame) !important;
+  border-radius: var(--today-radius-inner) !important;
   background: var(--panel, transparent);
   box-shadow: none;
 }
@@ -1160,6 +1163,44 @@ html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.st
 }
 html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-paused {
   color: #cbb8ff;
+}
+
+/* ui-v2.css khóa hình học card/nút bằng !important. Chỉ gỡ khóa trong Hôm nay. */
+html.v3 #summaryView.today-organized .today-project-open,
+html.v3 #summaryView.today-organized .today-projects-all,
+html.v3 #summaryView.today-organized .conversation-preferences-save,
+html.v3 #summaryView.today-organized #todayProjectsPager .small-button,
+html.v3 #summaryView.today-organized #todayProjectsPager select {
+  border-color: var(--today-control-frame) !important;
+  border-radius: var(--today-radius-control) !important;
+}
+html.v3 #summaryView.today-organized #myTodayCard .my-today-action {
+  border-radius: var(--today-radius-control) !important;
+}
+html.v3 #summaryView.today-organized #myTodayCard .my-today-action:not(.is-primary) {
+  border-color: var(--today-control-frame) !important;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid {
+  align-items: stretch;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid .panel-heading .eyebrow {
+  display: none;
+}
+html.v3 #summaryView.today-organized .today-chart-data {
+  min-width: 0;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted, #526273);
+}
+html.v3 #summaryView.today-organized .today-chart-data > summary {
+  min-height: 38px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+@media (max-width: 767px) {
+  html.v3 #summaryView.today-organized .today-chart-data > summary {
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

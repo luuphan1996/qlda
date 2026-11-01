@@ -8061,6 +8061,12 @@ function renderTodayAnalysisCharts() {
 function restoreTodayAnalysisPanels() {
   const grid = document.querySelector("#summaryView .dashboard-grid");
   if (!grid) return;
+  // Fallback trả nguyên bảng số liệu về panel cũ, không để disclosure của UI mới.
+  document.querySelectorAll("#todayAnalysis .today-chart-data").forEach((details) => {
+    const breakdown = details.querySelector("#statusBreakdown");
+    if (breakdown) details.before(breakdown);
+    details.remove();
+  });
   TODAY_ANALYSIS_PANELS.forEach((selector) => {
     const panel = document.querySelector(`#todayAnalysis ${selector}`);
     if (panel) grid.appendChild(panel);
@@ -8079,6 +8085,7 @@ function mountTodayAnalysis(host, section, card) {
     return null;
   }
   let details = existing;
+  const isNew = !details;
   if (!details) {
     details = document.createElement("details");
     details.id = "todayAnalysis";
@@ -8087,7 +8094,7 @@ function mountTodayAnalysis(host, section, card) {
       <summary>Phân tích danh mục</summary>
       <div class="today-analysis-grid"></div>
     `;
-    // Không tự mở sau khi dữ liệu làm mới: chỉ vẽ biểu đồ khi người dùng mở.
+    // Mở sẵn lần đầu; sau đó tôn trọng thao tác thu gọn của người dùng.
     details.addEventListener("toggle", () => {
       if (!details.open) return;
       renderTodayAnalysisCharts();
@@ -8101,8 +8108,24 @@ function mountTodayAnalysis(host, section, card) {
     const panel = document.querySelector(`#summaryView .dashboard-grid ${selector}`) || grid.querySelector(selector);
     if (panel && panel.parentElement !== grid) grid.appendChild(panel);
   });
-  const anchor = card ? card.nextElementSibling : section.nextElementSibling;
+  // Bảng đếm vẫn đầy đủ, mở khi cần; tránh lặp một danh sách dài dưới chú giải chart.
+  const breakdown = details.querySelector("#statusBreakdown");
+  if (breakdown && !breakdown.closest(".today-chart-data")) {
+    const disclosure = document.createElement("details");
+    disclosure.className = "today-chart-data";
+    const summary = document.createElement("summary");
+    summary.textContent = "Chi tiết số liệu trạng thái";
+    disclosure.appendChild(summary);
+    breakdown.before(disclosure);
+    disclosure.appendChild(breakdown);
+  }
+  // DOM cùng thứ tự đọc với CSS: lời chào → biểu đồ → thao tác → dự án.
+  const greeting = host.querySelector("#conversationGreeting");
+  const anchor = greeting?.parentElement === host
+    ? greeting.nextElementSibling
+    : (card?.parentElement === host ? card : section);
   if (details.parentElement !== host || details !== anchor) host.insertBefore(details, anchor);
+  if (isNew) details.open = true;
   return details;
 }
 
@@ -8176,10 +8199,10 @@ function renderOrganizedToday() {
   pageRows.forEach((item) => list.appendChild(todayProjectRow(item)));
   if (!rows.length) list.appendChild(todayProjectsEmptyState(model));
 
-  // Lời chào luôn đứng đầu; danh sách ngay sau đó, rồi thẻ "Hôm nay của tôi" (nếu có).
+  // Thao tác theo vai trò đứng trước danh sách; biểu đồ được mount ngay sau lời chào.
   const card = document.querySelector("#myTodayCard");
-  if (card && card.parentElement === host && card.previousElementSibling !== section) {
-    host.insertBefore(card, section.nextElementSibling);
+  if (card && card.parentElement === host && card.nextElementSibling !== section) {
+    host.insertBefore(card, section);
   }
   mountTodayAnalysis(host, section, card && card.parentElement === host ? card : null);
 }
