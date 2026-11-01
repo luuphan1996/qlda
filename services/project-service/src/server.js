@@ -13893,8 +13893,12 @@ async function syncPaymentEvidenceLinks(projectId, paymentRecordId, payload = {}
     );
   }
   if (ids.length) {
+    // Gửi/duyệt không xác nhận file vật lý còn tồn tại: giữ cảnh báo missing/lost đã có.
     await client.query(
-      "UPDATE file_attachments SET lifecycle_status='attached', attached_at=COALESCE(attached_at,NOW()) WHERE id = ANY($1::uuid[])",
+      `UPDATE file_attachments SET lifecycle_status='attached', attached_at=COALESCE(attached_at,NOW())
+       WHERE id = ANY($1::uuid[])
+         AND lifecycle_status IS DISTINCT FROM 'missing'
+         AND lifecycle_status IS DISTINCT FROM 'lost'`,
       [ids],
     );
   }

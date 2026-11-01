@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-02: Duyệt chứng từ thanh toán tùy chọn và push
+- Người dùng yêu cầu “Phần thanh toán không cần ràng buộc phần file đính kèm nữa nhé”, duyệt phương án bằng “Duyệt”, sau đó “push cho tôi nhé”.
+- Không file/file mất vật lý không chặn gửi/PM/duyệt cuối; vẫn giữ bảo vệ dự án/UUID/metadata, dòng chi tiết/quyền/trạng thái và kiểm tra dự toán/ngân sách. Giữ upload/xem/tham chiếu cũ, không giả lifecycle để làm health xanh; không mở rộng sang công tác phí.
+- Cho phép push nhánh sau kiểm chứng, không tự merge/deploy. Base/production hiện tại `ea8c432`; biên bản kiểm thử và ledger tại `contexte/thanh-toan-file-tuy-chon.md`.
+
 ## 2026-11-01: Cho phép push và mở Pull Request đợt ổn định UX
 - Người dùng: “tiến hành Pull nhé”, sau báo cáo nghiệm thu349 checks trên40280. Cho phép xuất bản bản sửa và mở PR, không tự merge/deploy.
 - Tạo nhánh riêng `fix/on-dinh-ux-tai-khoan` từ bản đã nghiệm thu, rebase lên `origin/main` sau merge PR21. Đã đối chiếu source web-admin không đổi so với snapshot nghiệm thu `4d05610`; PR chỉ chứa delta UX/tài liệu, không lặp lại mã backend/migration của PR21.
