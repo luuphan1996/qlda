@@ -12442,7 +12442,12 @@ function renderConstructionSubmitBlockers(blockers = []) {
   const anchor = document.querySelector("#constructionPlanStatus");
   let host = document.querySelector("#constructionSubmitBlockers");
   if (!blockers.length) { host?.remove(); return; }
-  if (!host && anchor) { host = document.createElement("div"); host.id = "constructionSubmitBlockers"; host.className = "construction-plan-fixes construction-submit-blockers"; anchor.insertAdjacentElement("afterend", host); }
+  if (!host && anchor) {
+    host = document.createElement("div"); host.id = "constructionSubmitBlockers"; host.className = "construction-plan-fixes construction-submit-blockers";
+    // Bố cục gọn đưa trạng thái vào tiêu đề; danh sách lỗi gửi duyệt nằm cùng hàng điều kiện, dưới thanh thao tác.
+    const compactHost = anchor.closest(".plan-compact")?.querySelector(".plan-status-actions");
+    if (compactHost) compactHost.appendChild(host); else anchor.insertAdjacentElement("afterend", host);
+  }
   if (!host) return;
   host.innerHTML = `<div class="construction-fix-head"><strong>Chưa đủ điều kiện gửi duyệt</strong><span>${blockers.length} việc phải xử lý</span></div>${blockers.map((item, index) => `<div class="construction-fix-row"><span class="construction-fix-where">${escapeHtml(item.itemNo ? `Dòng ${item.itemNo}` : "Toàn kế hoạch")}</span><span class="construction-fix-message">${escapeHtml(item.message)}</span>${item.itemNo ? `<button class="ghost-button compact-button" type="button" data-submit-blocker="${index}">Mở dòng</button>` : ""}</div>`).join("")}`;
   host.querySelectorAll("[data-submit-blocker]").forEach((button) => {
