@@ -559,42 +559,125 @@ html.v3 #summaryView.today-organized .today-project-deadline {
   overflow-wrap: anywhere;
 }
 
-/* Tiến độ: số căn phải, thanh luôn teal — không đỏ lặp cảnh báo. */
-html.v3 #summaryView.today-organized .today-project-grid > .progress {
+/* Tiến độ — đường ray đo tỉ lệ: nhãn % nổi bật, rail 12px có vạch 25/50/75
+   và con trỏ đúng vị trí. Số liệu do app đặt; CSS không tính lại phần trăm. */
+html.v3 #summaryView.today-organized .today-project-meter {
+  --today-meter-rail: 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  /* ui-v2.css tô nền .progress bằng !important; giữ cột này trung tính. */
+  background: transparent !important;
 }
-html.v3 #summaryView.today-organized .today-project-progress {
-  display: block;
-  color: var(--ink-2, #33475a);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.2;
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-caption {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 20px;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-project-progress {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #075b72;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  white-space: nowrap;
 }
-html.v3 #summaryView.today-organized .today-project-grid > .progress .progress-track {
+/* Không có tiến độ thì nhãn trung tính, không tô teal như một thành tích. */
+html.v3 #summaryView.today-organized .today-project-meter[data-progress-state="zero"] .today-project-progress {
+  border: 1px solid var(--today-control-frame);
+  background: var(--today-soft-surface);
+  color: var(--ink-2, #33475a);
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-meter .today-project-progress {
+  background: var(--primary, #2aa5bf);
+  color: #0b1418;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-rail {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+html.v3 #summaryView.today-organized .today-project-meter .progress-track {
   position: relative;
   width: 100%;
-  height: 4px;
+  height: var(--today-meter-rail);
   overflow: hidden;
-  border-radius: 2px;
-  background: var(--line, #dae2e8);
+  border: 1px solid color-mix(in srgb, var(--ink, #142033) 30%, var(--panel, #fff));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink, #142033) 6%, var(--panel, #fff)) !important;
+  transition: border-color 140ms ease;
 }
-html.v3 #summaryView.today-organized .today-project-grid > .progress .progress-fill {
+html.v3 #summaryView.today-organized .today-project-meter .progress-fill {
   height: 100%;
   max-width: 100%;
+  min-width: 0;
   border-radius: inherit;
-  background: var(--primary, #0a7fa0);
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--primary, #0a7fa0) !important;
+  transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
-html.v3 #summaryView.today-organized .today-project-grid > .progress .prog-overdue,
-html.v3 #summaryView.today-organized .today-project-grid > .progress .prog-due-soon,
-html.v3 #summaryView.today-organized .today-project-grid > .progress .prog-paused,
-html.v3 #summaryView.today-organized .today-project-grid > .progress .prog-completed {
-  background: var(--primary, #0a7fa0);
+html.v3 #summaryView.today-organized .today-project-meter .prog-overdue,
+html.v3 #summaryView.today-organized .today-project-meter .prog-due-soon,
+html.v3 #summaryView.today-organized .today-project-meter .prog-paused,
+html.v3 #summaryView.today-organized .today-project-meter .prog-completed {
+  background: var(--primary, #0a7fa0) !important;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.32;
+  transform: translateX(-50%);
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(1) { left: 25%; }
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(2) { left: 50%; }
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(3) { left: 75%; }
+/* Con trỏ là điểm đo thật: kẹp 5px mỗi đầu để không tràn khỏi rail. */
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-cursor {
+  position: absolute;
+  top: 50%;
+  left: clamp(5px, calc(var(--today-progress, 0) * 1%), calc(100% - 5px));
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ink, #142033);
+  border-radius: 50%;
+  background: var(--panel, #fff);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+html.v3 #summaryView.today-organized .today-project-meter[data-progress-state="zero"] .today-meter-cursor {
+  border-color: var(--muted, #526273);
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 1px;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-scale > span {
+  white-space: nowrap;
+}
+html.v3 #summaryView.today-organized .today-project-row:hover .today-project-meter .progress-track {
+  border-color: color-mix(in srgb, var(--primary, #0a7fa0) 70%, var(--panel, #fff));
 }
 
 html.v3 #summaryView.today-organized .today-project-grid > .actions {
@@ -1049,7 +1132,7 @@ html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap can
     font-weight: 500;
     line-height: 1.3;
   }
-  html.v3 #summaryView.today-organized .today-project-grid > .progress::before {
+  html.v3 #summaryView.today-organized .today-project-grid > .progress:not(.today-project-meter)::before {
     content: "Tiến độ";
     color: var(--muted, #526273);
     font-size: 11px;
@@ -1060,8 +1143,9 @@ html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap can
   html.v3 #summaryView.today-organized .today-project-deadline {
     font-size: 12px;
   }
-  html.v3 #summaryView.today-organized .today-project-progress {
-    font-size: 13px;
+  html.v3 #summaryView.today-organized .today-project-meter .today-project-progress {
+    font-size: 12px;
+    padding: 2px 6px;
   }
   html.v3 #summaryView.today-organized .today-project-guidance > summary {
     min-height: 44px;
@@ -1207,9 +1291,17 @@ html.v3 #summaryView.today-organized .today-chart-data > summary {
   html.v3 #summaryView.today-organized .today-project-filter,
   html.v3 #summaryView.today-organized .today-project-open,
   html.v3 #summaryView.today-organized .today-project-grid > .progress .progress-fill,
+  html.v3 #summaryView.today-organized .today-project-meter .progress-track,
   html.v3 #summaryView.today-organized .today-project-guidance > summary::after,
   html.v3 #summaryView.today-organized #todayAnalysis > summary::after,
   html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary::after {
     transition: none;
+  }
+}
+
+/* ui-v3.css ép transition 500ms bằng !important; tôn trọng giảm chuyển động. */
+@media (prefers-reduced-motion: reduce) {
+  html.v3 #summaryView.today-organized .today-project-meter .progress-fill {
+    transition: none !important;
   }
 }
