@@ -16946,7 +16946,7 @@ function isCurrentUserProjectManager(project = getSelectedProject()) {
 function canApproveDailyAttendance(project = getSelectedProject()) {
   if (!project) return false;
   if (["project-admin", "department-leadership"].includes(session?.user?.roleKey || "")) return true;
-  return isCurrentUserProjectManager(project);
+  return isCurrentUserProjectManager(project) || hasUserBusinessGrant("attendance.review_day", project.id);
 }
 
 function isCurrentUserProjectLeader(project = getSelectedProject()) {
@@ -17026,6 +17026,32 @@ function canApprovePaymentCost() {
   return hasFullProjectCostAccess() || ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
 }
 
+// Quyền bổ sung không được biến người nhận thành Admin hay mở tab lương.
+function hasUserBusinessGrant(permission, projectId = selectedProjectId) {
+  if (!["project-admin", "project-manager", "project-leader", "project-support"].includes(session?.user?.roleKey)) return false;
+  const id = String(projectId || "").toLowerCase();
+  if (!id) return false;
+  const grants = session?.user?.businessGrants || session?.user?.capabilities?.businessGrants || [];
+  return Array.isArray(grants) && grants.some((g) => g.permission === permission && String(g.projectId || "").toLowerCase() === id);
+}
+
+function ownsBusinessCostRequest(item = {}) {
+  const user = session?.user || {};
+  return Boolean((item.createdByCode && normalize(item.createdByCode) === normalize(user.employeeCode || ""))
+    || (item.createdByUsername && normalize(item.createdByUsername) === normalize(user.username || "")));
+}
+
+function hasCustomCostReview(kind, stage, item = {}) {
+  if (ownsBusinessCostRequest(item)) return false;
+  const type = ["leader", "travel"].includes(kind) ? "travel" : "payment";
+  return hasUserBusinessGrant(`cost.${type}.${stage === "final" ? "final_review" : "pm_review"}`);
+}
+
+function isFinalCostStage(kind, item = {}) {
+  return isPaymentAdmin() || (["payment", "leader"].includes(kind)
+    && item.status === "pending_admin" && hasCustomCostReview(kind, "final", item));
+}
+
 function isPaymentAdmin() {
   return ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
 }
@@ -17043,8 +17069,9 @@ function currentUserCreatorKey() {
   return normalize(`${user.employeeCode || ""} ${user.fullName || ""} ${user.username || ""}`);
 }
 
-function canViewPaymentItem(item = {}) {
+function canViewPaymentItem(item = {}, kind = "payment") {
   if (isPaymentAdmin() || isPaymentPm()) return true;
+  if (item.status !== "draft" && (hasCustomCostReview(kind, "pm", item) || hasCustomCostReview(kind, "final", item))) return true;
   if (!hasLeaderOnlyCostAccess()) return false;
   const creator = getPaymentCreatorKey(item);
   const current = currentUserCreatorKey();
@@ -17145,11 +17172,11 @@ function getLeaderCostStatusClass(status = "") {
 }
 
 function canPmApproveLeaderCost(item = {}) {
-  return isPaymentPm() && (["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item));
+  return (isPaymentPm() || hasCustomCostReview("leader", "pm", item)) && (["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item));
 }
 
 function canAdminApproveLeaderCost(item = {}) {
-  return isPaymentAdmin() && item.status === "pending_admin";
+  return (isPaymentAdmin() || hasCustomCostReview("leader", "final", item)) && item.status === "pending_admin";
 }
 
 function canApproveLeaderCostItem(item = {}) {
@@ -17158,8 +17185,7 @@ function canApproveLeaderCostItem(item = {}) {
 
 function canRejectLeaderCostItem(item = {}) {
   if (isPaymentAdmin()) return item.status === "pending_admin";
-  if (isPaymentPm()) return ["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item);
-  return false;
+  return canApproveLeaderCostItem(item);
 }
 
 function canSubmitLeaderCostItem(item = {}) {
@@ -17170,14 +17196,13 @@ function canSubmitLeaderCostItem(item = {}) {
 
 function canApprovePaymentItem(item = {}) {
   if (isPaymentAdmin()) return item.status === "pending_admin";
-  if (isPaymentPm()) return ["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item);
-  return false;
+  if (isPaymentPm() && (["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item))) return true;
+  return (item.status === "pending_admin" && hasCustomCostReview("payment", "final", item))
+    || ((["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item)) && hasCustomCostReview("payment", "pm", item));
 }
 
 function canRejectPaymentItem(item = {}) {
-  if (isPaymentAdmin()) return item.status === "pending_admin";
-  if (isPaymentPm()) return ["pending_pm", "pending"].includes(item.status) || isReturnedFromAdmin(item);
-  return false;
+  return canApprovePaymentItem(item);
 }
 
 function canEditPaymentItem(item = {}) {
@@ -17215,7 +17240,7 @@ function canManuallyAddProjectStaff(project = getSelectedProject()) {
 }
 
 function canEditAttendanceFromTracklist() {
-  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
+  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey) || hasUserBusinessGrant("attendance.update");
 }
 
 function canManageSalaryCost(item = {}) {
@@ -17613,7 +17638,7 @@ function renderLeaderCosts() {
   const empty = document.querySelector("#leaderCostEmptyState");
   if (!list) return;
   const month = getSelectedCostMonth();
-  const items = readCostStore().leader.filter((item) => costRequestMatchesProject(item) && item.month === month && canViewPaymentItem(item));
+  const items = readCostStore().leader.filter((item) => costRequestMatchesProject(item) && item.month === month && canViewPaymentItem(item, "leader"));
   if (!items.length) {
     list.innerHTML = "";
     if (empty) empty.style.display = "block";
@@ -21326,7 +21351,8 @@ function renderUserAdmin() {
 }
 
 function switchUserAdminTab(tab = "directory") {
-  const selected = tab === "permissions" ? "permissions" : "directory";
+  const selected = tab === "business-access" && ["project-admin", "department-leadership"].includes(session?.user?.roleKey)
+    ? "business-access" : tab === "permissions" ? "permissions" : "directory";
   document.querySelectorAll("[data-user-admin-tab]").forEach((button) => {
     const active = button.dataset.userAdminTab === selected;
     button.classList.toggle("active", active);
