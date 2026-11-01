@@ -2150,3 +2150,625 @@ html.v3 #detailTasksPanel .task-list-title > .eyebrow {
 html.v3 #detailTasksPanel .task-list-title > h3 {
   margin-top: 0;
 }
+
+/* 12. TAB KẾ HOẠCH — BẢN GỌN (plan-compact) --------------------------------
+   Chỉ áp cho section.project-plan-page.plan-compact do app.js dựng. Không
+   phụ thuộc .management-detail, không đổi bảng WBS/Gantt, không đụng giao
+   diện cũ. Bố cục: tiêu đề + phiên bản/PDF/menu phụ → thanh sửa & lưu →
+   dải điều kiện gửi duyệt → bộ xem bảng/biểu đồ → bảng & Gantt → hướng dẫn.
+   Màu và viền lấy từ token --v3-*; không thêm animation.                    */
+
+html.ui-new .project-plan-page.plan-compact {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: clamp(12px, 0.9vw, 20px) !important;
+  background: var(--v3-surface) !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+}
+
+/* 12a. Tiêu đề: tên kế hoạch thật + hàng điều khiển gọn --------------------- */
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start !important;
+  gap: 8px 16px !important;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 0 10px !important;
+  border: 0 !important;
+  background: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading > div:first-child {
+  min-width: 0;
+}
+
+/* Nhãn nhỏ "Kế hoạch dự án" chỉ bỏ ở bản gọn, các tab khác giữ nguyên. */
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .eyebrow {
+  display: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading h3 {
+  margin: 0 !important;
+  font-size: clamp(16px, calc(9px + 0.55vw), 19px) !important;
+  line-height: 1.32 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  color: var(--v3-ink) !important;
+  overflow-wrap: anywhere;
+}
+
+/* Trạng thái nằm ngay dưới tên, không còn là một hộp riêng. */
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .construction-status {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-height: 0;
+  margin: 4px 0 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--v3-muted);
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .construction-status > strong {
+  display: inline;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--v3-ink-2);
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .construction-status > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--v3-accent) 34%, var(--v3-border));
+  border-radius: 999px;
+  background: var(--v3-accent-soft);
+  color: var(--v3-accent-ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+html.ui-new .project-plan-page.plan-compact[data-plan-status="rejected"] .project-plan-heading .construction-status > span,
+html.ui-new .project-plan-page.plan-compact[data-plan-status="superseded"] .project-plan-heading .construction-status > span {
+  border-color: color-mix(in srgb, var(--v3-late-ink) 34%, var(--v3-border));
+  background: var(--v3-late-bg);
+  color: var(--v3-late-ink);
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .construction-status > small {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--v3-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Có kế hoạch: select đã nói phiên bản, bỏ nhãn "Phiên bản V…" lặp lại.
+   Bản nháp: select đã nói "Nháp", bỏ luôn span trạng thái. Lý do vẫn đọc được. */
+html.ui-new .project-plan-page.plan-compact[data-plan-status]:not([data-plan-status="empty"]) .project-plan-heading .construction-status > strong {
+  display: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact[data-plan-status="draft"] .project-plan-heading .construction-status > span {
+  display: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 150px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  background: var(--v3-surface);
+  color: var(--v3-ink);
+}
+
+html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions > .ghost-button {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+/* 12b. Menu native (details) trong tiêu đề và thanh sửa --------------------- */
+
+html.ui-new .project-plan-page.plan-compact .panel-actions > details,
+html.ui-new .project-plan-page.plan-compact .construction-toolbar details {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+html.ui-new .project-plan-page.plan-compact .panel-actions > details[open],
+html.ui-new .project-plan-page.plan-compact .construction-toolbar details[open] {
+  z-index: 80;
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--v3-border);
+  border-radius: 10px;
+  background: var(--v3-surface);
+  color: var(--v3-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Mũi tên vẽ bằng CSS, không dùng ký tự/emoji. */
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(45deg);
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel)[open] > summary {
+  background: var(--v3-raised);
+  border-color: var(--v3-accent);
+  color: var(--v3-accent-ink);
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel)[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary:hover {
+  background: var(--v3-raised);
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary:focus-visible {
+  outline: 2px solid var(--v3-accent);
+  outline-offset: 2px;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 8px;
+  background: var(--v3-surface);
+  border: 1px solid var(--v3-border);
+  border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(16, 32, 51, .13), 0 2px 6px rgba(16, 32, 51, .07);
+  overflow: visible;
+}
+
+/* Excel bám mép trái, "Thao tác khác" bám mép phải để không rơi khỏi màn hình. */
+html.ui-new .project-plan-page.plan-compact .plan-compact-more .plan-compact-menu {
+  left: auto;
+  right: 0;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-excel .plan-compact-menu {
+  left: 0;
+  right: auto;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-menu :is(button, .ghost-button, .primary-button) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--v3-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-menu :is(button, .ghost-button, .primary-button):hover:not(:disabled) {
+  background: var(--v3-raised);
+  color: var(--v3-ink);
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-menu .danger {
+  color: var(--v3-late-ink);
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-menu :is(button, .ghost-button, .primary-button):disabled {
+  background: transparent;
+  color: var(--v3-muted);
+  opacity: .7;
+  cursor: not-allowed;
+}
+
+/* 12c. Thanh sửa + lưu, rồi dải điều kiện gửi duyệt ------------------------ */
+
+html.ui-new .project-plan-page.plan-compact .plan-status-actions {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--v3-rule);
+  background: none;
+  overflow: visible;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-edit,
+html.ui-new .project-plan-page.plan-compact .plan-compact-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-save {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-toolbar :is(.primary-button, .ghost-button) {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+/* "Lập kế hoạch từng bước" là đường vào phụ trong bản gọn: viền, không tô
+   primary; "Lưu bản nháp" giữ nguyên primary theo trạng thái nháp. */
+html.ui-new .project-plan-page.plan-compact .plan-compact-edit #constructionWizardBtn {
+  background: var(--v3-surface) !important;
+  border: 1px solid var(--v3-border) !important;
+  color: var(--v3-ink-2) !important;
+  box-shadow: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-compact-edit #constructionWizardBtn:hover:not(:disabled) {
+  background: var(--v3-raised) !important;
+  border-color: var(--v3-accent) !important;
+  color: var(--v3-accent-ink) !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-readiness,
+html.ui-new .project-plan-page.plan-compact .construction-readiness.warning {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 7px 10px !important;
+  border: 1px solid color-mix(in srgb, var(--v3-late-ink) 36%, var(--v3-border)) !important;
+  border-radius: 10px !important;
+  background: var(--v3-late-bg) !important;
+  color: var(--v3-late-ink) !important;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-readiness.is-ready {
+  border-color: color-mix(in srgb, var(--v3-done-ink) 38%, var(--v3-border)) !important;
+  background: var(--v3-done-bg) !important;
+  color: var(--v3-done-ink) !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-readiness > strong {
+  display: inline;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: normal;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-readiness > span {
+  color: inherit;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-readiness > ul {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin: 2px 0 0;
+  padding: 0 0 0 18px;
+}
+
+html.ui-new .project-plan-page.plan-compact .construction-readiness li {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 12d. Bộ xem bảng/biểu đồ: giữ nguyên hành vi, chỉ gọn lại ----------------- */
+
+html.ui-new .project-plan-page.plan-compact .plan-display-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-height: 0;
+  margin: 12px 0 10px !important;
+  padding: 0 !important;
+  border: 0;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-display-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: auto !important;
+  padding: 3px !important;
+  background: var(--v3-raised) !important;
+  border: 1px solid var(--v3-border) !important;
+  border-radius: 10px !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-display-modes .ghost-button {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--v3-muted) !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-display-modes .ghost-button[aria-pressed="true"] {
+  background: var(--v3-surface) !important;
+  color: var(--v3-ink) !important;
+  box-shadow: 0 1px 2px rgba(20, 32, 51, .12) !important;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-detail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--v3-muted);
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-detail-toggle input {
+  width: 16px;
+  height: 16px;
+}
+
+html.ui-new .project-plan-page.plan-compact #planExpandBtn {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+/* 12e. Hướng dẫn (đã chuyển xuống dưới bảng) + lỗi biểu mẫu ---------------- */
+
+html.ui-new .project-plan-page.plan-compact .plan-display-help {
+  margin: 12px 0 0 !important;
+  padding: 0 !important;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  color: var(--v3-muted);
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-display-help > summary {
+  padding: 6px 0 !important;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--v3-ink-2);
+  cursor: pointer;
+}
+
+html.ui-new .project-plan-page.plan-compact .plan-display-help p {
+  max-width: 76ch;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--v3-muted);
+}
+
+html.ui-new .project-plan-page.plan-compact #constructionPlanError {
+  margin: 10px 0 0 !important;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 12f. Co giãn: 320 → 4K. Không chiều cao cố định, không cắt chữ cảnh báo. -- */
+
+@media (max-width: 900px) {
+  html.ui-new .project-plan-page.plan-compact .project-plan-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
+  html.ui-new .project-plan-page.plan-compact {
+    padding: 12px !important;
+    border-radius: 10px !important;
+  }
+  html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions {
+    width: 100%;
+    gap: 8px;
+  }
+  html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions select {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+  html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary {
+    min-height: 44px;
+    padding: 0 10px;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-compact-edit,
+  html.ui-new .project-plan-page.plan-compact .plan-compact-save {
+    width: 100%;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-compact-save {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+  html.ui-new .project-plan-page.plan-compact .construction-toolbar :is(.primary-button, .ghost-button) {
+    min-height: 40px;
+    height: 40px;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-display-modes {
+    width: 100% !important;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-display-modes .ghost-button {
+    flex: 1 1 0;
+    min-height: 34px !important;
+    height: 34px !important;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-detail-toggle {
+    height: auto;
+    min-height: 36px;
+    margin-left: 0;
+  }
+  html.ui-new .project-plan-page.plan-compact #planExpandBtn {
+    margin-left: auto;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-compact-menu {
+    max-width: calc(100vw - 20px);
+  }
+  /* Trên điện thoại “Thao tác khác” xuống dòng ở mép trái: mở menu sang phải để không tràn. */
+  html.ui-new .project-plan-page.plan-compact .plan-compact-more .plan-compact-menu {
+    left: 0;
+    right: auto;
+  }
+}
+
+@media (max-width: 400px) {
+  html.ui-new .project-plan-page.plan-compact .construction-toolbar :is(.primary-button, .ghost-button) {
+    height: auto;
+    min-height: 40px;
+    padding: 7px 10px;
+    text-align: left;
+    white-space: normal;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-display-modes .ghost-button {
+    padding: 0 8px !important;
+    font-size: 11.5px !important;
+  }
+  html.ui-new .project-plan-page.plan-compact .plan-compact-menu {
+    min-width: 180px;
+  }
+}
+
+@media (min-width: 1920px) {
+  html.ui-new .project-plan-page.plan-compact {
+    padding: 20px !important;
+  }
+}
+
+@media (min-width: 2560px) {
+  html.ui-new .project-plan-page.plan-compact {
+    padding: 24px !important;
+  }
+  html.ui-new .project-plan-page.plan-compact .project-plan-heading h3 {
+    font-size: 20px !important;
+  }
+  html.ui-new .project-plan-page.plan-compact .construction-toolbar :is(.primary-button, .ghost-button),
+  html.ui-new .project-plan-page.plan-compact .project-plan-heading .panel-actions > .ghost-button {
+    height: 40px;
+    min-height: 40px;
+  }
+  html.ui-new .project-plan-page.plan-compact :is(.plan-compact-more, .plan-compact-excel) > summary {
+    min-height: 40px;
+  }
+}
+
+/* 12g. Cờ ẩn do quyền/trạng thái phải thắng mọi layout ở trên -------------- */
+
+html.ui-new .project-plan-page.plan-compact .is-hidden {
+  display: none !important;
+}
+
+html.ui-new .project-plan-page.plan-compact :is(.plan-compact-edit, .plan-compact-save):empty {
+  display: none;
+}
