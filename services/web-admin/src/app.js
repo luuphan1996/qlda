@@ -4514,7 +4514,10 @@ async function openProjectDetail(projectId, updateRoute = true, preferredTab = "
   // /startup chạy song song với việc dựng khung: tên dự án, chip tiến độ (lấy từ
   // danh sách dự án đã tải) và trạng thái "đang tải" hiện ngay, số của dự án
   // trước bị xoá ngay — không còn đứng chờ một vòng request mới bắt đầu vẽ.
-  const startupPromise = fetchProjectStartup(projectId, { fresh: true });
+  const startupPromise = Promise.all([
+    fetchProjectStartup(projectId, { fresh: true }),
+    refreshSessionUserFromServer(),
+  ]).then(([startup]) => startup);
   const switchingProject = selectedProjectId !== projectId;
   resetProjectDetailData(projectId);
   selectedProjectId = projectId;
@@ -17052,6 +17055,17 @@ function isFinalCostStage(kind, item = {}) {
     && item.status === "pending_admin" && hasCustomCostReview(kind, "final", item));
 }
 
+let businessReviewBudgetSnapshot = null;
+async function loadBusinessReviewBudget(kind, item) {
+  if (!["payment", "leader"].includes(kind) || isPaymentAdmin() || !isFinalCostStage(kind, item)) return;
+  const projectId = selectedProjectId, actorId = session?.user?.id;
+  const query = new URLSearchParams({ costType: kind === "leader" ? "leader" : "payments", excludeId: item.id });
+  const data = await requestJson(`${API_BASE_URL}/${projectId}/cost-review-budget?${query}`);
+  if (selectedProjectId !== projectId || session?.user?.id !== actorId) throw new Error("Đã chuyển tài khoản hoặc dự án. Vui lòng mở lại hồ sơ.");
+  if (!data?.spentByEstimateRowId || typeof data.spentByEstimateRowId !== "object") throw new Error("Không tải được số đã dùng theo dự toán.");
+  businessReviewBudgetSnapshot = { projectId, actorId, excludeId: item.id, spent: data.spentByEstimateRowId };
+}
+
 function isPaymentAdmin() {
   return ["project-admin", "department-leadership"].includes(session?.user?.roleKey);
 }
@@ -17160,7 +17174,7 @@ async function deleteCostRequestUi(route, label, item = {}) {
 }
 
 function canCreatorReviseRejectedItem(item = {}) {
-  return isReturnedFromPm(item) && canCreatePaymentCost() && canViewPaymentItem(item);
+  return isReturnedFromPm(item) && canCreatePaymentCost() && ownsBusinessCostRequest(item);
 }
 
 function getLeaderCostStatusLabel(status = "") {
@@ -18377,6 +18391,11 @@ function getEquipmentEstimateRowId() {
 }
 
 function getEstimateSpentMap(excludeId = "") {
+  const snapshot = businessReviewBudgetSnapshot;
+  if (excludeId && !isPaymentAdmin() && snapshot?.excludeId === excludeId
+    && snapshot.projectId === selectedProjectId && snapshot.actorId === session?.user?.id) {
+    return new Map(Object.entries(snapshot.spent).map(([id, amount]) => [id, Number(amount)]));
+  }
   const store = readCostStore();
   const map = new Map();
   const equipmentEstimateRowId = getEquipmentEstimateRowId();
@@ -18993,9 +19012,9 @@ function renderPaymentApprovalRows(paymentId, kind = "payment") {
     // dòng. Trạng thái hồ sơ trong DB là nguồn chuẩn; không được báo lại là chưa
     // duyệt chỉ vì metadata dòng của phiên bản cũ bị thiếu.
     const lineApproved = target.item.status === "approved"
-      || (isPaymentAdmin() ? line.adminApproved : line.pmApproved);
+      || (isFinalCostStage(kind, target.item) ? line.adminApproved : line.pmApproved);
     const canApproveLine = ["payment", "leader"].includes(kind) && !lineApproved;
-    const estimateControl = isPaymentAdmin()
+    const estimateControl = isFinalCostStage(kind, target.item)
       ? `<select class="table-inline-input" data-approval-field="estimateRowId"><option value="">Chọn mục dự toán</option>${options}</select>`
       : `<span class="muted-text">${escapeHtml(line.estimateRowLabel || "Admin sẽ gán")}</span>`;
     return `
@@ -19006,8 +19025,8 @@ function renderPaymentApprovalRows(paymentId, kind = "payment") {
         <td><strong>${formatMoney(amount)} đ</strong></td>
         <td>${escapeHtml(line.note || "-")}</td>
         <td>${estimateControl}</td>
-        <td><strong data-approval-field="remaining" class="${remaining < 0 ? "cost-negative" : ""}">${isPaymentAdmin() && effectiveEstimateRowId ? `${formatMoney(remaining)} đ` : "-"}</strong></td>
-        <td>${isPaymentAdmin() ? `<textarea class="table-inline-input approval-explain-input" data-approval-field="explanation" placeholder="Bắt buộc nếu âm ngân sách">${escapeHtml(line.approvalExplanation || "")}</textarea>` : escapeHtml(line.approvalExplanation || "-")}</td>
+        <td><strong data-approval-field="remaining" class="${remaining < 0 ? "cost-negative" : ""}">${isFinalCostStage(kind, target.item) && effectiveEstimateRowId ? `${formatMoney(remaining)} đ` : "-"}</strong></td>
+        <td>${isFinalCostStage(kind, target.item) ? `<textarea class="table-inline-input approval-explain-input" data-approval-field="explanation" placeholder="Bắt buộc nếu âm ngân sách">${escapeHtml(line.approvalExplanation || "")}</textarea>` : escapeHtml(line.approvalExplanation || "-")}</td>
         <td>${lineApproved
           ? '<span class="status-pill status-active">Đã duyệt</span>'
           : canApproveLine ? '<button class="primary-button" type="button" data-approval-line-action="approve">Duyệt dòng</button>' : "-"}</td>
@@ -19057,8 +19076,8 @@ async function openPaymentApprovalModal(paymentId, kind = "payment") {
     alert("Bạn không có quyền duyệt khoản thanh toán này.");
     return;
   }
-  if (kind !== "payment" && !canApprovePaymentCost()) {
-    alert("Chỉ PM/Admin mới được duyệt.");
+  if (kind === "leader" ? !canApproveLeaderCostItem(target.item) : kind !== "payment" && !canApprovePaymentCost()) {
+    alert("Bạn không có quyền duyệt bước này.");
     return;
   }
   if (["salary", "equipment"].includes(kind) && !canApproveScheduledCost(target.item)) {
@@ -19067,17 +19086,22 @@ async function openPaymentApprovalModal(paymentId, kind = "payment") {
     paymentApprovalTargetKind = "payment";
     return;
   }
+  await refreshSessionUserFromServer();
+  await loadBusinessReviewBudget(kind, target.item);
   renderPaymentApprovalRows(paymentId, kind);
   openCostPopup("#paymentApprovalModal", "[data-approval-field='estimateRowId']");
   refreshPaymentApprovalRemaining();
 }
 
 async function approvePaymentApprovalLine(lineIndex) {
+  await refreshSessionUserFromServer();
   const target = getApprovalTarget();
+  const allowed = paymentApprovalTargetKind === "leader" ? canApproveLeaderCostItem(target.item) : canApprovePaymentItem(target.item);
+  if (!allowed) throw new Error("Bạn không còn quyền duyệt bước này. Vui lòng mở lại hồ sơ.");
   const line = target.lines?.[lineIndex];
   const row = document.querySelector(`#paymentApprovalRows tr[data-approval-line-index="${lineIndex}"]`);
   if (!target.item || !line || !row || !["payment", "leader"].includes(paymentApprovalTargetKind)) return;
-  const isAdminStage = isPaymentAdmin();
+  const isAdminStage = isFinalCostStage(paymentApprovalTargetKind, target.item);
   const nextLine = { ...line };
   if (isAdminStage) {
     const estimateRowId = row.querySelector("[data-approval-field='estimateRowId']")?.value || "";
@@ -19137,8 +19161,8 @@ async function confirmPaymentApproval() {
     alert("Bạn không có quyền duyệt khoản thanh toán này.");
     return;
   }
-  if (paymentApprovalTargetKind !== "payment" && !canApprovePaymentCost()) {
-    alert("Chỉ PM/Admin mới được duyệt chi phí.");
+  if (paymentApprovalTargetKind === "leader" ? !canApproveLeaderCostItem(targetItem) : paymentApprovalTargetKind !== "payment" && !canApprovePaymentCost()) {
+    alert("Bạn không có quyền duyệt bước này.");
     return;
   }
   if (["salary", "equipment"].includes(paymentApprovalTargetKind) && !canApproveScheduledCost(targetItem)) {
@@ -19251,6 +19275,7 @@ async function confirmPaymentApproval() {
 }
 
 async function rejectPaymentApproval() {
+  await refreshSessionUserFromServer();
   const store = readCostStore();
   const collectionMap = { salary: store.salary, equipment: store.equipment, leader: store.leader, payment: store.payments };
   const collection = collectionMap[paymentApprovalTargetKind] || store.payments;
@@ -19272,7 +19297,7 @@ async function rejectPaymentApproval() {
     return;
   }
   if (paymentApprovalTargetKind === "leader") {
-    const action = isPaymentAdmin() ? "admin-review" : "pm-review";
+    const action = isFinalCostStage("leader", targetItem) ? "admin-review" : "pm-review";
     await requestJson(`${API_BASE_URL}/${selectedProjectId}/travel-cost-requests/${encodeURIComponent(targetItem.id)}/${action}`, {
       method: "POST",
       body: JSON.stringify({ decision: "reject", reason: reason.trim() }),
@@ -19283,7 +19308,7 @@ async function rejectPaymentApproval() {
     Toast.success("Đã trả lại công tác phí.");
     return;
   }
-  const action = isPaymentAdmin() ? "admin-review" : "pm-review";
+  const action = isFinalCostStage("payment", targetItem) ? "admin-review" : "pm-review";
   await requestJson(`${API_BASE_URL}/${selectedProjectId}/payment-requests/${encodeURIComponent(targetItem.id)}/${action}`, {
     method: "POST",
     body: JSON.stringify({ decision: "reject", reason: reason.trim() }),
@@ -19942,8 +19967,8 @@ function renderPaymentDetailLayout(item = {}, lineIndex = 0, fileIndex = 0) {
   const safeFileIndex = Math.min(Math.max(Number(fileIndex) || 0, 0), Math.max(files.length - 1, 0));
   const file = files[safeFileIndex] || null;
   const canInlineEdit = canEditPaymentItem(item);
-  const canPmApproveLine = isPaymentPm() && !isPaymentAdmin() && canApprovePaymentItem(item);
-  const canAdminApprove = isPaymentAdmin() && canApprovePaymentItem(item);
+  const canAdminApprove = isFinalCostStage("payment", item) && canApprovePaymentItem(item);
+  const canPmApproveLine = !canAdminApprove && canApprovePaymentItem(item);
   const approvalMeta = getPaymentDetailApprovalMeta(item, safeLineIndex, line.estimateRowId || "");
   const remainingLabel = approvalMeta.remaining === null ? "-" : `${formatMoney(approvalMeta.remaining)} đ`;
   const approvedCount = lines.filter((entry) => entry.pmApproved).length;
@@ -20161,8 +20186,18 @@ async function deleteSalaryCost(id = "") {
   renderCostModule();
 }
 
-function openCostDetail(kind, id, lineIndex = 0) {
+async function openCostDetail(kind, id, lineIndex = 0) {
   const store = readCostStore();
+  const projectId = selectedProjectId;
+  if (["payment", "leader"].includes(kind)) {
+    const item = (kind === "payment" ? store.payments : store.leader).find((entry) => entry.id === id);
+    if (!item) return;
+    try {
+      await refreshSessionUserFromServer();
+      await loadBusinessReviewBudget(kind, item);
+    } catch (error) { Toast.error(error.message); return; }
+    if (selectedProjectId !== projectId) return;
+  }
   const title = document.querySelector("#costDetailTitle");
   const body = document.querySelector("#costDetailBody");
   const modal = document.querySelector("#costDetailModal");
@@ -20246,9 +20281,9 @@ function openCostDetail(kind, id, lineIndex = 0) {
     const lines = getPaymentDetailLines(item);
     // Khi người duyệt mở lại hồ sơ đang xử lý dở, đi thẳng tới dòng chưa duyệt
     // đầu tiên thay vì luôn quay về dòng 1 đã hoàn tất.
-    const pendingLineIndex = isPaymentAdmin() && item.status === "pending_admin"
+    const pendingLineIndex = isFinalCostStage("payment", item) && item.status === "pending_admin"
       ? lines.findIndex((line) => !line.adminApproved)
-      : isPaymentPm() && ["pending", "pending_pm"].includes(item.status)
+      : canApprovePaymentItem(item) && ["pending", "pending_pm"].includes(item.status)
         ? lines.findIndex((line) => !line.pmApproved)
         : -1;
     const initialLineIndex = Number(lineIndex) === 0 && pendingLineIndex > 0 ? pendingLineIndex : lineIndex;
@@ -20298,7 +20333,7 @@ function saveCurrentPaymentDetailApproval({ silent = false } = {}) {
   const item = store.payments.find((entry) => entry.id === host.dataset.id);
   const lineIndex = Number(host.dataset.lineIndex || 0);
   const line = item?.lines?.[lineIndex];
-  if (!item || !line || !isPaymentAdmin()) return null;
+  if (!item || !line || !isFinalCostStage("payment", item)) return null;
   const estimateRowId = host.querySelector("[data-payment-detail-approval='estimateRowId']")?.value || "";
   const explanation = host.querySelector("[data-payment-detail-approval='explanation']")?.value.trim() || "";
   if (!estimateRowId) {
@@ -20332,7 +20367,9 @@ function saveCurrentPaymentDetailLine() {
   const item = store.payments.find((entry) => entry.id === host.dataset.id);
   const lineIndex = Number(host.dataset.lineIndex || 0);
   const line = item?.lines?.[lineIndex];
-  if (!item || !line || !canEditPaymentItem(item)) return null;
+  if (!item || !line) return null;
+  // Người chỉ được giao duyệt không được sửa lại số tiền/nội dung dòng.
+  if (!canEditPaymentItem(item)) return canApprovePaymentItem(item) ? { item, lineIndex } : null;
   const description = host.querySelector("[data-payment-detail-field='description']")?.value.trim() || "";
   const quantity = Number(host.querySelector("[data-payment-detail-field='quantity']")?.value || 0);
   const unitPrice = Number(host.querySelector("[data-payment-detail-field='unitPrice']")?.value || 0);
@@ -20354,12 +20391,13 @@ function saveCurrentPaymentDetailLine() {
 }
 
 async function approveCurrentPaymentDetailLine() {
+  await refreshSessionUserFromServer();
   const saved = saveCurrentPaymentDetailLine();
   if (!saved) return;
   const store = readCostStore();
   const item = store.payments.find((entry) => entry.id === saved.item.id);
   const lineIndex = saved.lineIndex;
-  if (!item || !isPaymentPm() || isPaymentAdmin()) return;
+  if (!item || !canApprovePaymentItem(item) || isFinalCostStage("payment", item)) return;
   const line = item.lines?.[lineIndex];
   if (!line) return;
   let updated;
@@ -20387,13 +20425,14 @@ async function approveCurrentPaymentDetailLine() {
 }
 
 async function approvePaymentFromDetail() {
+  await refreshSessionUserFromServer();
   const savedLine = saveCurrentPaymentDetailLine();
   if (!savedLine) return;
   const savedApproval = saveCurrentPaymentDetailApproval();
   if (!savedApproval) return;
   const store = readCostStore();
   const item = store.payments.find((entry) => entry.id === savedLine.item.id);
-  if (!item || !isPaymentAdmin() || !canApprovePaymentItem(item)) return;
+  if (!item || !isFinalCostStage("payment", item) || !canApprovePaymentItem(item)) return;
   const lineIndex = savedLine.lineIndex;
   const line = item.lines?.[lineIndex];
   if (!line) return;

@@ -32,7 +32,7 @@
   const labelOf = key => { const l = permList().find(p => p.key === key); return l ? (l.label || l.key) : key; };
   const roleName = key => { const r = roleList().find(x => norm(x.key) === norm(key)); return r ? (r.name || r.key) : (key || "—"); };
   function baselineKeys() {
-    if (S.view && Array.isArray(S.view.baseline) && S.view.baseline.length) return S.view.baseline.slice();
+    if (S.view && norm(S.roleKey) === norm(S.view.roleKey) && Array.isArray(S.view.baseline) && S.view.baseline.length) return S.view.baseline.slice();
     const r = roleList().find(x => norm(x.key) === norm(S.roleKey));
     return r && Array.isArray(r.permissions) ? r.permissions.slice() : [];
   }
@@ -279,6 +279,7 @@
     const t = ev.target;
     const btn = t && t.closest ? t.closest(`[data-user-admin-tab="${TAB}"]`) : null;
     if (!btn) return;
+    if (typeof switchUserAdminTab === "function") switchUserAdminTab(TAB);
     schedule();
     activate();
   }, true);
