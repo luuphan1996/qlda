@@ -1,11 +1,28 @@
 /*
  * Tab "Phân quyền theo nhân sự": cấp quyền bổ sung theo người và dự án.
  * Nạp sau app.js; chỉ dùng các API đã chốt của identity service.
+ *
+ * Hợp đồng với app.js (một chủ sở hữu duy nhất cho việc ẩn/hiện):
+ *  - app.switchUserAdminTab() bật/tắt .is-hidden và aria-selected cho mọi panel,
+ *    rồi phát CustomEvent "qlda:user-admin-tabchange" với detail { tab }.
+ *  - Module chỉ thêm nút + section, giữ nguyên .is-hidden, và chỉ nạp dữ liệu
+ *    khi route đang là #/users VÀ tab đang được chọn VÀ người dùng có quyền xem.
+ *  - Không có polling, không gọi API trong MutationObserver/rAF.
  */
 (function () {
   "use strict";
   const TAB = "business-access", VIEW_ROLES = ["project-admin", "department-leadership"], PAGE_SIZE = 20;
-  const S = { catalog: null, view: null, users: [], q: "", page: 1, total: 0, userId: "", personName: "", projectId: "", pending: [], reason: "", roleKey: "", msg: "", msgBad: false, busy: false, seq: 0, useq: 0, loadingCatalog: false, scheduled: false };
+  const EVT = "qlda:user-admin-tabchange";
+  const S = {
+    catalog: null, catalogRole: "", catalogPromise: null,
+    view: null, viewState: "idle", viewToken: 0,
+    users: [], usersState: "idle", usersError: "",
+    q: "", page: 1, total: 0,
+    userId: "", personName: "", projectId: "", pending: [], reason: "", roleKey: "",
+    msg: "", msgBad: false, busy: false,
+    seq: 0, useq: 0, cseq: 0,
+    bootPromise: null, booting: false, mounting: false, restored: false, navEl: null
+  };
   const norm = v => String(v == null ? "" : v).trim().toLowerCase().replace(/_/g, "-");
   const esc = v => {
     if (typeof escapeHtml === "function") { try { return escapeHtml(String(v == null ? "" : v)); } catch (e) { /* fallback */ } }
@@ -14,8 +31,10 @@
   const base = () => { try { return String(IDENTITY_BASE_URL || ""); } catch (e) { return ""; } };
   const currentUser = () => { try { const s = typeof session !== "undefined" ? session : null; return (s && s.user) || null; } catch (e) { return null; } };
   const canView = () => { const u = currentUser(); return !!u && VIEW_ROLES.includes(norm(u.roleKey)); };
+  const isSelf = id => { const u = currentUser(); return !!u && !!id && String(u.id) === String(id); };
   const viewEl = () => document.getElementById("usersView");
   const section = () => { const v = viewEl(); return v ? v.querySelector(`.user-admin-panel[data-user-admin-panel="${TAB}"]`) : null; };
+  const tabBtn = () => { const v = viewEl(); return v ? v.querySelector(`[data-user-admin-tab="${TAB}"]`) : null; };
   const api = (url, opts) => typeof requestJson === "function" ? requestJson(url, opts || {}) : Promise.reject(new Error("requestJson-unavailable"));
   function errorText(err) {
     const st = err && err.status;
@@ -25,7 +44,25 @@
     if (st === 429) return "Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.";
     return "Không kết nối được máy chủ hoặc dữ liệu không hợp lệ. Vui lòng thử lại.";
   }
-  const statusHtml = () => S.msg ? `<p class="bua-msg" role="status" style="margin:8px 0;color:${S.msgBad ? "var(--danger,#b42318)" : "var(--success,#067647)"}">${esc(S.msg)}</p>` : "";
+
+  /* ---------------------------------------------------------------- route/tab */
+
+  function routeIsUsers() {
+    const path = String((location.hash || "").replace(/^#/, "")).split("?")[0].replace(/^\/+|\/+$/g, "");
+    return path.split("/")[0] === "users";
+  }
+  function desiredTab() {
+    try { return String(localStorage.getItem("tkda.userAdminTab") || "directory"); } catch (e) { return "directory"; }
+  }
+  // app.switchUserAdminTab là chủ sở hữu aria/class; module chỉ đọc lại.
+  function tabActive() {
+    const b = tabBtn();
+    if (b && (b.classList.contains("active") || b.getAttribute("aria-selected") === "true")) return true;
+    const s = section();
+    return !!(s && !s.classList.contains("is-hidden"));
+  }
+
+  /* ---------------------------------------------------------------- catalog */
 
   const permList = () => (S.catalog && Array.isArray(S.catalog.permissions)) ? S.catalog.permissions : [];
   const roleList = () => (S.catalog && Array.isArray(S.catalog.roles)) ? S.catalog.roles : [];
@@ -65,8 +102,12 @@
     return `<ul style="margin:4px 0 0 16px;padding:0"><li>Quyền nền theo vai trò: ${baseTxt}</li><li>Quyền bổ sung: ${keys.map(k => esc(labelOf(k))).join(", ") || "không có"}</li></ul>`;
   }
 
+  /* ---------------------------------------------------------------- build (một lần) */
+
   function build(sec) {
-    sec.innerHTML = `<div class="panel"><div class="panel-heading"><div><p class="eyebrow">Quản trị người dùng</p><h3>Phân quyền theo nhân sự</h3><p class="panel-description">Quyền bổ sung chỉ có hiệu lực khi nhân sự có quyền truy cập dự án; không tự cấp membership.</p></div></div><div style="display:flex;flex-wrap:wrap;gap:16px;min-width:0"><div style="flex:1 1 250px;min-width:0"><form data-bua-form style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;min-width:0"><label class="field" style="flex:1 1 150px;min-width:0"><span>Tìm nhân sự</span><input name="q" type="search" placeholder="Tên, mã, tài khoản" autocomplete="off"></label><button class="ghost" type="submit">Tìm</button></form><div data-bua-users style="min-width:0"></div></div><div data-bua-editor style="flex:2 1 340px;min-width:0"></div></div></div>`;
+    sec.innerHTML = '<div class="panel"><div class="panel-heading"><div><p class="eyebrow">Quản trị người dùng</p><h3>Phân quyền theo nhân sự</h3><p class="panel-description">Quyền bổ sung chỉ có hiệu lực khi nhân sự có quyền truy cập dự án; không tự cấp membership.</p></div></div><div style="display:flex;flex-wrap:wrap;gap:16px;min-width:0"><div style="flex:1 1 250px;min-width:0"><form data-bua-form style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;min-width:0"><label class="field" style="flex:1 1 150px;min-width:0"><span>Tìm nhân sự</span><input name="q" type="search" placeholder="Tên, mã, tài khoản" autocomplete="off"></label><button class="ghost" type="submit">Tìm</button></form>' +
+      '<div data-bua-users><div data-bua-users-state role="status" aria-live="polite" style="min-height:96px;display:flex;align-items:center;gap:8px;color:var(--muted,#667085)"><span aria-hidden="true" data-bua-users-spinner style="flex:0 0 auto;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;opacity:.6"></span><span data-bua-users-state-text>Đang tải nhân sự…</span></div><div data-bua-users-list style="display:none"><label class="field"><span data-bua-users-count>Nhân sự</span><select data-bua-user></select></label><div class="panel-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0"><button class="ghost" type="button" data-action="prev">Trước</button><span class="muted" data-bua-page>Trang 1/1</span><button class="ghost" type="button" data-action="next">Sau</button></div><p class="muted" data-bua-users-note style="margin:8px 0" hidden></p></div></div></div>' +
+      '<div data-bua-editor style="flex:2 1 340px;min-width:0"></div></div></div>';
     sec.addEventListener("submit", ev => {
       const form = ev.target.closest ? ev.target.closest("[data-bua-form]") : null;
       if (!form) return;
@@ -82,161 +123,428 @@
       if (action === "prev") loadUsers(S.page - 1);
       else if (action === "next") loadUsers(S.page + 1);
       else if (action === "save") saveView();
-      else if (action === "reload") loadView(S.userId);
+      else if (action === "reload") { if (S.userId) loadView(S.userId); }
+      else if (action === "retry") retry();
       else if (action === "clear") {
         if (!window.confirm("Gỡ toàn bộ quyền bổ sung đang chọn? Quyền nền theo vai trò không thay đổi.")) return;
         S.pending = [];
         S.msg = "Đã gỡ các quyền bổ sung khỏi biểu mẫu. Nhấn Lưu để ghi thay đổi.";
         S.msgBad = false;
-        renderEditor();
+        paintChecks(true); paintSummary(); paintPreview(); paintActions(); paintStatus();
       }
     });
     sec.addEventListener("change", ev => {
       const t = ev.target;
+      if (!t || !t.hasAttribute) return;
       if (t.hasAttribute("data-bua-user")) selectUser(String(t.value || ""));
-      else if (t.hasAttribute("data-bua-role")) { S.roleKey = String(t.value || ""); renderEditor(); }
-      else if (t.hasAttribute("data-bua-project")) { S.projectId = String(t.value || ""); renderEditor(); }
-      else if (t.hasAttribute("data-bua-perm")) { setGrant(t.getAttribute("data-bua-perm"), S.projectId, !!t.checked); renderEditor(); }
+      else if (t.hasAttribute("data-bua-role")) { S.roleKey = String(t.value || ""); paintBase(); paintPreview(); paintActions(); paintStatus(); }
+      else if (t.hasAttribute("data-bua-project")) { S.projectId = String(t.value || ""); paintChecks(true); }
+      else if (t.hasAttribute("data-bua-perm")) togglePerm(t);
     });
     sec.addEventListener("input", ev => { if (ev.target.hasAttribute("data-bua-reason")) S.reason = String(ev.target.value || ""); });
   }
 
-  function renderUsers() {
+  /* ---------------------------------------------------------------- paint helpers */
+
+  function paintStatus() {
     const sec = section(); if (!sec) return;
-    const box = sec.querySelector("[data-bua-users]"); if (!box) return;
-    const me = currentUser();
-    const allowed = roleList().map(r => norm(r.key));
-    const rows = S.users.filter(r => r && r.id && !(me && String(r.id) === String(me.id)) && allowed.includes(norm(r.roleKey)));
+    const el = sec.querySelector("[data-bua-status]"); if (!el) return;
+    el.textContent = S.msg || "";
+    el.style.display = S.msg ? "" : "none";
+    el.style.color = S.msgBad ? "var(--danger,#b42318)" : "var(--success,#067647)";
+  }
+
+  function paintUsers() {
+    const sec = section(); if (!sec) return;
+    const host = sec.querySelector("[data-bua-users]"); if (!host) return;
+    const stateBox = host.querySelector("[data-bua-users-state]");
+    const stateText = host.querySelector("[data-bua-users-state-text]");
+    const list = host.querySelector("[data-bua-users-list]");
+    const sel = host.querySelector("[data-bua-user]");
+    const count = host.querySelector("[data-bua-users-count]");
+    const note = host.querySelector("[data-bua-users-note]");
+    const prev = host.querySelector('[data-action="prev"]');
+    const next = host.querySelector('[data-action="next"]');
+    const pageEl = host.querySelector("[data-bua-page]");
+    if (!sel || !list) return;
+
+    const rows = S.users.filter(r => r && r.id && !isSelf(r.id) && roleList().map(x => norm(x.key)).includes(norm(r.roleKey)));
+    const idle = S.usersState === "idle";
+    const loading = S.usersState === "loading";
+    const error = S.usersState === "error";
+
+    if (stateBox && stateText) {
+      stateBox.style.display = ((loading || idle) && !rows.length) || error ? "" : "none";
+      stateBox.style.minHeight = ((loading || idle) && !rows.length) ? "96px" : "";
+      const alert = !!error;
+      stateBox.setAttribute("role", alert ? "alert" : "status");
+      stateText.textContent = error ? (S.usersError || errorText(null)) : "Đang tải nhân sự…";
+      stateText.style.color = error ? "var(--danger,#b42318)" : "";
+      const spinner = stateBox.querySelector("[data-bua-users-spinner]");
+      if (spinner) spinner.style.display = error ? "none" : "";
+      let retryBtn = stateBox.querySelector("[data-action=\"retry\"]");
+      if (error && !retryBtn) {
+        retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "ghost";
+        retryBtn.setAttribute("data-action", "retry");
+        retryBtn.textContent = "Thử lại";
+        stateBox.appendChild(retryBtn);
+      } else if (!error && retryBtn) retryBtn.remove();
+    }
+
+    list.style.display = (S.usersState === "ready" || ((loading || idle) && rows.length)) ? "" : "none";
     const opts = '<option value="">Chọn nhân sự</option>' + rows.map(r => {
       const name = r.fullName || r.username || r.employeeCode || r.id;
       const extra = r.employeeCode && r.fullName ? " · " + r.employeeCode : "";
       return `<option value="${esc(r.id)}"${String(r.id) === String(S.userId) ? " selected" : ""}>${esc(name + extra)}</option>`;
     }).join("");
+    if (sel.innerHTML !== opts) sel.innerHTML = opts;
+    const keep = rows.some(r => String(r.id) === String(S.userId)) ? String(S.userId) : "";
+    if (sel.value !== keep) sel.value = keep;
+    sel.disabled = S.busy || loading || idle || error;
+    if (count) count.textContent = `Nhân sự (${Number(S.total) || rows.length})`;
     const pages = Math.max(1, Math.ceil((Number(S.total) || 0) / PAGE_SIZE));
-    box.innerHTML = `<label class="field"><span>Nhân sự (${Number(S.total) || rows.length})</span><select data-bua-user${S.busy ? " disabled" : ""}>${opts}</select></label><div class="panel-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0"><button class="ghost" type="button" data-action="prev"${S.page <= 1 || S.busy ? " disabled" : ""}>Trước</button><span class="muted">Trang ${S.page}/${pages}</span><button class="ghost" type="button" data-action="next"${S.page >= pages || S.busy ? " disabled" : ""}>Sau</button></div>${rows.length ? "" : '<p class="muted" style="margin:8px 0">Không có nhân sự phù hợp ở trang này.</p>'}`;
+    if (pageEl) pageEl.textContent = `Trang ${S.page}/${pages}`;
+    if (prev) prev.disabled = S.page <= 1 || S.busy || loading;
+    if (next) next.disabled = S.page >= pages || S.busy || loading;
+    if (note) {
+      const empty = S.usersState === "ready" && !rows.length;
+      note.hidden = !empty;
+      note.textContent = empty ? "Không có nhân sự phù hợp ở trang này." : "";
+    }
+  }
+
+  /* ---------------------------------------------------------------- editor */
+
+  function editorHost() { const s = section(); return s ? s.querySelector("[data-bua-editor]") : null; }
+  function editorMode() {
+    if (!S.userId) return "empty";
+    if (S.view) return "ready";
+    if (S.viewState === "loading") return "loading";
+    if (S.viewState === "error") return "error";
+    return "idle";
+  }
+  const statusNode = '<p class="bua-msg" data-bua-status role="status" aria-live="polite" aria-atomic="true" style="margin:8px 0"></p>';
+  function editorSkeleton(mode) {
+    if (mode === "empty") return '<p class="muted" style="margin:8px 0">Chọn một nhân sự ở cột bên trái để xem và chỉnh quyền bổ sung.</p>' + statusNode;
+    if (mode === "loading") return '<div style="min-height:96px;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="flex:0 0 auto;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;opacity:.6"></span><p class="muted" style="margin:0">Đang tải quyền của nhân sự…</p></div>' + statusNode;
+    if (mode === "error") return '<div style="min-height:96px"><p class="muted" style="margin:8px 0">Chưa tải được quyền của nhân sự.</p><button class="ghost" type="button" data-action="reload">Thử lại</button></div>' + statusNode;
+    if (mode === "idle") return '<div style="min-height:96px"><p class="muted" style="margin:8px 0">Chưa nạp quyền của nhân sự.</p><button class="ghost" type="button" data-action="reload">Tải quyền</button></div>' + statusNode;
+    return '<div class="panel-heading" style="padding:0 0 4px"><div><h3 style="margin:0" data-bua-person></h3><p class="muted" style="margin:4px 0 0">Vai trò hiện tại: <span data-bua-current-role></span></p></div></div>' + statusNode +
+      '<label class="field"><span>Vai trò</span><select data-bua-role></select></label>' +
+      '<div class="field"><span>Quyền nền theo vai trò (chỉ đọc)</span><ul data-bua-base style="margin:4px 0 0 16px;padding:0"></ul></div>' +
+      '<div data-bua-project-wrap></div>' +
+      '<div class="field" data-bua-check-wrap><span>Quyền bổ sung cho dự án đang chọn</span><div data-bua-checks style="display:flex;flex-wrap:wrap;gap:8px 16px;min-width:0"></div></div>' +
+      '<div class="field"><span>Tổng hợp quyền bổ sung (mọi dự án)</span><div data-bua-summary></div></div>' +
+      '<details data-bua-details><summary>Xem trước hiệu lực</summary><div data-bua-preview></div></details>' +
+      '<label class="field"><span>Lý do thay đổi (bắt buộc)</span><textarea data-bua-reason rows="2" maxlength="500"></textarea></label>' +
+      '<div class="panel-actions" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="ghost" data-action="save">Lưu</button><button type="button" class="ghost" data-action="reload">Cập nhật</button><button type="button" class="ghost" data-action="clear">Gỡ toàn bộ quyền bổ sung</button></div>';
+  }
+
+  // Giữ focus/scroll khi buộc phải dựng lại một vùng DOM.
+  function preserveEditor(box, apply) {
+    const ae = document.activeElement;
+    const inside = !!(box && ae && box.contains(ae) && ae !== box);
+    const attr = inside ? ["data-bua-perm", "data-bua-role", "data-bua-project", "data-bua-reason", "data-action"].find(a => ae.hasAttribute(a)) : "";
+    const val = attr ? (attr === "data-bua-reason" ? "" : String(ae.getAttribute(attr))) : "";
+    const sx = window.scrollX, sy = window.scrollY, top = box ? box.scrollTop : 0;
+    apply();
+    if (box) box.scrollTop = top;
+    if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
+    if (!attr) return;
+    const next = attr === "data-bua-reason" ? box.querySelector("[data-bua-reason]")
+      : [...box.querySelectorAll(`[${attr}]`)].find(e => String(e.getAttribute(attr)) === val);
+    if (next && typeof next.focus === "function") next.focus({ preventScroll: true });
+  }
+
+  function paintRoleSelect() {
+    const sec = section(); if (!sec) return;
+    const sel = sec.querySelector("[data-bua-role]"); if (!sel) return;
+    const html = roleList().map(r => `<option value="${esc(r.key)}">${esc(r.name || r.key)}</option>`).join("");
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+    const has = roleList().some(r => norm(r.key) === norm(S.roleKey));
+    sel.value = has ? (roleList().find(r => norm(r.key) === norm(S.roleKey)) || {}).key || S.roleKey : "";
+  }
+  function paintBase() {
+    const sec = section(); if (!sec) return;
+    const el = sec.querySelector("[data-bua-base]"); if (!el) return;
+    el.innerHTML = baselineKeys().map(k => `<li>${esc(labelOf(k))}</li>`).join("") || '<li class="muted">Không có quyền nền.</li>';
+  }
+  function paintProjectField() {
+    const sec = section(); if (!sec) return;
+    const wrap = sec.querySelector("[data-bua-project-wrap]"); if (!wrap) return;
+    const projects = (S.view && Array.isArray(S.view.availableProjects)) ? S.view.availableProjects : [];
+    if (!projects.length) { wrap.innerHTML = '<p class="muted">Nhân sự chưa có dự án khả dụng.</p>'; return; }
+    const opts = projects.map(p => `<option value="${esc(p.id)}"${String(p.id) === String(S.projectId) ? " selected" : ""}>${esc((p.code ? p.code + " · " : "") + (p.name || p.id))}</option>`).join("");
+    wrap.innerHTML = `<label class="field"><span>Dự án</span><select data-bua-project>${opts}</select></label>`;
+  }
+  function paintChecks(rerender) {
+    const sec = section(); if (!sec) return;
+    const host = sec.querySelector("[data-bua-checks]"); if (!host) return;
+    const wrap = sec.querySelector("[data-bua-check-wrap]");
+    if (wrap) wrap.style.display = S.projectId ? "" : "none";
+    if (!S.projectId) { host.innerHTML = ""; return; }
+    const html = permList().map(p => {
+      const dis = p.projectScoped === false;
+      return '<label style="display:flex;gap:8px;align-items:flex-start;min-width:0"><input type="checkbox" data-bua-perm="' + esc(p.key) + '"' +
+        (dis ? ' data-bua-locked="1" disabled' : (S.busy ? " disabled" : "")) +
+        (isGranted(p.key, S.projectId) ? " checked" : "") + '><span>' + esc(p.label || p.key) +
+        (dis ? ' <span class="muted">(toàn hệ thống)</span>' : "") + "</span></label>";
+    }).join("");
+    if (!rerender) { host.innerHTML = html; return; }
+    preserveEditor(host, () => { host.innerHTML = html; });
+  }
+  function paintSummary() { const s = section(); const el = s && s.querySelector("[data-bua-summary]"); if (el) el.innerHTML = summaryHtml(); }
+  function paintPreview() { const s = section(); const el = s && s.querySelector("[data-bua-preview]"); if (el) el.innerHTML = previewHtml(); }
+  function paintActions() {
+    const sec = section(); if (!sec) return;
+    const save = sec.querySelector('[data-action="save"]');
+    if (save) save.disabled = S.busy || !dirty();
+    const clear = sec.querySelector('[data-action="clear"]');
+    if (clear) clear.disabled = S.busy || !S.pending.length;
+    const reload = sec.querySelector('[data-action="reload"]');
+    if (reload) reload.disabled = S.busy;
+    const role = sec.querySelector("[data-bua-role]");
+    if (role) role.disabled = S.busy;
+    const proj = sec.querySelector("[data-bua-project]");
+    if (proj) proj.disabled = S.busy;
+    const ta = sec.querySelector("[data-bua-reason]");
+    if (ta) ta.disabled = S.busy;
+    sec.querySelectorAll("[data-bua-perm]").forEach(c => { c.disabled = S.busy || c.getAttribute("data-bua-locked") === "1"; });
   }
 
   function renderEditor() {
-    const sec = section(); if (!sec) return;
-    const box = sec.querySelector("[data-bua-editor]"); if (!box) return;
-    const active = box.contains(document.activeElement) ? document.activeElement : null;
-    const focusAttr = active && ["data-bua-perm", "data-bua-role", "data-bua-project", "data-action"].find(a => active.hasAttribute(a));
-    const focusValue = focusAttr ? active.getAttribute(focusAttr) : null;
-    if (focusAttr) queueMicrotask(() => {
-      const replacement = [...box.querySelectorAll(`[${focusAttr}]`)].find(e => e.getAttribute(focusAttr) === focusValue);
-      replacement?.focus({ preventScroll: true });
+    const box = editorHost(); if (!box) return;
+    const mode = editorMode();
+    const token = mode === "ready" ? "r" + S.viewToken : mode;
+    if (box.dataset.buaMode !== mode || box.dataset.buaToken !== token) {
+      preserveEditor(box, () => { box.innerHTML = editorSkeleton(mode); });
+      box.dataset.buaMode = mode;
+      box.dataset.buaToken = token;
+      if (mode === "ready") {
+        const p = box.querySelector("[data-bua-person]");
+        if (p) p.textContent = S.personName || S.userId;
+        const cur = box.querySelector("[data-bua-current-role]");
+        if (cur) cur.textContent = roleName(S.view.roleKey);
+        const ta = box.querySelector("[data-bua-reason]");
+        if (ta) ta.value = S.reason || "";
+        paintRoleSelect(); paintBase(); paintProjectField(); paintChecks(false); paintSummary(); paintPreview();
+      }
+      paintActions();
+    } else if (mode === "ready") {
+      paintActions();
+    }
+    paintStatus();
+  }
+
+  function togglePerm(input) {
+    setGrant(input.getAttribute("data-bua-perm"), S.projectId, !!input.checked);
+    paintSummary(); paintPreview(); paintActions();
+    paintStatus();
+  }
+
+  /* ---------------------------------------------------------------- data */
+
+  function loadUsers(page) {
+    const my = ++S.useq;
+    S.page = Math.max(1, Number(page) || 1);
+    S.usersState = "loading"; S.usersError = "";
+    S.msg = ""; S.msgBad = false;
+    paintUsers(); paintStatus();
+    api(base() + "/users?q=" + encodeURIComponent(S.q || "") + "&page=" + S.page + "&pageSize=" + PAGE_SIZE, { method: "GET" }).then(res => {
+      if (my !== S.useq) return;
+      S.usersState = "ready";
+      S.users = (res && Array.isArray(res.rows)) ? res.rows : [];
+      S.total = Number.isFinite(Number(res && res.total)) ? Number(res.total) : S.users.length;
+      paintUsers(); paintStatus();
+    }).catch(err => {
+      if (my !== S.useq) return;
+      S.usersState = "error"; S.usersError = errorText(err);
+      S.users = []; S.total = 0;
+      paintUsers(); paintStatus();
     });
-    if (!S.userId) { box.innerHTML = `<p class="muted">Chọn một nhân sự ở cột bên trái để xem và chỉnh quyền bổ sung.</p>${statusHtml()}`; return; }
-    if (!S.view) { box.innerHTML = `<p class="muted">${S.busy ? "Đang tải quyền của nhân sự…" : "Chưa có dữ liệu quyền."}</p>${statusHtml()}`; return; }
-    const v = S.view, projects = Array.isArray(v.availableProjects) ? v.availableProjects : [];
-    const roleOpts = roleList().map(r => `<option value="${esc(r.key)}"${norm(r.key) === norm(S.roleKey) ? " selected" : ""}>${esc(r.name || r.key)}</option>`).join("");
-    const projOpts = projects.map(p => `<option value="${esc(p.id)}"${String(p.id) === String(S.projectId) ? " selected" : ""}>${esc((p.code ? p.code + " · " : "") + (p.name || p.id))}</option>`).join("");
-    const checks = !S.projectId ? "" : permList().map(p => {
-      const dis = p.projectScoped === false;
-      return `<label style="display:flex;gap:8px;align-items:flex-start;min-width:0"><input type="checkbox" data-bua-perm="${esc(p.key)}"${isGranted(p.key, S.projectId) ? " checked" : ""}${dis || S.busy ? " disabled" : ""}><span>${esc(p.label || p.key)}${dis ? ' <span class="muted">(toàn hệ thống)</span>' : ""}</span></label>`;
-    }).join("");
-    const baseList = baselineKeys().map(k => `<li>${esc(labelOf(k))}</li>`).join("") || '<li class="muted">Không có quyền nền.</li>';
-    const projField = projects.length ? `<label class="field"><span>Dự án</span><select data-bua-project${S.busy ? " disabled" : ""}>${projOpts}</select></label>` : '<p class="muted">Nhân sự chưa có dự án khả dụng.</p>';
-    const checkField = checks ? `<div class="field"><span>Quyền bổ sung cho dự án đang chọn</span><div style="display:flex;flex-wrap:wrap;gap:8px 16px;min-width:0">${checks}</div></div>` : "";
-    box.innerHTML = `<div class="panel-heading" style="padding:0 0 4px"><div><h3 style="margin:0">${esc(S.personName || S.userId)}</h3><p class="muted" style="margin:4px 0 0">Vai trò hiện tại: ${esc(roleName(v.roleKey))}</p></div></div>${statusHtml()}<label class="field"><span>Vai trò</span><select data-bua-role${S.busy ? " disabled" : ""}>${roleOpts}</select></label><div class="field"><span>Quyền nền theo vai trò (chỉ đọc)</span><ul style="margin:4px 0 0 16px;padding:0">${baseList}</ul></div>${projField}${checkField}<div class="field"><span>Tổng hợp quyền bổ sung (mọi dự án)</span>${summaryHtml()}</div><details><summary>Xem trước hiệu lực</summary>${previewHtml()}</details><label class="field"><span>Lý do thay đổi (bắt buộc)</span><textarea data-bua-reason rows="2" maxlength="500"${S.busy ? " disabled" : ""}>${esc(S.reason)}</textarea></label><div class="panel-actions" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="ghost" data-action="save"${S.busy || !dirty() ? " disabled" : ""}>Lưu</button><button type="button" class="ghost" data-action="reload"${S.busy ? " disabled" : ""}>Cập nhật</button><button type="button" class="ghost" data-action="clear"${S.busy || !S.pending.length ? " disabled" : ""}>Gỡ toàn bộ quyền bổ sung</button></div>`;
   }
 
   function selectUser(id) {
     id = String(id || "");
     if (id === S.userId) return;
+    if (id && isSelf(id)) { S.msg = "Không thể tự cấp quyền cho chính mình."; S.msgBad = true; paintStatus(); return; }
     S.seq += 1;
     S.busy = false;
     S.userId = id;
-    S.view = null; S.pending = []; S.projectId = ""; S.reason = ""; S.roleKey = ""; S.msg = ""; S.msgBad = false;
+    S.view = null; S.viewState = "idle"; S.pending = []; S.projectId = ""; S.reason = ""; S.roleKey = "";
+    S.msg = ""; S.msgBad = false;
     const row = S.users.find(r => String(r.id) === id);
     S.personName = row ? (row.fullName || row.username || id) : "";
-    renderUsers(); renderEditor();
-    if (id) loadView(id);
+    paintUsers();
+    if (id) loadView(id); else renderEditor();
   }
 
   function loadView(id, keepMsg) {
     if (!id) return;
     const my = ++S.seq;
-    S.busy = true;
+    S.viewState = "loading"; S.busy = true;
     if (!keepMsg) { S.msg = ""; S.msgBad = false; }
     renderEditor();
     api(base() + "/users/" + encodeURIComponent(id) + "/business-access", { method: "GET" }).then(v => {
       if (my !== S.seq) return;
       S.busy = false;
-      S.view = v && typeof v === "object" ? v : null;
-      S.pending = (v && Array.isArray(v.grants) ? v.grants : []).map(g => ({ permission: g.permission, projectId: g.projectId }));
-      S.roleKey = (v && v.roleKey) || "";
-      const ps = (v && Array.isArray(v.availableProjects)) ? v.availableProjects : [];
-      S.projectId = ps.length ? String(ps[0].id) : "";
+      if (!v || typeof v !== "object") { S.view = null; S.viewState = "error"; S.msg = "Dữ liệu quyền không hợp lệ."; S.msgBad = true; renderEditor(); return; }
+      const ps = Array.isArray(v.availableProjects) ? v.availableProjects : [];
+      S.view = v; S.viewState = "ready"; S.viewToken += 1;
+      S.pending = (Array.isArray(v.grants) ? v.grants : []).map(g => ({ permission: g.permission, projectId: g.projectId }));
+      S.roleKey = v.roleKey || "";
+      S.projectId = (S.projectId && ps.some(p => String(p.id) === String(S.projectId))) ? String(S.projectId) : (ps.length ? String(ps[0].id) : "");
       S.reason = "";
       renderEditor();
     }).catch(err => {
       if (my !== S.seq) return;
-      S.busy = false; S.msg = errorText(err); S.msgBad = true;
+      S.busy = false; S.view = null; S.viewState = "error";
+      S.msg = errorText(err); S.msgBad = true;
       renderEditor();
     });
   }
 
-  function loadUsers(page) {
-    const my = ++S.useq;
-    S.page = Math.max(1, Number(page) || 1);
-    S.busy = true; S.msg = ""; S.msgBad = false;
-    renderUsers(); renderEditor();
-    api(base() + "/users?q=" + encodeURIComponent(S.q || "") + "&page=" + S.page + "&pageSize=" + PAGE_SIZE, { method: "GET" }).then(res => {
-      if (my !== S.useq) return;
-      S.busy = false;
-      S.users = (res && Array.isArray(res.rows)) ? res.rows : [];
-      S.total = (res && Number(res.total)) || S.users.length;
-      renderUsers(); renderEditor();
-    }).catch(err => {
-      if (my !== S.useq) return;
-      S.busy = false; S.users = []; S.total = 0;
-      S.msg = errorText(err); S.msgBad = true;
-      renderUsers(); renderEditor();
-    });
+  function staleSave(id) {
+    if (S.userId !== id) { S.busy = false; return; }
+    if (S.viewState === "loading") return; // lượt GET mới đang sở hữu cờ busy
+    S.busy = false;
+    // PUT cũ đã xong nhưng không còn là lượt hiện tại: version coi như không xác
+    // định, buộc GET lại khi quay về — tuyệt đối không tự gửi lại (autosave).
+    S.view = null; S.viewState = "idle"; S.pending = [];
+    S.msg = "Kết quả lưu trước đó không còn áp dụng. Dữ liệu sẽ được tải lại trước khi sửa tiếp.";
+    S.msgBad = true;
+    if (tabActive() && routeIsUsers()) loadView(id, true);
+    else renderEditor();
   }
 
   function saveView() {
     if (!S.view || S.busy) return;
-    if (S.view.version === undefined || !Number.isSafeInteger(S.view.version) || S.view.version < 0) { S.msg = "Phiên bản dữ liệu không hợp lệ. Hãy tải lại trước khi lưu."; S.msgBad = true; renderEditor(); return; }
+    if (!Number.isSafeInteger(S.view.version) || S.view.version < 0) {
+      S.msg = "Phiên bản dữ liệu không hợp lệ. Hãy tải lại trước khi lưu."; S.msgBad = true; paintStatus(); return;
+    }
+    if (isSelf(S.userId)) { S.msg = "Không thể tự cấp quyền cho chính mình."; S.msgBad = true; paintStatus(); return; }
     const reason = String(S.reason || "").trim();
-    if (!reason) { S.msg = "Vui lòng nhập lý do thay đổi trước khi lưu."; S.msgBad = true; renderEditor(); return; }
+    if (!reason) {
+      S.msg = "Vui lòng nhập lý do thay đổi trước khi lưu."; S.msgBad = true; paintStatus();
+      const ta = section() && section().querySelector("[data-bua-reason]");
+      if (ta) ta.focus({ preventScroll: true });
+      return;
+    }
     const roleChanged = norm(S.roleKey) !== norm(S.view.roleKey);
     if (roleChanged && !window.confirm("Đổi vai trò sẽ thay đổi toàn bộ quyền nền của nhân sự. Tiếp tục?")) return;
+    const targetId = S.userId;
     const body = { roleKey: S.roleKey, grants: S.pending.map(g => ({ permission: g.permission, projectId: g.projectId })), reason: reason, version: S.view.version };
     if (roleChanged) body.confirmRoleChange = true;
     const my = ++S.seq;
     S.busy = true; S.msg = ""; S.msgBad = false;
-    renderEditor();
-    api(base() + "/users/" + encodeURIComponent(S.userId) + "/business-access", { method: "PUT", body: JSON.stringify(body) }).then(() => {
-      if (my !== S.seq) return;
+    paintActions(); paintStatus();
+    api(base() + "/users/" + encodeURIComponent(targetId) + "/business-access", { method: "PUT", body: JSON.stringify(body) }).then(() => {
+      if (my !== S.seq || S.userId !== targetId) { staleSave(targetId); return; }
       S.busy = false; S.msg = "Đã lưu quyền bổ sung."; S.msgBad = false;
-      loadView(S.userId, true);
+      loadView(targetId, true);
     }).catch(err => {
-      if (my !== S.seq) return;
-      S.busy = false; S.msg = errorText(err); S.msgBad = true;
-      renderEditor();
+      if (my !== S.seq || S.userId !== targetId) { staleSave(targetId); return; }
+      S.busy = false;
+      S.msg = errorText(err); S.msgBad = true;
+      if (err && err.status === 409) { S.view = null; S.viewState = "idle"; loadView(targetId, true); return; }
+      paintActions(); paintStatus();
     });
   }
 
-  function activate() {
-    if (!mount()) return;
-    if (S.catalog) { if (!S.users.length && !S.busy) loadUsers(S.page); return; }
-    if (S.loadingCatalog) return;
-    const my = ++S.seq;
-    S.loadingCatalog = true; S.busy = true;
-    renderEditor();
-    api(base() + "/business-access/catalog", { method: "GET" }).then(c => {
-      if (my !== S.seq || !canView()) return;
-      S.loadingCatalog = false; S.busy = false;
-      S.catalog = c && typeof c === "object" ? c : null;
-      renderUsers(); renderEditor();
-      loadUsers(1);
+  function ensureCatalog() {
+    const role = norm((currentUser() || {}).roleKey);
+    if (S.catalog && S.catalogRole === role) return Promise.resolve(true);
+    if (S.catalogPromise) return S.catalogPromise;
+    const my = ++S.cseq;
+    if (S.catalogRole && S.catalogRole !== role) { S.users = []; S.usersState = "idle"; S.usersError = ""; }
+    S.catalogRole = role;
+    S.catalogPromise = api(base() + "/business-access/catalog", { method: "GET" }).then(c => {
+      if (my !== S.cseq) return false;
+      S.catalog = (c && typeof c === "object") ? c : { permissions: [], roles: [] };
+      S.catalogRole = role;
+      paintUsers(); renderEditor();
+      return true;
     }).catch(err => {
-      if (my !== S.seq || !canView()) return;
-      S.loadingCatalog = false; S.busy = false; S.msg = errorText(err); S.msgBad = true;
-      renderEditor();
-    });
+      if (my !== S.cseq) return false;
+      S.catalog = null; S.catalogRole = role;
+      const text = errorText(err);
+      if (!S.users.length) { S.usersState = "error"; S.usersError = text; }
+      S.msg = text; S.msgBad = true;
+      paintUsers(); renderEditor(); paintStatus();
+      return false;
+    }).finally(() => { if (my === S.cseq) S.catalogPromise = null; });
+    return S.catalogPromise;
+  }
+
+  function retry() {
+    S.msg = ""; S.msgBad = false;
+    if (!S.catalog) { S.catalogPromise = null; S.catalog = null; }
+    if (!S.catalog) { activate(); return; }
+    loadUsers(S.page || 1);
+  }
+
+  /* ---------------------------------------------------------------- activate */
+
+  function ensureData() {
+    return (async () => {
+      if (!S.catalog) {
+        const ok = await ensureCatalog();
+        if (!ok) return false;
+      }
+      if (!canView() || !routeIsUsers() || !tabActive()) return false;
+      if (S.usersState === "idle") loadUsers(S.page || 1);
+      else paintUsers();
+      if (S.userId && !S.view && S.viewState === "idle") loadView(S.userId);
+      return true;
+    })();
+  }
+
+  function activate() {
+    if (S.bootPromise) return S.bootPromise;
+    if (S.booting) return Promise.resolve(false);
+    S.booting = true;
+    try {
+      if (!mount()) return Promise.resolve(false);
+      if (!canView() || !routeIsUsers() || !tabActive()) return Promise.resolve(false);
+      S.bootPromise = ensureData().finally(() => { S.bootPromise = null; });
+      return S.bootPromise;
+    } finally {
+      S.booting = false;
+    }
+  }
+
+  function suspend() {
+    S.seq += 1; S.useq += 1;
+    S.busy = false;
+    if (S.viewState === "loading") S.viewState = S.view ? "ready" : "idle";
+    if (S.usersState === "loading") S.usersState = S.users.length ? "ready" : "idle";
+  }
+
+  /* ---------------------------------------------------------------- mount */
+
+  function ensureRestored() {
+    if (S.restored) return;
+    if (!canView() || !routeIsUsers()) return; // thử lại ở lần mount sau
+    S.restored = true;
+    if (desiredTab() !== TAB) return;
+    if (tabActive()) return;
+    if (typeof switchUserAdminTab !== "function") return;
+    try { switchUserAdminTab(TAB); } catch (e) { /* app giữ quyền quyết định */ }
+  }
+
+  // Dự phòng cho trường hợp app đổi tab mà không phát event: chỉ theo dõi
+  // class/aria-selected do app ghi; module không ghi lại các thuộc tính này.
+  function watchNav(nav) {
+    if (!nav || S.navEl === nav || typeof MutationObserver !== "function") return;
+    S.navEl = nav;
+    new MutationObserver(() => {
+      if (S.mounting) return;
+      if (!canView() || !routeIsUsers() || !tabActive()) return;
+      if (!section()) { mount(); return; }
+      activate();
+    }).observe(nav, { attributes: true, attributeFilter: ["class", "aria-selected"], subtree: true });
   }
 
   function mount() {
@@ -244,75 +552,109 @@
     const nav = v ? v.querySelector("nav.user-admin-tabs") : null;
     if (!v || !nav) return false;
     if (!canView()) { teardown(); return false; }
-    let btn = nav.querySelector(`[data-user-admin-tab="${TAB}"]`);
-    if (!btn) {
-      btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ghost-button";
-      btn.setAttribute("aria-controls", "businessUserAccessPanel");
-      btn.setAttribute("aria-selected", "false");
-      btn.setAttribute("data-user-admin-tab", TAB);
-      btn.textContent = "Phân quyền theo nhân sự";
-      nav.appendChild(btn);
+    if (S.mounting) return !!section();
+    S.mounting = true;
+    try {
+      let btn = nav.querySelector(`[data-user-admin-tab="${TAB}"]`);
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ghost-button";
+        btn.setAttribute("aria-controls", "businessUserAccessPanel");
+        btn.setAttribute("aria-selected", "false");
+        btn.setAttribute("data-user-admin-tab", TAB);
+        btn.textContent = "Phân quyền theo nhân sự";
+        nav.appendChild(btn);
+      }
+      let sec = section();
+      if (!sec) {
+        sec = document.createElement("section");
+        sec.id = "businessUserAccessPanel";
+        sec.className = "user-admin-panel user-admin-tab-panel is-hidden";
+        sec.setAttribute("data-user-admin-panel", TAB);
+        sec.setAttribute("aria-label", "Phân quyền theo nhân sự");
+        v.appendChild(sec);
+      }
+      if (!sec.dataset.buaBuilt) { build(sec); sec.dataset.buaBuilt = "1"; }
+      ensureRestored();
+      watchNav(nav);
+      paintUsers(); renderEditor(); paintStatus();
+      return true;
+    } finally {
+      S.mounting = false;
     }
-    let sec = section();
-    if (!sec) {
-      sec = document.createElement("section");
-      sec.id = "businessUserAccessPanel";
-      sec.className = "user-admin-panel user-admin-tab-panel is-hidden";
-      sec.setAttribute("data-user-admin-panel", TAB);
-      sec.setAttribute("aria-label", "Phân quyền theo nhân sự");
-      v.appendChild(sec);
-    }
-    if (!sec.dataset.buaBuilt) { build(sec); sec.dataset.buaBuilt = "1"; renderUsers(); renderEditor(); }
-    return true;
   }
 
   function teardown() {
     S.seq += 1; S.useq += 1;
-    S.view = null; S.users = []; S.userId = ""; S.personName = ""; S.projectId = "";
-    S.pending = []; S.reason = ""; S.roleKey = ""; S.msg = ""; S.busy = false;
+    S.view = null; S.viewState = "idle"; S.users = []; S.usersState = "idle"; S.usersError = "";
+    S.userId = ""; S.personName = ""; S.projectId = "";
+    S.pending = []; S.reason = ""; S.roleKey = ""; S.msg = ""; S.busy = false; S.restored = false;
     const v = viewEl();
     if (!v) return;
-    const navEl = v.querySelector("nav.user-admin-tabs");
-    const btn = navEl ? navEl.querySelector(`[data-user-admin-tab="${TAB}"]`) : null;
+    const nav = v.querySelector("nav.user-admin-tabs");
+    const btn = nav ? nav.querySelector(`[data-user-admin-tab="${TAB}"]`) : null;
     if (btn) btn.remove();
     const sec = section();
     if (sec) sec.remove();
   }
 
-  function schedule() {
-    if (S.scheduled) return;
-    S.scheduled = true;
-    const run = () => { S.scheduled = false; mount(); };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
-    else window.setTimeout(run, 16);
-  }
+  /* ---------------------------------------------------------------- wiring */
 
   document.addEventListener("click", ev => {
-    const t = ev.target;
-    const btn = t && t.closest ? t.closest(`[data-user-admin-tab="${TAB}"]`) : null;
+    const btn = ev.target && ev.target.closest ? ev.target.closest("[data-user-admin-tab]") : null;
     if (!btn) return;
-    if (typeof switchUserAdminTab === "function") switchUserAdminTab(TAB);
-    schedule();
-    activate();
+    const tab = btn.getAttribute("data-user-admin-tab");
+    if (tab !== TAB) { suspend(); return; }
+    if (!canView()) return;
+    // app.switchUserAdminTab là chủ sở hữu duy nhất của việc ẩn/hiện panel.
+    if (typeof switchUserAdminTab !== "function") return;
+    switchUserAdminTab(TAB);
+    if (!routeIsUsers()) return;
+    if (mount()) activate();
   }, true);
+
+  function onTabChange(ev) {
+    const tab = ev && ev.detail ? String(ev.detail.tab || "") : "";
+    if (tab === TAB) {
+      if (!mount()) return;
+      if (routeIsUsers() && tabActive()) activate();
+      return;
+    }
+    suspend();
+    if (routeIsUsers() && canView()) mount();
+  }
+  document.addEventListener(EVT, onTabChange);
+  window.addEventListener(EVT, onTabChange);
+
   window.addEventListener("hashchange", () => {
-    S.seq += 1; S.useq += 1; S.busy = false; S.loadingCatalog = false;
-    schedule();
+    S.restored = false;
+    if (!routeIsUsers()) { suspend(); return; }
+    if (!mount()) return;
+    if (tabActive()) activate();
+    else suspend();
   });
 
+  // Chỉ sửa DOM khi nút/section bị gỡ; không gọi API, không lặp vô hạn.
   const shell = document.getElementById("appShell") || document.body;
   if (shell && typeof MutationObserver === "function") {
     new MutationObserver(() => {
+      if (S.mounting) return;
       const v = viewEl();
       const nav = v ? v.querySelector("nav.user-admin-tabs") : null;
-      if (!nav) return;
-      const sec = section(), btn = v.querySelector(`[data-user-admin-tab="${TAB}"]`);
-      if ((!sec || !btn) && canView()) schedule();
-      else if ((sec || btn) && !canView()) schedule();
+      if (!v || !nav) return;
+      if (!canView()) { if (section() || tabBtn()) teardown(); return; }
+      if (section() && tabBtn()) return;
+      mount();
     }).observe(shell, { childList: true, subtree: true });
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", schedule);
-  else schedule();
+
+  function boot() {
+    if (!canView()) { teardown(); return; }
+    if (!mount()) return;
+    if (routeIsUsers() && tabActive()) activate();
+  }
+  // Script nạp sau app.js: mount đồng bộ ngay khi DOM đã có #usersView.
+  boot();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
 })();
