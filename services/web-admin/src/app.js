@@ -3759,6 +3759,10 @@ const transferReceiversByProject = new Map();
 let users = [];
 let directoryUsers = [];
 let userPageMeta = { total: 0, page: 1, pageSize: userTablePageSize };
+let identityRolesReady = false;
+let identityRolesError = "";
+let userAdminLoaded = false;
+let userAdminLoadError = "";
 let roles = [];
 let rolesLoadPromise = null;
 let directoryLoadPromise = null;
@@ -5327,6 +5331,7 @@ async function applyRoute() {
 }
 
 function showLogin() {
+  window.QLDA_STARTUP?.finish();
   document.querySelector("#accountSetupScreen")?.classList.add("is-hidden");
   applyDeviceMode();
   loginScreen.classList.remove("is-hidden");
@@ -5356,6 +5361,8 @@ async function refreshSessionUserFromServer() {
 }
 
 async function showApp() {
+  window.QLDA_STARTUP?.begin();
+  try {
   applyDeviceMode();
   // Account có thể vừa được Admin đồng bộ mã nhân viên/role. Luôn lấy hồ sơ
   // mới nhất để phiên đang mở không tiếp tục dùng employeeCode cũ.
@@ -5367,7 +5374,7 @@ async function showApp() {
   // vào các khu vực đang tạm ngưng rồi mới ẩn.
   await loadRuntimeFeatures();
   loginScreen.classList.add("is-hidden");
-  appShell.classList.remove("is-hidden");
+  // Chọn đúng view khi shell còn ẩn; không ló màn mặc định trước applyRoute().
   // Biểu đồ không chặn việc hiển thị shell và dữ liệu chính.
   // Admin kỹ thuật không đọc dữ liệu nghiệp vụ nên không dựng biểu đồ dự án.
   if (!isSystemAdmin()) loadDashboardCharts().catch(() => {});
@@ -5396,7 +5403,11 @@ async function showApp() {
     document.querySelector('[data-view="users"]')?.classList.remove("is-hidden");
     document.querySelector('[data-view="settings"]')?.classList.remove("is-hidden");
   }
-  roles = session?.user?.role ? [session.user.role] : [];
+  roles = [];
+  identityRolesReady = false;
+  identityRolesError = "";
+  userAdminLoaded = false;
+  userAdminLoadError = "";
   users = [];
   directoryUsers = [];
   rolesLoadPromise = null;
@@ -5405,10 +5416,14 @@ async function showApp() {
   // Bỏ qua danh mục dự án với Admin kỹ thuật (backend chặn mọi GET dự án).
   if (!isSystemAdmin()) await loadProjects();
   await applyRoute();
+  appShell.classList.remove("is-hidden");
   loadIdentityRoles().catch(() => {});
   if (!isSystemAdmin()) startNotifications();
   stabilizeMobileView();
   requestAnimationFrame(() => requestAnimationFrame(stabilizeMobileView));
+  } finally {
+    window.QLDA_STARTUP?.finish();
+  }
 }
 
 async function handleLogin(event) {
@@ -5442,6 +5457,7 @@ async function handleLogin(event) {
     }
     await showApp();
   } catch (error) {
+    showLogin();
     loginError.textContent = error.message;
     loginForm.classList.add("has-error");
   } finally {
@@ -6875,15 +6891,22 @@ async function refreshProjectOperationalState(projectId = selectedProjectId) {
 }
 
 async function loadIdentityRoles() {
-  if (roles.length > 1) return roles;
+  if (identityRolesReady) return roles;
   if (!rolesLoadPromise) {
     rolesLoadPromise = requestJson(`${IDENTITY_BASE_URL}/roles`)
       .then((data) => {
         roles = Array.isArray(data) ? data : [];
+        identityRolesReady = true;
+        identityRolesError = "";
         renderRoleHome();
         renderUserRoleOptions();
         renderRolePermissionMatrix();
         return roles;
+      })
+      .catch((error) => {
+        identityRolesError = "Chưa tải được danh mục quyền. Tải lại trang để thử lại.";
+        renderRolePermissionMatrix();
+        throw error;
       })
       .finally(() => { rolesLoadPromise = null; });
   }
@@ -6905,6 +6928,8 @@ async function loadDirectoryUsers() {
 }
 
 async function loadUserAdminData({ force = false, background = false } = {}) {
+  userAdminLoadError = "";
+  if (!userAdminLoaded) renderUserAdmin();
   restoreUserTableFilters();
   const query = new URLSearchParams({
     page: String(userTablePage),
@@ -6922,6 +6947,8 @@ async function loadUserAdminData({ force = false, background = false } = {}) {
   const canReadUserDirectoryAdmin = currentUserHasPermission("user:read") || canManageUsers();
   const key = `view:users:${query.toString()}`;
   const commitSnapshot = (snapshot) => {
+    userAdminLoaded = true;
+    userAdminLoadError = "";
     roles = snapshot.roles;
     users = snapshot.users;
     userPageMeta = snapshot.meta;
@@ -6966,7 +6993,11 @@ async function loadUserAdminData({ force = false, background = false } = {}) {
     return snapshot;
   });
   dataCoordinator.setActiveResource({ key, staleMs: UI_DATA_STALE_MS, refresh: execute });
-  return execute({ force, background });
+  return execute({ force, background }).catch((error) => {
+    userAdminLoadError = "Không tải được danh sách tài khoản. Vui lòng thử lại.";
+    if (!userAdminLoaded) renderUserTable();
+    throw error;
+  });
 }
 
 function renderRoleHome() {
@@ -21401,6 +21432,7 @@ function switchUserAdminTab(tab = "directory") {
     panel.classList.toggle("is-hidden", panel.dataset.userAdminPanel !== selected);
   });
   localStorage.setItem("tkda.userAdminTab", selected);
+  window.dispatchEvent(new CustomEvent("qlda:user-admin-tabchange", { detail: { tab: selected } }));
 }
 
 // Bảng quyền lấy từ permission-matrix.js — mô tả quyền ĐANG THỰC SỰ được thực
@@ -21438,6 +21470,10 @@ function canManageUserRole(...roleKeys) {
 function renderRolePermissionMatrix() {
   const host = document.querySelector("#rolePermissionMatrix");
   if (!host) return;
+  if (!identityRolesReady) {
+    host.innerHTML = `<div class="user-data-loading" role="status">${escapeHtml(identityRolesError || "Đang tải danh mục quyền…")}</div>`;
+    return;
+  }
   const matrix = window.QLDA_PERMISSION_MATRIX;
   if (!roles.length || !matrix) {
     host.innerHTML = "";
@@ -21468,7 +21504,7 @@ function renderRolePermissionMatrix() {
         </p>
       </div>
     </div>
-    <div class="role-matrix-table-wrap">
+    <div class="role-matrix-table-wrap" tabindex="0" role="region" aria-label="Ma trận quyền, cuộn để xem đầy đủ">
       <table class="role-matrix-table">
         <thead>
           <tr><th>Quyền</th>${roles.map((role) => `<th>${escapeHtml(role.name)}</th>`).join("")}</tr>
@@ -21524,6 +21560,11 @@ function renderUserRoleOptions() {
 }
 
 function renderUserStats() {
+  if (!userAdminLoaded) {
+    [userTotalCount, userActiveCount, userLockedCount].forEach((node) => { if (node) node.textContent = "—"; });
+    if (userRoleSummary) userRoleSummary.textContent = "Đang tải thống kê tài khoản…";
+    return;
+  }
   userTotalCount.textContent = userPageMeta.total || users.length;
   const summary = userPageMeta.summary || {};
   const activeUsers = users.filter((user) => user.status === "active");
@@ -21548,6 +21589,16 @@ function getFilteredUsers() {
 
 function renderUserTable() {
   const meta = document.querySelector("#userTableMeta");
+  if (!userAdminLoaded) {
+    userEmptyState.style.display = "none";
+    if (meta) meta.textContent = userAdminLoadError || "Đang tải tài khoản…";
+    userTableBody.innerHTML = `<tr><td colspan="6"><div class="user-data-loading" role="status">${escapeHtml(userAdminLoadError || "Đang tải tài khoản…")}${userAdminLoadError ? '<button id="userAdminRetry" class="btn" type="button">Thử lại</button>' : ""}</div></td></tr>`;
+    document.querySelector("#userTablePager")?.replaceChildren();
+    document.querySelector("#userAdminRetry")?.addEventListener("click", () => {
+      loadUserAdminData({ force: true }).catch(() => {});
+    });
+    return;
+  }
   if (userPageMeta.restricted) {
     userTableBody.innerHTML = "";
     if (meta) meta.textContent = "";
@@ -27967,7 +28018,11 @@ function switchView(view) {
 
   // Animate incoming view
   const viewMap = { management: projectsView, summary: summaryView, users: usersView, assets: assetRoomView, handbook: handbookView, settings: systemSettingsView, "report-templates": reportTemplatesView, "plan-builder": planBuilderView, "work-items": workInboxView };
-  if (viewMap[view]) Anim.transitionView(viewMap[view], direction);
+  // Shell mới sở hữu chuyển cảnh; không chạy thêm animation cũ hoặc fade lúc khởi tạo.
+  if (viewMap[view] && !document.documentElement.classList.contains("ui-new")
+      && !document.documentElement.classList.contains("ui-session-pending")) {
+    Anim.transitionView(viewMap[view], direction);
+  }
 
   if (view === "summary") {
     pageEyebrow.textContent = "Điều hành theo vai trò";
@@ -31273,6 +31328,7 @@ function renderAccountStartupGuide() {
 }
 
 function showAccountSetupScreen() {
+  window.QLDA_STARTUP?.finish();
   if (sessionRequiresPasswordChange()) return openForcePasswordModal();
   if (!session?.user?.accountSetupRequired) return;
   const user=session.user;
@@ -31540,6 +31596,7 @@ function sessionRequiresPasswordChange() {
 }
 
 function openForcePasswordModal(prefillCurrent = "") {
+  window.QLDA_STARTUP?.finish();
   loginScreen.classList.add("is-hidden");
   appShell.classList.add("is-hidden");
   document.querySelector('#themeToggleBtn')?.classList.add('is-hidden');

@@ -110,6 +110,9 @@ html.v3-desktop #appShell:not(.is-hidden) {
   min-height: 100vh;
   transition: grid-template-columns var(--v3-rail-anim);
 }
+/* Khung lưới áp lần đầu / khi gắn rail: tắt riêng transition cột để không thấy cột trượt.
+   shell-v3.js gỡ html.v3-shell-init sau khi khung đã vẽ xong. */
+html.v3.v3-shell-init #appShell { transition: none !important; }
 html.v3-desktop #appShell.sidebar-collapsed:not(.is-hidden) { grid-template-columns: var(--v3-rail-w) minmax(0, 1fr) !important; }
 /* Thu gọn cột dự án: cột trái về dải 56px, cột nội dung tự nhận phần còn lại. */
 html.v3-desktop.v3-rail-collapsed #appShell:not(.is-hidden),
@@ -553,23 +556,10 @@ html.v3 .app-modal-card { animation: v3-pop var(--v3-mid) var(--v3-ease) both; }
 html.v3 .app-modal-overlay { animation: v3-fade var(--v3-mid) var(--v3-ease) both; }
 html.v3 .notif-panel:not(.is-hidden), html.v3 .user-menu:not(.is-hidden) { animation: v3-drop 160ms var(--v3-ease) both; transform-origin: top right; }
 
-/* 4. CHUYỂN ĐỘNG KHI ĐỔI MÀN -------------------------------------------------------- */
-html.v3 .workspace.v3-enter > .topbar { animation: v3-rise 260ms var(--v3-ease) both; }
-html.v3 .workspace.v3-enter > section:not(.is-hidden):not(.topbar) { animation: v3-rise 320ms var(--v3-ease) 40ms both; }
-/* các khối con hiện dần (tối đa 8 bậc, tổng < 400ms) */
-html.v3 .workspace.v3-enter #summaryView .dashboard-panel,
-html.v3 .workspace.v3-enter #summaryView .ops-panel,
-html.v3 .workspace.v3-enter #statsGrid .stat-card,
-html.v3 .workspace.v3-enter .work-summary-strip > button,
-html.v3 .workspace.v3-enter .table-wrap tbody tr { animation: v3-rise 300ms var(--v3-ease) both; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(2) { animation-delay: 30ms; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(3) { animation-delay: 60ms; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(4) { animation-delay: 90ms; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(5) { animation-delay: 120ms; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(6) { animation-delay: 150ms; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(7) { animation-delay: 180ms; }
-html.v3 .workspace.v3-enter :is(.stat-card, .work-summary-strip > button, tbody tr):nth-child(n+8) { animation-delay: 210ms; }
-
+/* 4. CHUYỂN ĐỘNG KHI ĐỔI MÀN --------------------------------------------------------
+   Chuyển cảnh một lần cho mỗi điều hướng do shell-v3.js chạy bằng WAAPI trên topbar/section,
+   fill "none". Không còn animation opacity 0 trên .table-wrap tbody tr hay panel: các dòng
+   render async không bị giữ ở opacity 0 rồi nháy. Popup/panel mở tay vẫn giữ animation riêng. */
 @keyframes v3-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes v3-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes v3-pop { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }

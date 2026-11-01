@@ -1,0 +1,47 @@
+/* Khung khởi tạo trung tính, không hiển thị dữ liệu/role từ session chưa xác minh. */
+#appStartupStatus { display: none; }
+html.ui-session-pending #loginScreen,
+html.ui-session-pending #appShell { visibility: hidden !important; }
+html.ui-session-pending #appStartupStatus {
+  display: grid !important;
+  position: fixed; inset: 0; z-index: 10000;
+  place-items: center; padding: 24px;
+  background: var(--bg, #f3f6fa); color: var(--text, #142033);
+}
+#appStartupStatus > div { max-width: 420px; width: 100%; padding: 24px; border-radius: 18px; border: 1px solid var(--border, #c3d0de); background: var(--surface, #fff); }
+#appStartupStatus h1 { font-size: 20px; margin: 0 0 10px; }
+#appStartupStatus p { margin: 0; color: var(--text-secondary, #536579); }
+#appStartupReload { display: none; margin-top: 16px; }
+html.ui-startup-failed #appStartupReload { display: inline-flex; }
+html[data-theme="dark"] #appStartupStatus { background: #101923; color: #e7eef5; }
+html[data-theme="dark"] #appStartupStatus > div { background: #182330; border-color: #415467; }
+html[data-theme="dark"] #appStartupStatus p { color: #bdcbd8; }
+/* Root shell không fade lại; chuyển động modal/thao tác cục bộ giữ nguyên. */
+html.ui-new #appShell:not(.is-hidden) { animation: none; opacity: 1; }
+html.ui-new #appShell .view-panel { animation: none; }
+.user-data-loading { min-height: 240px; display: grid; align-content: center; color: var(--text-secondary, #536579); padding: 16px; }
+#usersView .user-admin-tab-panel { min-height: 280px; }
+#usersView .user-list-stats { min-height: 38px; }
+/* Dữ liệu tải về cuộn trong vùng bảng: không đẩy cả trang thêm hàng nghìn px. */
+html.ui-new #usersView [data-user-admin-panel="directory"] > .table-wrap {
+  block-size: clamp(320px, 50dvh, 560px);
+  overflow: auto; scrollbar-gutter: stable;
+}
+html.ui-new #userTableMeta { min-block-size: 36px; }
+html.ui-new #userTablePager { min-block-size: 4rem; }
+html.ui-new #userRoleSummary { min-block-size: 64px; }
+/* Ma trận có viewport ổn định cả lúc tải và khi có dữ liệu, không cắt quyền. */
+html.ui-new #rolePermissionMatrix {
+  box-sizing: border-box;
+  block-size: clamp(420px, 64dvh, 720px);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+html.ui-new #rolePermissionMatrix > .user-data-loading { flex: 1; min-height: 0; }
+html.ui-new #rolePermissionMatrix > .role-matrix-head { flex: 0 0 auto; }
+html.ui-new #rolePermissionMatrix > .role-matrix-table-wrap {
+  flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable;
+}
+@media (max-width: 600px) {
+  html.ui-new #userRoleSummary { min-block-size: 156px; }
+  html.ui-new #userTablePager { min-block-size: 11rem; }
+}
