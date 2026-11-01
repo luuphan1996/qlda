@@ -14,14 +14,15 @@
   const TAB = "business-access", VIEW_ROLES = ["project-admin", "department-leadership"], PAGE_SIZE = 20;
   const EVT = "qlda:user-admin-tabchange";
   const S = {
-    catalog: null, catalogRole: "", catalogPromise: null,
+    catalog: null, catalogRole: "", catalogKey: "", catalogPromise: null,
     view: null, viewState: "idle", viewToken: 0,
     users: [], usersState: "idle", usersError: "",
     q: "", page: 1, total: 0,
     userId: "", personName: "", projectId: "", pending: [], reason: "", roleKey: "",
-    msg: "", msgBad: false, busy: false,
+    msg: "", msgBad: false, busy: false, busyOwner: "",
+    save: null,
     seq: 0, useq: 0, cseq: 0,
-    bootPromise: null, booting: false, mounting: false, restored: false, navEl: null
+    bootPromise: null, bootViewer: "", booting: false, mounting: false, restored: false, navEl: null
   };
   const norm = v => String(v == null ? "" : v).trim().toLowerCase().replace(/_/g, "-");
   const esc = v => {
@@ -32,6 +33,13 @@
   const currentUser = () => { try { const s = typeof session !== "undefined" ? session : null; return (s && s.user) || null; } catch (e) { return null; } };
   const canView = () => { const u = currentUser(); return !!u && VIEW_ROLES.includes(norm(u.roleKey)); };
   const isSelf = id => { const u = currentUser(); return !!u && !!id && String(u.id) === String(id); };
+  // Khóa cache và mọi lượt PUT/GET theo đúng người đang đăng nhập (id + vai trò).
+  const viewerId = () => { const u = currentUser(); return u && u.id != null ? String(u.id).trim().toLowerCase() : ""; };
+  const viewerKey = () => { const u = currentUser(); return u && u.id != null ? viewerId() + "|" + norm(u.roleKey) : ""; };
+  const lock = owner => { S.busy = true; S.busyOwner = owner; };
+  const unlock = owner => { if (S.busyOwner === owner) { S.busy = false; S.busyOwner = ""; } };
+  const saveInflight = () => !!(S.save && S.save.viewer === viewerId());
+  const saveForTarget = id => saveInflight() && String(S.save.target) === String(id);
   const viewEl = () => document.getElementById("usersView");
   const section = () => { const v = viewEl(); return v ? v.querySelector(`.user-admin-panel[data-user-admin-panel="${TAB}"]`) : null; };
   const tabBtn = () => { const v = viewEl(); return v ? v.querySelector(`[data-user-admin-tab="${TAB}"]`) : null; };
@@ -348,18 +356,19 @@
 
   function loadUsers(page) {
     const my = ++S.useq;
+    const vid = viewerId();
     S.page = Math.max(1, Number(page) || 1);
     S.usersState = "loading"; S.usersError = "";
     S.msg = ""; S.msgBad = false;
     paintUsers(); paintStatus();
     api(base() + "/users?q=" + encodeURIComponent(S.q || "") + "&page=" + S.page + "&pageSize=" + PAGE_SIZE, { method: "GET" }).then(res => {
-      if (my !== S.useq) return;
+      if (my !== S.useq || viewerId() !== vid) return;
       S.usersState = "ready";
       S.users = (res && Array.isArray(res.rows)) ? res.rows : [];
       S.total = Number.isFinite(Number(res && res.total)) ? Number(res.total) : S.users.length;
       paintUsers(); paintStatus();
     }).catch(err => {
-      if (my !== S.useq) return;
+      if (my !== S.useq || viewerId() !== vid) return;
       S.usersState = "error"; S.usersError = errorText(err);
       S.users = []; S.total = 0;
       paintUsers(); paintStatus();
@@ -369,27 +378,38 @@
   function selectUser(id) {
     id = String(id || "");
     if (id === S.userId) return;
-    if (id && isSelf(id)) { S.msg = "Không thể tự cấp quyền cho chính mình."; S.msgBad = true; paintStatus(); return; }
+    if (id && isSelf(id)) { S.msg = "Không thể tự cấp quyền cho chính mình."; S.msgBad = true; paintUsers(); paintStatus(); return; }
     S.seq += 1;
-    S.busy = false;
+    const inflight = saveInflight();
+    const keepSave = inflight && !!id && String(S.save.target) === id;
+    if (!inflight) { S.busy = false; S.busyOwner = ""; }
     S.userId = id;
     S.view = null; S.viewState = "idle"; S.pending = []; S.projectId = ""; S.reason = ""; S.roleKey = "";
     S.msg = ""; S.msgBad = false;
     const row = S.users.find(r => String(r.id) === id);
     S.personName = row ? (row.fullName || row.username || id) : "";
     paintUsers();
+    if (keepSave) {
+      // PUT của chính nhân sự này còn chạy: giữ khóa, chỉ mở lại sau khi GET mới về.
+      S.viewState = "loading";
+      lock("save:" + S.save.seq);
+      renderEditor();
+      return;
+    }
     if (id) loadView(id); else renderEditor();
   }
 
   function loadView(id, keepMsg) {
     if (!id) return;
     const my = ++S.seq;
-    S.viewState = "loading"; S.busy = true;
+    const vid = viewerId();
+    S.viewState = "loading";
+    lock("view:" + my);
     if (!keepMsg) { S.msg = ""; S.msgBad = false; }
     renderEditor();
     api(base() + "/users/" + encodeURIComponent(id) + "/business-access", { method: "GET" }).then(v => {
-      if (my !== S.seq) return;
-      S.busy = false;
+      if (my !== S.seq || viewerId() !== vid) return;
+      unlock("view:" + my);
       if (!v || typeof v !== "object") { S.view = null; S.viewState = "error"; S.msg = "Dữ liệu quyền không hợp lệ."; S.msgBad = true; renderEditor(); return; }
       const ps = Array.isArray(v.availableProjects) ? v.availableProjects : [];
       S.view = v; S.viewState = "ready"; S.viewToken += 1;
@@ -399,28 +419,37 @@
       S.reason = "";
       renderEditor();
     }).catch(err => {
-      if (my !== S.seq) return;
-      S.busy = false; S.view = null; S.viewState = "error";
+      if (my !== S.seq || viewerId() !== vid) return;
+      unlock("view:" + my);
+      S.view = null; S.viewState = "error";
       S.msg = errorText(err); S.msgBad = true;
       renderEditor();
     });
   }
 
-  function staleSave(id) {
-    if (S.userId !== id) { S.busy = false; return; }
-    if (S.viewState === "loading") return; // lượt GET mới đang sở hữu cờ busy
-    S.busy = false;
-    // PUT cũ đã xong nhưng không còn là lượt hiện tại: version coi như không xác
-    // định, buộc GET lại khi quay về — tuyệt đối không tự gửi lại (autosave).
-    S.view = null; S.viewState = "idle"; S.pending = [];
-    S.msg = "Kết quả lưu trước đó không còn áp dụng. Dữ liệu sẽ được tải lại trước khi sửa tiếp.";
-    S.msgBad = true;
-    if (tabActive() && routeIsUsers()) loadView(id, true);
+  // PUT chỉ còn hiệu lực với UI khi token {viewer, target, seq} vẫn là lượt hiện tại.
+  function settleSave(my, targetId, err) {
+    const t = S.save;
+    if (!t || t.seq !== my || t.viewer !== viewerId()) return; // phiên/người khác: bỏ qua, không chạm UI mới
+    S.save = null;
+    unlock("save:" + my);
+    if (S.userId !== targetId) return; // đang ở nhân sự khác: giữ nguyên bản nháp của họ
+    S.msg = err ? errorText(err) : "Đã lưu quyền bổ sung.";
+    S.msgBad = !!err;
+    // Sau PUT, version local không còn đáng tin (kể cả lỗi/409): buộc GET mới trước khi sửa tiếp.
+    // Không tự gửi lại (không autosave).
+    S.view = null; S.viewState = "idle"; S.pending = []; S.reason = "";
+    if (tabActive() && routeIsUsers()) loadView(targetId, true);
     else renderEditor();
   }
 
   function saveView() {
     if (!S.view || S.busy) return;
+    if (saveInflight()) {
+      if (saveForTarget(S.userId)) return; // chính nhân sự này đang lưu: nút đã bị khóa
+      S.msg = "Đang lưu thay đổi của nhân sự khác. Vui lòng đợi hoàn tất."; S.msgBad = true; paintStatus();
+      return;
+    }
     if (!Number.isSafeInteger(S.view.version) || S.view.version < 0) {
       S.msg = "Phiên bản dữ liệu không hợp lệ. Hãy tải lại trước khi lưu."; S.msgBad = true; paintStatus(); return;
     }
@@ -438,36 +467,44 @@
     const body = { roleKey: S.roleKey, grants: S.pending.map(g => ({ permission: g.permission, projectId: g.projectId })), reason: reason, version: S.view.version };
     if (roleChanged) body.confirmRoleChange = true;
     const my = ++S.seq;
-    S.busy = true; S.msg = ""; S.msgBad = false;
+    S.save = { viewer: viewerId(), target: targetId, seq: my };
+    lock("save:" + my);
+    S.msg = ""; S.msgBad = false;
     paintActions(); paintStatus();
     api(base() + "/users/" + encodeURIComponent(targetId) + "/business-access", { method: "PUT", body: JSON.stringify(body) }).then(() => {
-      if (my !== S.seq || S.userId !== targetId) { staleSave(targetId); return; }
-      S.busy = false; S.msg = "Đã lưu quyền bổ sung."; S.msgBad = false;
-      loadView(targetId, true);
+      settleSave(my, targetId, null);
     }).catch(err => {
-      if (my !== S.seq || S.userId !== targetId) { staleSave(targetId); return; }
-      S.busy = false;
-      S.msg = errorText(err); S.msgBad = true;
-      if (err && err.status === 409) { S.view = null; S.viewState = "idle"; loadView(targetId, true); return; }
-      paintActions(); paintStatus();
+      settleSave(my, targetId, err);
     });
   }
 
+  // Xóa toàn bộ trạng thái gắn với một danh tính (đăng xuất/đổi người hoặc đổi vai trò).
+  function resetViewerState() {
+    S.seq += 1; S.useq += 1; S.cseq += 1;
+    S.catalog = null; S.catalogRole = ""; S.catalogKey = ""; S.catalogPromise = null;
+    S.view = null; S.viewState = "idle"; S.users = []; S.usersState = "idle"; S.usersError = "";
+    S.userId = ""; S.personName = ""; S.projectId = ""; S.pending = []; S.reason = ""; S.roleKey = "";
+    S.msg = ""; S.msgBad = false; S.busy = false; S.busyOwner = ""; S.save = null; S.restored = false;
+  }
+
   function ensureCatalog() {
-    const role = norm((currentUser() || {}).roleKey);
-    if (S.catalog && S.catalogRole === role) return Promise.resolve(true);
+    const key = viewerKey();
+    if (!key) return Promise.resolve(false);
+    // Chỉ xóa một lần khi danh tính đổi; các lần sau dùng lại cache đúng danh tính.
+    if (S.catalogKey && S.catalogKey !== key) resetViewerState();
+    if (S.catalog && S.catalogKey === key) return Promise.resolve(true);
     if (S.catalogPromise) return S.catalogPromise;
+    const role = norm((currentUser() || {}).roleKey);
     const my = ++S.cseq;
-    if (S.catalogRole && S.catalogRole !== role) { S.users = []; S.usersState = "idle"; S.usersError = ""; }
-    S.catalogRole = role;
+    S.catalogKey = key; S.catalogRole = role;
     S.catalogPromise = api(base() + "/business-access/catalog", { method: "GET" }).then(c => {
-      if (my !== S.cseq) return false;
+      if (my !== S.cseq || viewerKey() !== key) return false; // callback của người cũ: không ghi đè
       S.catalog = (c && typeof c === "object") ? c : { permissions: [], roles: [] };
       S.catalogRole = role;
       paintUsers(); renderEditor();
       return true;
     }).catch(err => {
-      if (my !== S.cseq) return false;
+      if (my !== S.cseq || viewerKey() !== key) return false;
       S.catalog = null; S.catalogRole = role;
       const text = errorText(err);
       if (!S.users.length) { S.usersState = "error"; S.usersError = text; }
@@ -480,7 +517,7 @@
 
   function retry() {
     S.msg = ""; S.msgBad = false;
-    if (!S.catalog) { S.catalogPromise = null; S.catalog = null; }
+    if (!S.catalog) { S.cseq += 1; S.catalogPromise = null; S.catalogKey = ""; }
     if (!S.catalog) { activate(); return; }
     loadUsers(S.page || 1);
   }
@@ -489,26 +526,26 @@
 
   function ensureData() {
     return (async () => {
-      if (!S.catalog) {
-        const ok = await ensureCatalog();
-        if (!ok) return false;
-      }
+      const ok = await ensureCatalog();
+      if (!ok) return false;
       if (!canView() || !routeIsUsers() || !tabActive()) return false;
       if (S.usersState === "idle") loadUsers(S.page || 1);
       else paintUsers();
-      if (S.userId && !S.view && S.viewState === "idle") loadView(S.userId);
+      if (S.userId && !S.view && S.viewState === "idle" && !saveForTarget(S.userId)) loadView(S.userId);
       return true;
     })();
   }
 
   function activate() {
-    if (S.bootPromise) return S.bootPromise;
+    const key = viewerKey();
+    if (S.bootPromise && S.bootViewer === key) return S.bootPromise;
     if (S.booting) return Promise.resolve(false);
     S.booting = true;
     try {
       if (!mount()) return Promise.resolve(false);
       if (!canView() || !routeIsUsers() || !tabActive()) return Promise.resolve(false);
-      S.bootPromise = ensureData().finally(() => { S.bootPromise = null; });
+      S.bootViewer = key;
+      S.bootPromise = ensureData().finally(() => { if (S.bootViewer === key) { S.bootPromise = null; S.bootViewer = ""; } });
       return S.bootPromise;
     } finally {
       S.booting = false;
@@ -516,10 +553,13 @@
   }
 
   function suspend() {
-    S.seq += 1; S.useq += 1;
-    S.busy = false;
-    if (S.viewState === "loading") S.viewState = S.view ? "ready" : "idle";
+    S.useq += 1;
     if (S.usersState === "loading") S.usersState = S.users.length ? "ready" : "idle";
+    // PUT đang chạy vẫn sở hữu khóa và lượt của nó: đổi tab không được mở lại biểu mẫu.
+    if (saveInflight()) return;
+    S.seq += 1;
+    unlock(S.busyOwner);
+    if (S.viewState === "loading") S.viewState = S.view ? "ready" : "idle";
   }
 
   /* ---------------------------------------------------------------- mount */
@@ -527,11 +567,11 @@
   function ensureRestored() {
     if (S.restored) return;
     if (!canView() || !routeIsUsers()) return; // thử lại ở lần mount sau
-    S.restored = true;
     if (desiredTab() !== TAB) return;
-    if (tabActive()) return;
+    if (tabActive()) { S.restored = true; return; }
     if (typeof switchUserAdminTab !== "function") return;
-    try { switchUserAdminTab(TAB); } catch (e) { /* app giữ quyền quyết định */ }
+    // Chỉ đánh dấu đã khôi phục sau khi app thực hiện thành công, để lần mount sau còn thử lại.
+    try { switchUserAdminTab(TAB); S.restored = true; } catch (e) { /* app giữ quyền quyết định */ }
   }
 
   // Dự phòng cho trường hợp app đổi tab mà không phát event: chỉ theo dõi
@@ -552,6 +592,8 @@
     const nav = v ? v.querySelector("nav.user-admin-tabs") : null;
     if (!v || !nav) return false;
     if (!canView()) { teardown(); return false; }
+    // Người đăng nhập đã đổi: dọn cache cũ đúng một lần tại đây.
+    if (S.catalogKey && S.catalogKey !== viewerKey()) resetViewerState();
     if (S.mounting) return !!section();
     S.mounting = true;
     try {
@@ -586,10 +628,7 @@
   }
 
   function teardown() {
-    S.seq += 1; S.useq += 1;
-    S.view = null; S.viewState = "idle"; S.users = []; S.usersState = "idle"; S.usersError = "";
-    S.userId = ""; S.personName = ""; S.projectId = "";
-    S.pending = []; S.reason = ""; S.roleKey = ""; S.msg = ""; S.busy = false; S.restored = false;
+    resetViewerState();
     const v = viewEl();
     if (!v) return;
     const nav = v.querySelector("nav.user-admin-tabs");
@@ -624,7 +663,7 @@
     suspend();
     if (routeIsUsers() && canView()) mount();
   }
-  document.addEventListener(EVT, onTabChange);
+  // App phát event trên window; chỉ nghe đúng một nguồn để không xử lý hai lần.
   window.addEventListener(EVT, onTabChange);
 
   window.addEventListener("hashchange", () => {
