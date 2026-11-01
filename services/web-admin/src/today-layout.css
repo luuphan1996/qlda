@@ -1,0 +1,1312 @@
+/*!
+ * today-layout.css — bố cục "Hôm nay" theo bản phác thảo đã duyệt.
+ *
+ * Phạm vi duy nhất: html.v3 #summaryView.today-organized. Giao diện classic
+ * không mang class này; nav/rail, project tab và màn Công việc không bị đụng.
+ * Mọi selector con đều bắt đầu từ #summaryView.today-organized.
+ *
+ * Thứ tự đọc: lời chào (0) → phân tích, biểu đồ mở sẵn (1) → Hôm nay của tôi
+ * (2) → dự án cần chú ý (3). Khối cũ bị ẩn tại đây; trạng thái tạm ngưng vẫn do
+ * operational-pause.css quyết định, file này không đặt lại .is-paused.
+ *
+ * Hình thức: khung bo 24/16/12 với viền rõ trên nền --panel; không shadow,
+ * không gradient. Token cục bộ chỉ sống trong #summaryView.today-organized.
+ *
+ * Màu lấy từ token hệ thống (--panel/--ink/--ink-2/--muted/--line/--primary)
+ * với fallback theo bảng màu thật (#142033 / #0a7fa0); không khoá nền sáng nên
+ * dark mode kế thừa từ styles.css.
+ */
+
+html.v3 #summaryView.today-organized {
+  --today-pad: clamp(16px, 1.5vw, 40px);
+  --today-gap: clamp(16px, 1.6vw, 28px);
+  --today-radius-main: 24px;
+  --today-radius-inner: 16px;
+  --today-radius-control: 12px;
+  --today-frame: color-mix(in srgb, var(--ink, #142033) 27%, var(--panel, #fff));
+  --today-control-frame: color-mix(in srgb, var(--ink, #142033) 48%, var(--panel, #fff));
+  --today-soft-surface: color-mix(in srgb, var(--ink, #142033) 3%, var(--panel, #fff));
+  --today-tracks:
+    minmax(0, 3.1fr)
+    minmax(0, 2.15fr)
+    minmax(126px, 1.25fr)
+    minmax(108px, 1fr)
+    108px;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: clamp(16px, 1vw, 24px) !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 32px;
+}
+
+/* Không ghi đè trạng thái ẩn khi chuyển sang Dự án / trang chi tiết. */
+html.v3 #summaryView.today-organized.is-hidden {
+  display: none !important;
+}
+
+html.v3 #summaryView.today-organized,
+html.v3 #summaryView.today-organized *,
+html.v3 #summaryView.today-organized *::before,
+html.v3 #summaryView.today-organized *::after {
+  box-sizing: border-box;
+}
+
+/* Con lạc hậu xuống cuối; bốn khối chính giữ thứ tự tuyệt đối. */
+html.v3 #summaryView.today-organized > * {
+  order: 4 !important;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+html.v3 #summaryView.today-organized > #conversationGreeting { order: 0 !important; }
+html.v3 #summaryView.today-organized > #todayAnalysis { order: 1 !important; }
+html.v3 #summaryView.today-organized > #myTodayCard { order: 2 !important; }
+html.v3 #summaryView.today-organized > #todayProjectsSection { order: 3 !important; }
+
+/* Bốn khối chính dùng chung một khung 24px, nền panel để tách khỏi nền trang. */
+html.v3 #summaryView.today-organized #conversationGreeting,
+html.v3 #summaryView.today-organized #todayAnalysis,
+html.v3 #summaryView.today-organized #todayProjectsSection {
+  border: 1.5px solid var(--today-frame);
+  border-radius: var(--today-radius-main);
+  background: var(--panel, transparent);
+  box-shadow: none;
+}
+/* ui-v3.css khoá border/radius 10px của .my-today-card bằng !important. */
+html.v3 #summaryView.today-organized #myTodayCard {
+  border: 1.5px solid var(--today-frame) !important;
+  border-radius: var(--today-radius-main) !important;
+  background-color: var(--panel, transparent) !important;
+  box-shadow: none !important;
+  overflow: clip;
+}
+
+/* Legacy: 3 panel chart đã được app chuyển sang #todayAnalysis trước khi ẩn
+   lưới cũ, nên ẩn .dashboard-grid không làm mất chart. */
+html.v3 #summaryView.today-organized > .dashboard-grid,
+html.v3 #summaryView.today-organized .panel-priority,
+html.v3 #summaryView.today-organized .panel-reco,
+html.v3 #summaryView.today-organized .panel-health {
+  display: none !important;
+}
+
+/* Không dựng lại trung tâm điều hành / panel vận hành / brief mobile. */
+html.v3 #summaryView.today-organized > #qldaCommandCenter,
+html.v3 #summaryView.today-organized > #operationsTodayPanel,
+html.v3 #summaryView.today-organized > #mobileTodayBrief {
+  display: none !important;
+}
+
+/* Lựa chọn văn bản và vòng focus thuộc bảng màu, không để mặc định trình duyệt. */
+html.v3 #summaryView.today-organized ::selection {
+  background: rgba(10, 127, 160, 0.2);
+  color: inherit;
+}
+html.v3 #summaryView.today-organized :focus-visible {
+  outline: 2px solid var(--primary, #0a7fa0);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Lời chào — bất đối xứng 9/3 trong khung 24px, gọn 22×24
+   ========================================================================== */
+html.v3 #summaryView.today-organized #conversationGreeting {
+  display: grid;
+  grid-template-columns: minmax(0, 9fr) minmax(240px, 3fr);
+  align-items: start;
+  gap: clamp(18px, 2.2vw, 44px);
+  width: 100%;
+  min-width: 0;
+  padding: 22px 24px;
+  overflow: visible;
+  box-shadow: none;
+  color: var(--ink, inherit);
+}
+
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy {
+  min-width: 0;
+  max-width: 74ch;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy h2 {
+  margin: 0 0 9px;
+  color: var(--ink, #142033);
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy p,
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy .lead {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--muted, #526273);
+  font-size: clamp(13.5px, 0.85vw, 14.5px);
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+
+html.v3 #summaryView.today-organized .conversation-greeting-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding-left: clamp(14px, 1.6vw, 26px);
+  border-left: 1px solid var(--today-frame);
+}
+html.v3 #summaryView.today-organized .conversation-greeting-aside time.today-greeting-date {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2, #33475a);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Nút "Xem dự án": liên kết chữ, không thêm pill. */
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  width: 100%;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions button,
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--primary, #0a7fa0);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions button:hover,
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions a:hover {
+  color: var(--primary-dark, #075b72);
+  text-decoration-thickness: 2px;
+}
+
+/* Cách xưng hô: đóng mặc định, mở ra nằm trong dòng chảy, không bị cắt. */
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--today-radius-control);
+  background: transparent;
+  overflow: visible;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1.25px solid var(--today-control-frame);
+  border-radius: var(--today-radius-control);
+  background: var(--panel, transparent);
+  color: var(--ink-2, #33475a);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary::-webkit-details-marker {
+  display: none;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary::marker {
+  content: "";
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-bottom: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences[open] > summary {
+  color: var(--ink-2, #33475a);
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences[open] > summary::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
+}
+
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--today-frame);
+  border-radius: var(--today-radius-inner);
+  background: var(--today-soft-surface);
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  line-height: 1.35;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields input,
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--today-control-frame);
+  border-radius: var(--today-radius-control);
+  background: var(--panel, transparent);
+  color: var(--ink, #142033);
+  font: inherit;
+  font-size: 13px;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields .conversation-preferences-save {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--primary, #0a7fa0);
+  border-radius: var(--today-radius-control);
+  background: transparent;
+  color: var(--primary, #0a7fa0);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields .conversation-preferences-save:hover {
+  background: var(--primary-light, rgba(10, 127, 160, 0.08));
+}
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-note,
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-status {
+  margin: 0;
+  color: var(--muted, #526273);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   Dự án đang theo dõi
+   ========================================================================== */
+html.v3 #summaryView.today-organized #todayProjectsSection {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  color: var(--ink, #142033);
+  overflow: clip;
+}
+
+html.v3 #summaryView.today-organized .today-projects-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 22px var(--today-pad) 16px;
+}
+html.v3 #summaryView.today-organized .today-projects-heading .eyebrow {
+  display: none !important;
+}
+html.v3 #summaryView.today-organized .today-projects-heading h3 {
+  margin: 0;
+  color: var(--ink, #142033);
+  font-size: clamp(18px, 1.1vw, 20px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-projects-heading .today-projects-note {
+  margin: 0;
+  max-width: 78ch;
+  color: var(--muted, #526273);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Bộ lọc: một thanh nền nhẹ viền rõ; mục chọn là control 12px teal 9%. */
+html.v3 #summaryView.today-organized .today-project-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: calc(100% - var(--today-pad) * 2);
+  min-width: 0;
+  margin: 0 var(--today-pad) 18px;
+  padding: 4px;
+  border: 1px solid var(--today-frame);
+  border-radius: var(--today-radius-inner);
+  background: var(--today-soft-surface);
+}
+html.v3 #summaryView.today-organized .today-project-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--today-radius-control);
+  background: none;
+  color: var(--muted, #526273);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+html.v3 #summaryView.today-organized .today-project-filter:hover {
+  color: var(--ink, #142033);
+}
+html.v3 #summaryView.today-organized .today-project-filter[aria-pressed="true"],
+html.v3 #summaryView.today-organized .today-project-filter.is-active {
+  border-color: color-mix(in srgb, var(--primary, #0a7fa0) 65%, var(--panel, #fff));
+  background: color-mix(in srgb, var(--primary, #0a7fa0) 9%, var(--panel, #fff));
+  color: var(--ink, #142033);
+  font-weight: 600;
+}
+html.v3 #summaryView.today-organized .today-project-filter .today-project-count {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Năm nhãn cột dùng đúng track của từng dòng, giữ cột thẳng hàng. */
+html.v3 #summaryView.today-organized .today-project-columns {
+  display: grid;
+  grid-template-columns: var(--today-tracks);
+  gap: var(--today-gap);
+  min-width: 0;
+  padding: 14px var(--today-pad);
+  border-top: 1px solid var(--today-frame);
+  border-bottom: 1px solid var(--today-frame);
+  background: var(--today-soft-surface);
+  color: var(--ink-2, #33475a);
+  font-size: 12px;
+  line-height: 1.3;
+}
+html.v3 #summaryView.today-organized .today-project-columns > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-project-columns > span:nth-child(4),
+html.v3 #summaryView.today-organized .today-project-columns > span:nth-child(5) {
+  text-align: right;
+}
+
+html.v3 #summaryView.today-organized .today-project-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Một dòng phẳng, chỉ ngăn bằng hairline; không rail màu, không shadow. */
+html.v3 #summaryView.today-organized .today-project-row {
+  display: block;
+  min-width: 0;
+  padding: 18px var(--today-pad) 16px;
+  border: 0;
+  border-top: 1px solid var(--line, #dae2e8);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html.v3 #summaryView.today-organized .today-project-row:first-child {
+  border-top: 0;
+}
+html.v3 #summaryView.today-organized .today-project-row > .today-project-grid {
+  display: grid;
+  grid-template-columns: var(--today-tracks);
+  align-items: center;
+  gap: 8px var(--today-gap);
+  min-width: 0;
+}
+
+html.v3 #summaryView.today-organized .today-project-grid > .main {
+  grid-area: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+html.v3 #summaryView.today-organized .today-project-code {
+  margin: 0;
+  color: var(--primary, #0a7fa0);
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-project-name {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink, #142033);
+  font-size: clamp(15px, 1vw, 16px);
+  font-weight: 600;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+html.v3 #summaryView.today-organized .today-project-people {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+html.v3 #summaryView.today-organized .today-project-manager {
+  display: block;
+  min-width: 0;
+  color: var(--ink-2, #33475a);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-project-investor {
+  display: block;
+  min-width: 0;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* Chỉ tín hiệu hạn mang màu; hạn thật luôn là chữ thường, số tabular. */
+html.v3 #summaryView.today-organized .today-project-due {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+html.v3 #summaryView.today-organized .today-project-signal {
+  display: inline-block;
+  align-self: flex-start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-project-signal.status-overdue { color: var(--danger, #a63136); }
+html.v3 #summaryView.today-organized .today-project-signal.status-due-soon { color: var(--warn, #92400e); }
+html.v3 #summaryView.today-organized .today-project-signal.status-paused { color: var(--pause, #6d4aa8); }
+html.v3 #summaryView.today-organized .today-project-signal.status-completed { color: var(--success, #2e7d4f); }
+html.v3 #summaryView.today-organized .today-project-signal.status-active { color: var(--primary, #0a7fa0); }
+html.v3 #summaryView.today-organized .today-project-signal.status-planned { color: var(--muted, #526273); }
+html.v3 #summaryView.today-organized .today-project-deadline {
+  display: block;
+  min-width: 0;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Tiến độ — đường ray đo tỉ lệ: nhãn % nổi bật, rail 12px có vạch 25/50/75
+   và con trỏ đúng vị trí. Số liệu do app đặt; CSS không tính lại phần trăm. */
+html.v3 #summaryView.today-organized .today-project-meter {
+  --today-meter-rail: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  /* ui-v2.css tô nền .progress bằng !important; giữ cột này trung tính. */
+  background: transparent !important;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-caption {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 20px;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-project-progress {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #075b72;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Không có tiến độ thì nhãn trung tính, không tô teal như một thành tích. */
+html.v3 #summaryView.today-organized .today-project-meter[data-progress-state="zero"] .today-project-progress {
+  border: 1px solid var(--today-control-frame);
+  background: var(--today-soft-surface);
+  color: var(--ink-2, #33475a);
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-meter .today-project-progress {
+  background: var(--primary, #2aa5bf);
+  color: #0b1418;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-meter[data-progress-state="zero"] .today-project-progress {
+  background: var(--today-soft-surface);
+  color: var(--ink-2, #33475a);
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-rail {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+html.v3 #summaryView.today-organized .today-project-meter .progress-track {
+  position: relative;
+  width: 100%;
+  height: var(--today-meter-rail);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ink, #142033) 30%, var(--panel, #fff));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink, #142033) 6%, var(--panel, #fff)) !important;
+  transition: border-color 140ms ease;
+}
+html.v3 #summaryView.today-organized .today-project-meter .progress-fill {
+  height: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: var(--primary, #0a7fa0) !important;
+  transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+html.v3 #summaryView.today-organized .today-project-meter .prog-overdue,
+html.v3 #summaryView.today-organized .today-project-meter .prog-due-soon,
+html.v3 #summaryView.today-organized .today-project-meter .prog-paused,
+html.v3 #summaryView.today-organized .today-project-meter .prog-completed {
+  background: var(--primary, #0a7fa0) !important;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.32;
+  transform: translateX(-50%);
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(1) { left: 25%; }
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(2) { left: 50%; }
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-ticks > span:nth-child(3) { left: 75%; }
+/* Hành trình tuyến tính trong vùng an toàn 5px, không bão hòa 0/1 hoặc 99/100. */
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-cursor {
+  position: absolute;
+  top: 50%;
+  left: calc(5px + (100% - 10px) * var(--today-progress, 0) / 100);
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ink, #142033);
+  border-radius: 50%;
+  background: var(--panel, #fff);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+html.v3 #summaryView.today-organized .today-project-meter[data-progress-state="zero"] .today-meter-cursor {
+  border-color: var(--muted, #526273);
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 1px;
+  color: var(--muted, #526273);
+  font-size: 12px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+html.v3 #summaryView.today-organized .today-project-meter .today-meter-scale > span {
+  white-space: nowrap;
+}
+html.v3 #summaryView.today-organized .today-project-row:hover .today-project-meter .progress-track {
+  border-color: color-mix(in srgb, var(--primary, #0a7fa0) 70%, var(--panel, #fff));
+}
+
+html.v3 #summaryView.today-organized .today-project-grid > .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+html.v3 #summaryView.today-organized .today-project-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1.25px solid var(--today-control-frame);
+  border-radius: var(--today-radius-control);
+  background: transparent;
+  color: var(--primary-dark, #075b72);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+html.v3 #summaryView.today-organized .today-project-open:hover {
+  border-color: var(--primary, #0a7fa0);
+  background: var(--primary-light, rgba(10, 127, 160, 0.08));
+  color: var(--primary-dark, #075b72);
+}
+
+/* Gợi ý đối chiếu nằm trong grid, mở tại chỗ và chiếm trọn bề ngang. */
+html.v3 #summaryView.today-organized .today-project-guidance {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted, #526273);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+html.v3 #summaryView.today-organized .today-project-guidance > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  margin: 0;
+  color: var(--muted, #526273);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-project-guidance > summary::-webkit-details-marker {
+  display: none;
+}
+html.v3 #summaryView.today-organized .today-project-guidance > summary::marker {
+  content: "";
+}
+html.v3 #summaryView.today-organized .today-project-guidance > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-bottom: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.v3 #summaryView.today-organized .today-project-guidance[open] > summary {
+  color: var(--ink-2, #33475a);
+}
+html.v3 #summaryView.today-organized .today-project-guidance[open] > summary::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
+}
+html.v3 #summaryView.today-organized .today-project-guidance > p {
+  max-width: 92ch;
+  margin: 8px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--today-frame);
+  border-radius: var(--today-radius-inner);
+  background: var(--today-soft-surface);
+  color: var(--ink-2, #33475a);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+html.v3 #summaryView.today-organized .today-projects-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  min-width: 0;
+  padding: 14px var(--today-pad);
+  border-top: 1px solid var(--today-frame);
+  color: var(--muted, #526273);
+  font-size: 12px;
+}
+html.v3 #summaryView.today-organized .today-projects-all {
+  color: var(--primary, #0a7fa0);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+html.v3 #summaryView.today-organized .today-projects-all:hover {
+  text-decoration: underline;
+}
+html.v3 #summaryView.today-organized #todayProjectsPager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 0 auto;
+  color: var(--muted, #526273);
+  font-size: 12px;
+}
+html.v3 #summaryView.today-organized #todayProjectsPager[hidden] {
+  display: none !important;
+}
+html.v3 #summaryView.today-organized #todayProjectsPager .small-button,
+html.v3 #summaryView.today-organized #todayProjectsPager select {
+  min-height: 38px;
+  padding: 0 12px;
+  border-color: var(--today-control-frame);
+  border-radius: var(--today-radius-control);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   Phân tích — 3 cột chart; app quyết định trạng thái open (mặc định mở)
+   ========================================================================== */
+html.v3 #summaryView.today-organized #todayAnalysis {
+  min-width: 0;
+  color: var(--ink, #142033);
+  overflow: hidden;
+}
+html.v3 #summaryView.today-organized #todayAnalysis > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  min-height: 48px;
+  padding: 18px var(--today-pad);
+  color: var(--ink, #142033);
+  font-size: clamp(15px, 0.9vw, 17px);
+  font-weight: 650;
+  line-height: 1.3;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+html.v3 #summaryView.today-organized #todayAnalysis > summary::-webkit-details-marker {
+  display: none;
+}
+html.v3 #summaryView.today-organized #todayAnalysis > summary::marker {
+  content: "";
+}
+html.v3 #summaryView.today-organized #todayAnalysis > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 3px 10px;
+  border-right: 1.5px solid var(--muted, #526273);
+  border-bottom: 1.5px solid var(--muted, #526273);
+  transform: rotate(45deg);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.v3 #summaryView.today-organized #todayAnalysis[open] > summary::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
+}
+
+html.v3 #summaryView.today-organized .today-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(12px, 0.9vw, 18px);
+  min-width: 0;
+  padding: 0 var(--today-pad) clamp(16px, 1vw, 22px);
+}
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-status,
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-deadline,
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-pm {
+  grid-area: auto !important;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 !important;
+  border: 1px solid var(--today-frame) !important;
+  border-radius: var(--today-radius-inner) !important;
+  background: var(--panel, transparent);
+  box-shadow: none;
+}
+/* Bỏ quầng sáng và bóng đổ của panel hệ thống trong phạm vi trang này. */
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-status:hover,
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-deadline:hover,
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-pm:hover {
+  border-color: var(--today-frame);
+  box-shadow: none;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-status::after,
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-deadline::after,
+html.v3 #summaryView.today-organized .today-analysis-grid > .panel-pm::after {
+  display: none;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid .panel-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap,
+html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap.chart-canvas-tall {
+  height: clamp(168px, 12vw, 220px);
+  max-height: 320px;
+  min-height: 0;
+  margin-top: 8px;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ==========================================================================
+   Responsive — 5 cột (≥1100) → 2 cột tablet → card 2 cột mobile
+   ========================================================================== */
+@media (max-width: 1099px) {
+  html.v3 #summaryView.today-organized {
+    --today-tracks: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  html.v3 #summaryView.today-organized .conversation-greeting-aside {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    padding: 12px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line, #dae2e8);
+  }
+  html.v3 #summaryView.today-organized .conversation-greeting-aside time.today-greeting-date {
+    margin-right: auto;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions {
+    width: auto;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences {
+    width: 100%;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-note,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-status,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-save {
+    grid-column: 1 / -1;
+  }
+
+  html.v3 #summaryView.today-organized .today-project-columns {
+    display: none;
+  }
+  html.v3 #summaryView.today-organized .today-project-list {
+    border-top: 1px solid var(--line, #dae2e8);
+  }
+  html.v3 #summaryView.today-organized .today-project-row {
+    border-top: 0;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  html.v3 #summaryView.today-organized .today-project-row + .today-project-row {
+    border-top: 1px solid var(--line, #dae2e8);
+  }
+  html.v3 #summaryView.today-organized .today-project-row > .today-project-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 1fr);
+    grid-template-areas:
+      "main main"
+      "people people"
+      "due progress"
+      "guidance actions";
+    align-items: start;
+    row-gap: 12px;
+  }
+  html.v3 #summaryView.today-organized .today-project-grid > .main { grid-area: main; }
+  html.v3 #summaryView.today-organized .today-project-people { grid-area: people; }
+  html.v3 #summaryView.today-organized .today-project-due { grid-area: due; }
+  html.v3 #summaryView.today-organized .today-project-grid > .progress { grid-area: progress; }
+  html.v3 #summaryView.today-organized .today-project-guidance { grid-area: guidance; }
+  html.v3 #summaryView.today-organized .today-project-grid > .actions {
+    grid-area: actions;
+    justify-content: flex-end;
+  }
+  html.v3 #summaryView.today-organized .today-project-guidance[open] {
+    grid-area: auto;
+    grid-column: 1 / -1;
+    grid-row: 5;
+  }
+  html.v3 #summaryView.today-organized .today-project-guidance > p {
+    max-width: none;
+  }
+  html.v3 #summaryView.today-organized .today-analysis-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  html.v3 #summaryView.today-organized {
+    --today-pad: 16px;
+    --today-gap: 16px;
+    --today-tracks: minmax(0, 1fr) 104px;
+    gap: 16px !important;
+    padding-bottom: 24px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting {
+    padding: 16px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy h2 {
+    margin-bottom: 7px;
+    font-size: 24px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy p,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-greeting-copy .lead {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  html.v3 #summaryView.today-organized .conversation-greeting-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  html.v3 #summaryView.today-organized .conversation-greeting-aside time.today-greeting-date {
+    grid-column: 1;
+    margin: 0;
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions button,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions a {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences[open] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary {
+    min-height: 44px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields input,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields select,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences-fields .conversation-preferences-save {
+    min-height: 44px;
+  }
+
+  html.v3 #summaryView.today-organized .today-projects-heading {
+    padding: 16px var(--today-pad) 10px;
+  }
+  html.v3 #summaryView.today-organized .today-projects-heading h3 {
+    font-size: 17px;
+  }
+  html.v3 #summaryView.today-organized .today-projects-heading .today-projects-note {
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized .today-project-filters {
+    max-width: calc(100% - 32px);
+    margin: 0 16px 16px;
+  }
+  html.v3 #summaryView.today-organized .today-project-filter {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized .today-project-filter .today-project-count {
+    margin-left: 4px;
+    font-size: 11px;
+  }
+
+  html.v3 #summaryView.today-organized .today-project-row {
+    padding: 16px var(--today-pad) 14px;
+  }
+  html.v3 #summaryView.today-organized .today-project-row > .today-project-grid {
+    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-areas:
+      "main main"
+      "people people"
+      "due progress"
+      "guidance guidance"
+      "actions actions";
+    gap: 12px var(--today-gap);
+  }
+  html.v3 #summaryView.today-organized .today-project-grid > .main {
+    gap: 3px;
+  }
+  html.v3 #summaryView.today-organized .today-project-code {
+    font-size: 11.5px;
+  }
+  html.v3 #summaryView.today-organized .today-project-name {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  /* Nhãn dòng thay cho header cột đã ẩn. */
+  html.v3 #summaryView.today-organized .today-project-people {
+    gap: 2px;
+  }
+  html.v3 #summaryView.today-organized .today-project-manager::before {
+    content: "Phụ trách · ";
+    color: var(--muted, #526273);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  html.v3 #summaryView.today-organized .today-project-investor::before {
+    content: "Chủ đầu tư · ";
+    color: var(--muted, #526273);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  html.v3 #summaryView.today-organized .today-project-due::before {
+    content: "Hạn / tình trạng";
+    color: var(--muted, #526273);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  html.v3 #summaryView.today-organized .today-project-grid > .progress:not(.today-project-meter)::before {
+    content: "Tiến độ";
+    color: var(--muted, #526273);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  html.v3 #summaryView.today-organized .today-project-signal,
+  html.v3 #summaryView.today-organized .today-project-deadline {
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized .today-project-meter .today-project-progress {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+  html.v3 #summaryView.today-organized .today-project-guidance > summary {
+    min-height: 44px;
+  }
+  html.v3 #summaryView.today-organized .today-project-grid > .actions {
+    width: 100%;
+  }
+  html.v3 #summaryView.today-organized .today-project-open {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 16px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html.v3 #summaryView.today-organized .today-projects-footer {
+    align-items: stretch;
+    padding: 13px var(--today-pad);
+    font-size: 11.5px;
+  }
+  html.v3 #summaryView.today-organized #todayProjectsPager {
+    width: 100%;
+    margin-left: 0;
+  }
+  html.v3 #summaryView.today-organized #todayProjectsPager .small-button,
+  html.v3 #summaryView.today-organized #todayProjectsPager select {
+    min-height: 44px;
+  }
+
+  html.v3 #summaryView.today-organized #todayAnalysis > summary {
+    min-height: 48px;
+    padding: 12px var(--today-pad);
+    font-size: 15px;
+  }
+  html.v3 #summaryView.today-organized .today-analysis-grid {
+    padding: 0 var(--today-pad) 16px;
+  }
+  html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap,
+  html.v3 #summaryView.today-organized .today-analysis-grid .chart-canvas-wrap.chart-canvas-tall {
+    height: 190px;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-head > .eyebrow {
+    display: none;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-action {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    font-size: 12px;
+  }
+  html.v3 #summaryView.today-organized #myTodayCard .my-today-action > span {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 1900px) {
+  html.v3 #summaryView.today-organized {
+    --today-tracks:
+      minmax(0, 3.3fr)
+      minmax(0, 2.2fr)
+      minmax(150px, 1.2fr)
+      minmax(160px, 1.2fr)
+      120px;
+    --today-gap: clamp(28px, 1.4vw, 44px);
+    --today-pad: clamp(28px, 1.6vw, 56px);
+  }
+  html.v3 #summaryView.today-organized .today-project-name {
+    font-size: 16px;
+  }
+  html.v3 #summaryView.today-organized .today-project-manager {
+    font-size: 13.5px;
+  }
+}
+
+/* Hoàn thiện theo kiểm tra bản render: bỏ lối tắt trùng danh mục, giữ form
+   tại chỗ và màu chữ trạng thái đủ tương phản ở cả hai theme. */
+html.v3 #summaryView.today-organized #conversationGreeting .conversation-actions {
+  display: none;
+}
+
+html.v3 #summaryView.today-organized .today-project-signal.status-due-soon {
+  color: #92400e;
+}
+html.v3 #summaryView.today-organized .today-project-signal.status-paused {
+  color: #6d4aa8;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-overdue {
+  color: #ff9da4;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-due-soon {
+  color: #ffd18a;
+}
+html.v3[data-theme="dark"] #summaryView.today-organized .today-project-signal.status-paused {
+  color: #cbb8ff;
+}
+
+/* ui-v2.css khóa hình học card/nút bằng !important. Chỉ gỡ khóa trong Hôm nay. */
+html.v3 #summaryView.today-organized .today-project-open,
+html.v3 #summaryView.today-organized .today-projects-all,
+html.v3 #summaryView.today-organized .conversation-preferences-save,
+html.v3 #summaryView.today-organized #todayProjectsPager .small-button,
+html.v3 #summaryView.today-organized #todayProjectsPager select {
+  border-color: var(--today-control-frame) !important;
+  border-radius: var(--today-radius-control) !important;
+}
+html.v3 #summaryView.today-organized #myTodayCard .my-today-action {
+  border-radius: var(--today-radius-control) !important;
+}
+html.v3 #summaryView.today-organized #myTodayCard .my-today-action:not(.is-primary) {
+  border-color: var(--today-control-frame) !important;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid {
+  align-items: stretch;
+}
+html.v3 #summaryView.today-organized .today-analysis-grid .panel-heading .eyebrow {
+  display: none;
+}
+html.v3 #summaryView.today-organized .today-chart-data {
+  min-width: 0;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted, #526273);
+}
+html.v3 #summaryView.today-organized .today-chart-data > summary {
+  min-height: 38px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+@media (max-width: 767px) {
+  html.v3 #summaryView.today-organized .today-chart-data > summary {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.v3 #summaryView.today-organized .today-project-filter,
+  html.v3 #summaryView.today-organized .today-project-open,
+  html.v3 #summaryView.today-organized .today-project-grid > .progress .progress-fill,
+  html.v3 #summaryView.today-organized .today-project-meter .progress-track,
+  html.v3 #summaryView.today-organized .today-project-guidance > summary::after,
+  html.v3 #summaryView.today-organized #todayAnalysis > summary::after,
+  html.v3 #summaryView.today-organized #conversationGreeting .conversation-preferences > summary::after {
+    transition: none;
+  }
+}
+
+/* ui-v3.css ép transition 500ms bằng !important; tôn trọng giảm chuyển động. */
+@media (prefers-reduced-motion: reduce) {
+  html.v3 #summaryView.today-organized .today-project-meter .progress-fill,
+  html.v3 #summaryView.today-organized .today-project-meter .today-meter-cursor {
+    transition: none !important;
+  }
+}

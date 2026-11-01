@@ -773,3 +773,86 @@
   html.v3 #mobileProjectHub .project-hub__groups > button,
   html.v3 #mobileProjectHub.project-hub .project-hub__groups > button { min-height: 44px !important; }
 }
+
+/* ==========================================================================
+   Utility Dock trên điện thoại: giữ đúng ba điều khiển quen thuộc trong
+   .topbar-actions — sáng/tối và tài khoản — dưới dạng khung gọn. Đồng hồ
+   KHÔNG xuất hiện ở đây (thanh trên di động chưa từng có đồng hồ); menu tài
+   khoản vẫn bám .topbar-pop-wrap nên không bị cắt.
+   ========================================================================== */
+@media (max-width: 932px) {
+  html.mobile-device.v3 .topbar-actions {
+    display: flex; align-items: center; gap: 6px;
+    flex: 0 0 auto; min-width: 0;
+  }
+  html.mobile-device.v3 .topbar-actions .topbar-pop-wrap { overflow: visible; }
+  html.mobile-device.v3 .topbar .v3-clock { display: none !important; }
+
+  html.mobile-device.v3 .topbar-actions #themeToggleBtn {
+    display: inline-grid; place-items: center;
+    width: 44px; min-width: 44px; height: 44px; min-height: 44px;
+    padding: 0 !important;
+    border: 1px solid var(--v3-dock-line) !important;
+    border-radius: 14px !important;
+    background: var(--v3-accent-soft) !important;
+    color: var(--v3-accent-ink) !important;
+    box-shadow: none !important;
+    font-size: 17px; line-height: 1;
+  }
+  html.mobile-device.v3 .topbar-actions #themeToggleBtn:hover { border-color: var(--v3-accent) !important; color: var(--v3-accent) !important; }
+  html.mobile-device.v3 .topbar-actions #themeToggleBtn:active { transform: scale(0.97); }
+  html.mobile-device.v3 .topbar-actions #themeToggleBtn:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 2px; }
+  html.mobile-device.v3 .topbar-actions #themeToggleBtn svg {
+    width: 20px; height: 20px;
+    fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  /* Tài khoản thu gọn: avatar + caret; tên chỉ hiện khi còn chỗ, nhãn "Tài khoản" ẩn. */
+  html.mobile-device.v3 .topbar-actions .user-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 44px; min-height: 44px;
+    max-width: none;
+    padding: 4px 9px 4px 4px !important;
+    border: 1px solid var(--v3-dock-line) !important;
+    border-radius: 14px !important;
+    background: var(--v3-surface) !important;
+    color: var(--v3-ink);
+    box-shadow: none !important;
+  }
+  html.mobile-device.v3 .topbar-actions .user-chip:hover { border-color: var(--v3-accent) !important; background: var(--v3-raised) !important; }
+  html.mobile-device.v3 .topbar-actions .user-chip:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: 2px; }
+
+  html.mobile-device.v3 .topbar-actions .user-chip .user-avatar {
+    width: 32px; height: 32px; min-width: 32px;
+    border: 1px solid var(--v3-accent);
+    border-radius: 11px;
+    background-color: var(--v3-accent-soft) !important;
+    color: var(--v3-accent-ink) !important;
+    font-size: 12px; font-weight: 700;
+  }
+  html.mobile-device.v3 .topbar-actions .user-avatar img {
+    display: block; width: 100%; height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+  html.mobile-device.v3 .topbar-actions .user-chip-text {
+    display: flex; flex-direction: column; align-items: flex-start;
+    gap: 1px; min-width: 0; line-height: 1.15;
+  }
+  html.mobile-device.v3 .topbar-actions .user-chip-text strong {
+    min-width: 0; max-width: 92px;
+    font-size: 12.5px; font-weight: 600; line-height: 1.15;
+    color: var(--v3-ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html.mobile-device.v3 .topbar-actions .user-chip-text > span:not(.user-chip-level) { display: none !important; }
+  html.mobile-device.v3 .topbar-actions .user-chip-text::after { content: none; }
+  html.mobile-device.v3 .topbar-actions .user-chip-caret { width: 14px; height: 14px; flex: 0 0 auto; color: var(--v3-muted); opacity: 1; }
+}
+
+/* Máy hẹp (320–640): bỏ hẳn tên, chỉ còn avatar + caret — nhưng KHÔNG ẩn nút. */
+@media (max-width: 640px) {
+  html.mobile-device.v3 .topbar-actions .user-chip-text { display: none !important; }
+  html.mobile-device.v3 .topbar-actions .user-chip { padding: 4px 6px 4px 4px !important; gap: 3px; }
+}
