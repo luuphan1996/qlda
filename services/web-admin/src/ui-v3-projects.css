@@ -2716,6 +2716,11 @@ html.ui-new .project-plan-page.plan-compact #constructionPlanError {
   html.ui-new .project-plan-page.plan-compact .plan-compact-menu {
     max-width: calc(100vw - 20px);
   }
+  /* Trên điện thoại “Thao tác khác” xuống dòng ở mép trái: mở menu sang phải để không tràn. */
+  html.ui-new .project-plan-page.plan-compact .plan-compact-more .plan-compact-menu {
+    left: 0;
+    right: auto;
+  }
 }
 
 @media (max-width: 400px) {
