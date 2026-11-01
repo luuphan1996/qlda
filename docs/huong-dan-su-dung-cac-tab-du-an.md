@@ -791,13 +791,13 @@ Bản nháp → Chờ PM duyệt → Chờ Admin duyệt → Đã duyệt
 1. Bấm `+ Tạo thanh toán`.
 2. Nhập diễn giải chi tiết.
 3. Nhập số lượng, đơn giá và kiểm tra thành tiền.
-4. Đính kèm ảnh/PDF chứng từ.
+4. Đính kèm ảnh/PDF chứng từ nếu có (không bắt buộc).
 5. Ghi chú người nhận, kỳ hoặc căn cứ nếu cần.
 6. Lưu bản nháp và gửi duyệt.
 7. PM duyệt từng dòng trước khi chuyển Admin.
 8. Admin duyệt cuối hoặc trả lại kèm lý do.
 
-Không duyệt khoản thanh toán thiếu chứng từ bắt buộc.
+Chứng từ đính kèm không bắt buộc: thiếu chứng từ không chặn tạo, gửi duyệt hay duyệt khoản thanh toán. PM/Admin vẫn kiểm tra nội dung, dự toán và ngân sách trước khi duyệt.
 
 ### 15.8 Nhóm Dự toán
 
