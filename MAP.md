@@ -4,6 +4,7 @@ Cập nhật lần cuối: 2026-10-24. Sửa file này mỗi khi cấu trúc tha
 
 ## Trang Hôm nay — bản thử giao diện mới 01/11/2026
 
+- Thanh tiến độ đường ray: markup `.today-project-meter` trong `app.js`, CSS cùng scope trong `today-layout.css`, không đổi module tính dữ liệu. Rail/cursor/capsule/ARIA chung một giá trị. Bằng chứng kiểm thử và ảnh số liệu thật ở `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/today-progress/`; giới hạn hai tài khoản UAT401 được ghi trong PLAN.
 - `contexte/hom-nay-design.md`: hợp đồng thiết kế cục bộ “Bản tin cá nhân + sổ dự án”, phác thảo đã được người dùng duyệt để áp dụng lên 40080; giữ nhận diện/menu toàn hệ thống. Markup ở `app.js`, trình bày ở `today-layout.css`, tài sản/cache-version ở `index.html`.
 - Bản editorial bổ sung ngày Việt Nam, mã dự án luôn hiện, nhãn năm cột và gợi ý mở tại chỗ; bằng chứng render thật ở `/home/fsi/.hermes/cache/scratch/qlda-uat-ui/today-redesign/`. Chưa push/PR/production.
 - `services/web-admin/src/today-model.js`: model thuần dùng lại hàm tín hiệu/tiến độ/ưu tiên hiện có; một dự án một dòng, hai tập cần chú ý và chưa hoàn thành, không đổi quyền hay công thức.

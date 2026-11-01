@@ -26,6 +26,14 @@ Người đọc: người duyệt giao diện, Dev / AI agent. Trạng thái: đ
 
 `QldaToday.build`, `getProjectSignal`, `getProgress`, `getPriorityScore`, `isCompletedProject`, `projectDetailHash`; một dự án một dòng, bỏ hoàn thành, priority tăng dần. Giữ `#todayProjectsSection`, `#todayProjectList`, `#todayProjectsPager`, `data-today-project-filter`, session/preference theo ID tài khoản và bộ phân trang 10/20/50. Scope CSS chỉ `html.v3 #summaryView.today-organized`, không ghi đè `.is-hidden` khi chuyển trang.
 
+## Thanh tiến độ dự án — đường ray tỷ lệ
+
+- Phê duyệt: người dùng yêu cầu “triển khai ngay” thanh tiến độ sáng tạo hơn bằng skill đã cài. Chỉ thay vùng tiến độ của từng dòng Hôm nay, không đổi công thức hoặc trạng thái dự án.
+- Giữ nguyên `Math.round(clampProgressPercent(item?.progress ?? getProgress(project)))` hiện có. Một giá trị cấp cho text, `--today-progress`, chiều rộng fill và ARIA; không có số đếm chạy từ0 để giả quá trình tải.
+- Thiết kế: nhãn % capsule, rail12px, ba vạch25/50/75, con trỏ nằm trong hai đầu và thang0%/100%. Zero trung tính (kể cả dark), fill0 thực sự bằng0;100 chỉ là tỷ lệ, không gắn huy hiệu duyệt/nghiệm thu.
+- Scope `.today-project-meter` dưới `html.v3 #summaryView.today-organized`; không đổi các thanh tiến độ ở tab khác/classic. Không dependency mới, gradient, shimmer/pulse hoặc animation vô hạn; hỗ trợ reduced motion và role `progressbar`.
+- Code được kiểm `adf799a28ee8217173c4bd94d5d4a570f3f0c51a`; dữ liệu thật/fixture/ARIA/tỷ lệ/contrast được kiểm ở14 cấu hình. Bằng chứng ở scratch `qlda-uat-ui/today-progress/`. UAT phophong/support401 nên chưa nghiệm thu hai tài khoản này ở lượt hiện tại.
+
 ## Bằng chứng
 
 - Mã được kiểm: `3b45d4132737088e015b3f256f9c0796722e0bfa`. Architect review và tích hợp W1 markup (`c9bc2b4` → `ba10b41`) và W2 CSS (`86cbaaf` → `e142af9`), rồi sửa gọn mobile/tương phản/fallback-interface và tăng cache version.
