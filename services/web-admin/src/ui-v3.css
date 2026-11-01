@@ -242,11 +242,16 @@ html.v3-desktop .nav-count, html.v3-desktop #workInboxNavCount {
 /* 2c. Utility Dock — cụm giờ/ngày · sáng-tối · tài khoản ở cuối thanh trên.
    Cùng một hình thức: khung 1px viền rõ, bo 16px, cao 48px (vừa thanh trên
    52–68px), chữ số đều bề rộng. Không gradient, không bóng, không huy hiệu
-   trạng thái. Viền dùng --v3-dock-line: đủ rõ trên nền trắng (2.6:1) và trên
-   nền tối (3.1:1) — thay cho viền trong suốt của bản cũ. */
-html.v3 { --v3-dock-line: #8fa1b1; }
-html.v3[data-theme="dark"] { --v3-dock-line: #5b6b7a; }
+   trạng thái. Viền dùng --v3-dock-line, được đo trên cả nền header và nền
+   nút sáng/tối để giữ tương phản ít nhất 3:1.
+*/
+html.v3 { --v3-dock-line: #788c9e; }
+html.v3[data-theme="dark"] { --v3-dock-line: #74889b; }
 
+html.v3-desktop .sidebar:has(.v3-headbar-tail) {
+  /* Không kế thừa transform của sidebar off-canvas ở dải desktop hẹp. */
+  transform: none !important;
+}
 html.v3-desktop .v3-headbar-tail {
   display: flex; align-items: center; gap: 8px;
   margin-left: auto; flex: 0 0 auto; min-width: 0;
@@ -274,7 +279,7 @@ html.v3-desktop .v3-clock-date {
   line-height: 1.15; letter-spacing: 0;
 }
 html.v3-desktop .v3-clock-day { font: 600 12.5px/1.15 var(--v3-mono); color: var(--v3-ink-2); font-variant-numeric: tabular-nums; }
-html.v3-desktop .v3-clock-caption { font: 500 11px/1.15 var(--font, inherit); color: var(--v3-muted); letter-spacing: 0.01em; white-space: nowrap; }
+html.v3-desktop .v3-clock-caption { font: 500 11px/1.15 var(--font, sans-serif); color: var(--v3-muted); letter-spacing: 0.01em; white-space: nowrap; }
 
 html.v3-desktop .v3-headbar-actions { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: visible; }
 html.v3-desktop .v3-headbar-actions .topbar-pop-wrap:has(> .user-chip) { overflow: visible; }
@@ -351,10 +356,10 @@ html.v3-desktop .v3-headbar-actions .user-chip-text strong {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* Vai trò/cấp bậc giữ nguyên trạng thái ẩn cũ; chỉ thêm nhãn trung tính. */
-html.v3-desktop .v3-headbar-actions .user-chip-text > span:not(.user-chip-level) { display: none !important; }
+html.v3-desktop .v3-headbar-actions .user-chip-text > span { display: none !important; }
 html.v3-desktop .v3-headbar-actions .user-chip-text::after {
   content: "Tài khoản";
-  font: 500 11px/1.15 var(--font, inherit);
+  font: 500 11px/1.15 var(--font, sans-serif);
   color: var(--v3-muted);
   letter-spacing: 0.01em;
   white-space: nowrap;
