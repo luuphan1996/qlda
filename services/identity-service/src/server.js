@@ -6,6 +6,8 @@ const { randomBytes, randomUUID, scrypt: scryptCallback, timingSafeEqual } = req
 const { promisify } = require("util");
 const { Pool } = require("pg");
 const { readJson, sendJson } = require("../../../platforms/shared-libraries/node/http");
+const businessPermissions = require("../../../platforms/shared-libraries/node/business-user-permissions");
+const { createBusinessAccessService } = require("./business-user-access");
 const { createRecovery, configuration: recoveryConfiguration } = require("./recovery");
 const recoveryConfigPath = process.env.EMAIL_CONFIG_PATH || path.resolve(__dirname, "../../../.native/email-recovery.credentials.json");
 const recoveryEnv = fs.existsSync(recoveryConfigPath) ? { ...process.env, ...JSON.parse(fs.readFileSync(recoveryConfigPath, "utf8")) } : process.env;
@@ -98,6 +100,10 @@ const roleGroups = [
     permissions: ["project:read:any", "project:create", "project:update:any", "project:delete", "staff:manage:any", "task:manage:any", "milestone:manage:any", "checklist:override:any", "leader:lock", "attendance:update:any", "attendance:approve", "attendance:review:any", "asset:manage", "asset:receive", "cost:approve", "handbook:manage", "work-item:create:any", "work-item:manage:any", "user:read", "report:read"],
   },
 ];
+
+// Quyền nghiệp vụ bổ sung theo user + dự án: additive, KHÔNG sửa mảng permissions
+// của vai và không được trộn vào isAdmin của project-service.
+const businessAccess = createBusinessAccessService({ pool, roleGroups, shared: businessPermissions });
 
 const seedUsers = [
   {
@@ -331,6 +337,10 @@ async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_audit_logs_project ON audit_logs(project_id, created_at DESC);
   `);
 
+  // Bảng quyền nghiệp vụ bổ sung (migration 025) phải có TRƯỚC khi phục vụ request;
+  // chỉ thêm bảng, không đụng user/vai đang chạy production.
+  await businessPermissions.ensureBusinessSchema(pool);
+
   const existingAdmin = await pool.query("SELECT 1 FROM identity_users WHERE username = 'admin'");
   if (!existingAdmin.rowCount && !ADMIN_BOOTSTRAP_PASSWORD) {
     throw new Error("ADMIN_PASSWORD là bắt buộc khi khởi tạo tài khoản admin lần đầu.");
@@ -461,6 +471,8 @@ function publicUser(row) {
     department: row.department,
     roleKey: row.role_key,
     role,
+    // Quyền bổ sung do BLĐ/Admin dự án cấp, tách hẳn khỏi quyền mặc định của vai.
+    businessGrants: Array.isArray(row.businessGrants) ? row.businessGrants : [],
     status: row.status,
     phone: row.phone || "",
     note: row.note || "",
@@ -497,7 +509,12 @@ async function getSessionUser(token) {
      WHERE s.token = $1 AND s.expires_at > NOW() AND u.status = 'active'`,
     [token],
   );
-  return result.rows[0] || null;
+  const user = result.rows[0];
+  if (!user) return null;
+  // Đọc grant tươi theo từng request: token phát trước khi cấp quyền vẫn thấy quyền
+  // mới, và quyền bị thu có hiệu lực ngay chứ không chờ phiên hết hạn.
+  user.businessGrants = await businessAccess.grantsFor(user.id);
+  return user;
 }
 
 async function deleteSession(token) {
@@ -1015,8 +1032,30 @@ async function handleRequest(req, res) {
       const role = roleGroups.find((item) => item.key === bearerActor.role_key);
       sendJson(res, 200, {
         ...permissionCatalog.roleCapabilities(bearerActor.role_key),
+        // Quyền mặc định của vai giữ nguyên; 6 khóa bổ sung KHÔNG trộn vào đây
+        // để project-service không biến grant thành isAdmin.
         permissions: role?.permissions || [],
+        businessGrants: Array.isArray(bearerActor.businessGrants) ? bearerActor.businessGrants : [],
       });
+      return;
+    }
+
+    // ===== Quyền nghiệp vụ bổ sung: additive theo user + dự án =====
+    // Chỉ BLĐ/Admin dự án được cấp; tài khoản kỹ thuật (system-admin) bị loại.
+    if (parts[0] === "business-access" && parts[1] === "catalog" && !parts[2] && req.method === "GET") {
+      if (!bearerActor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      const result = businessAccess.catalog(bearerActor);
+      sendJson(res, result.status, result.body);
+      return;
+    }
+
+    if (parts[0] === "users" && parts[1] && parts[2] === "business-access" && !parts[3]
+      && (req.method === "GET" || req.method === "PUT")) {
+      if (!bearerActor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
+      const result = req.method === "GET"
+        ? await businessAccess.read(bearerActor, parts[1])
+        : await businessAccess.replace(bearerActor, parts[1], await readJson(req));
+      sendJson(res, result.status, result.body);
       return;
     }
 
@@ -1350,6 +1389,9 @@ async function handleRequest(req, res) {
       const token = await createSession(user.id);
       await cleanupExpiredSessions();
       await logAudit({ actor: user, action: "login", entityType: "identity_session", entityId: auditSessionId(token), req });
+      // Gắn grant ngay vào payload đăng nhập: token vừa phát không được thiếu quyền
+      // đã cấp trước đó (client cũ không gọi /me cũng thấy đúng).
+      user.businessGrants = await businessAccess.grantsFor(user.id);
       const publicProfile = publicUser(user);
       sendJson(res, 200, {
         token,
