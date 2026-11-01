@@ -1,5 +1,12 @@
 # Kế hoạch
 
+## Chứng từ thanh toán không bắt buộc — 02/11/2026
+- ✅ Accepted trên stack40480/DB37832, base `ea8c432`; user đã duyệt phạm vi và yêu cầu push nhánh `fix/thanh-toan-file-tuy-chon`, chưa duyệt deploy.
+- Worker backend `58eee8e` → `48f7dbd`, UI/hướng dẫn `88dfe7c` → `5295c86`; Architect review/tích hợp, sửa thêm bảo toàn lifecycle missing/lost sau khi tái hiện FAIL ở luồng sync cũ.
+- Architect tự chạy117 checks file/API/browser1280/390,132 custom/IAM,82 Admin — tổng331 đạt, backend npm check và diff-check exit0. UI tạo/gửi/PM/BLĐ duyệt không file đã được click và DB readback approved; không sửa app.js để làm test pass.
+- Giữ guard quyền/trạng thái/dự toán/ngân sách, UUID/metadata/dự án, upload/tải và liên kết. Không đổi travel/schema/package/health, không xóa file production. Biên bản `contexte/thanh-toan-file-tuy-chon.md`.
+- Production đã deploy PR21/22 ở `ea8c432` và được kiểm sạch trước đợt push này; chưa deploy tính năng file tùy chọn. Các mục lịch sử bên dưới phản ánh snapshot nghiệm thu trước đây, không thay trạng thái production hiện tại.
+
 ## Ổn định UX trang tài khoản/phân quyền — bản thử 40280 (01/11/2026)
 - ✅ accepted_for_preview theo yêu cầu “Sửa ngay cho tôi nhé”; base `4b34e82`, source cuối `d497f81`. Chỉ giao diện/khởi tạo, không đổi quyền/API/backend, không push/deploy.
 - Đã tích hợp shell Worker `5acaf55` → `76c7118`, module nhân sự `0ce2b88` → `e0eb731`. Architect sửa theme sớm, trạng thái kiểm tra phiên trung tính, chọn đúng view trước reveal, loại animation chồng, loading/error/retry và viewport bảng/ma trận ổn định.

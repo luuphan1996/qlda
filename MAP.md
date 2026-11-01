@@ -1,5 +1,9 @@
 # Bản đồ dự án QLDA
 
+## Chứng từ thanh toán tùy chọn
+- `contexte/thanh-toan-file-tuy-chon.md`: phạm vi user duyệt, ledger Worker/Architect, kiểm thử331 checks và giới hạn rollout.
+- `services/project-service/src/server.js`: guard action thanh toán xác minh metadata/dự án nhưng không bắt buộc file hoặc tồn tại vật lý; sync giữ missing/lost. `index.html` và `docs/huong-dan-su-dung-cac-tab-du-an.md`: nhãn/hướng dẫn chứng từ không bắt buộc.
+
 ## Khởi tạo UI và ổn định trang tài khoản — 40280
 - `services/web-admin/src/ui-startup.js`: bootstrap theme trong head, trạng thái kiểm tra phiên trung tính; không xác thực hoặc cấp quyền. `app.js` vẫn xác minh phiên, chọn đúng route trước reveal và phân biệt loading/error/empty.
 - `services/web-admin/src/ui-startup.css`: khung tải và viewport bảng/ma trận ổn định trong giao diện mới; không che toàn body, dữ liệu đầy đủ qua vùng cuộn. `index.html` nạp sớm script/CSS và cache version.
