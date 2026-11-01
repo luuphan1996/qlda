@@ -363,6 +363,11 @@ async function initDatabase() {
     );
   }
 
+  const technicalAdmin = await pool.query("SELECT 1 FROM identity_users WHERE role_key='system-admin' AND status='active' LIMIT 1");
+  if (!technicalAdmin.rowCount) {
+    console.warn("[identity-service] Chưa có Admin hệ thống hoạt động. Người vận hành cần xác minh UUID/username và chạy scripts/tach-nhom-admin.cjs; hệ thống không tự đổi vai tài khoản đang có.");
+  }
+
   // ── Một lần duy nhất: đưa mật khẩu của MỌI user (trừ admin) về mật khẩu
   // mặc định và bắt buộc đổi ở lần đăng nhập kế tiếp. Được canh cờ bằng bảng
   // schema_migrations nên chỉ chạy đúng một lần dù service khởi động lại nhiều
@@ -630,7 +635,7 @@ async function countOtherActiveSystemAdmins(client, excludeUserId) {
   const result = await client.query(
     `SELECT COUNT(*)::int AS total
        FROM identity_users
-      WHERE role_key = $1 AND status = 'active' AND id::text <> $2`,
+      WHERE role_key = $1 AND status = 'active' AND id <> $2::uuid`,
     [SYSTEM_ADMIN_ROLE, String(excludeUserId || "")],
   );
   return Number(result.rows[0]?.total || 0);
