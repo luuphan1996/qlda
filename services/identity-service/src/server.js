@@ -917,6 +917,70 @@ async function deleteUser(id, { client = pool } = {}) {
   return result.rows[0] ? publicUser(result.rows[0]) : null;
 }
 
+// Lý do mặc định khi admin đổi vai mà không nhập lý do (ô lý do chỉ bắt buộc
+// cho khóa/mở khóa). Nhờ vậy bản ghi kiểm toán luôn có ngữ cảnh, không phải
+// thêm trường bắt buộc mới vào API đang chạy.
+const ROLE_CHANGE_REVOKE_REASON = "Thu hồi quyền bổ sung do đổi vai qua quản trị tài khoản";
+
+/**
+ * Thu hồi toàn bộ quyền nghiệp vụ bổ sung còn hiệu lực khi vai của user đổi.
+ *
+ * Quyền bổ sung gắn với (người, vai, dự án) — giữ lại sau khi đổi vai là biến
+ * chúng thành quyền vượt vai mới. Luôn bump version kể cả khi không còn grant
+ * nào, để client/project-service biết bản cache cũ đã hỏng. Audit ghi thẳng
+ * trong transaction (không dùng logAudit vốn nuốt lỗi): lỗi ghi kiểm toán phải
+ * rollback cả thay đổi vai lẫn việc thu hồi.
+ */
+async function revokeBusinessAccessOnRoleChange(client, { userId, actor, fromRole, toRole, reason, ipAddress = "" }) {
+  const grants = await client.query(
+    `SELECT id, permission, project_id
+       FROM identity_business_permission_grants
+      WHERE user_id = $1 AND revoked_at IS NULL
+      FOR UPDATE`,
+    [userId],
+  );
+  if (grants.rowCount) {
+    await client.query(
+      `UPDATE identity_business_permission_grants
+          SET revoked_at = NOW(), revoked_by = $2
+        WHERE id = ANY($1::uuid[])`,
+      [grants.rows.map((row) => row.id), actor.id],
+    );
+  }
+  // Upsert thay vì UPDATE: user chưa từng có quyền bổ sung vẫn phải có version
+  // để lần đọc sau không dùng lại số cũ.
+  await client.query(
+    `INSERT INTO identity_business_access_versions (user_id, version, changed_at, changed_by)
+     VALUES ($1, 1, NOW(), $2)
+     ON CONFLICT (user_id) DO UPDATE
+       SET version = identity_business_access_versions.version + 1,
+           changed_at = NOW(),
+           changed_by = EXCLUDED.changed_by`,
+    [userId, actor.id],
+  );
+  await client.query(
+    `INSERT INTO audit_logs
+       (id, actor_id, actor_name, actor_role, action, entity_type, entity_id, details, ip_address)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      randomUUID(),
+      actor.id,
+      actor.full_name || actor.username || "",
+      actor.role_key,
+      "business_access_revoke_on_role_change",
+      "identity_business_access",
+      userId,
+      {
+        fromRole,
+        toRole,
+        beforeGrants: grants.rows.map((row) => ({ permission: row.permission, projectId: row.project_id })),
+        reason: reason || ROLE_CHANGE_REVOKE_REASON,
+      },
+      ipAddress,
+    ],
+  );
+}
+
 // Cập nhật hồ sơ tự phục vụ: chỉ cho sửa họ tên, email, số điện thoại, ghi chú.
 async function updateProfile(id, payload, { self = false } = {}) {
   const fullName = String(payload.fullName || "").trim();
@@ -1129,14 +1193,24 @@ async function handleRequest(req, res) {
       // advisory lock, nếu không hai request đồng thời có thể cùng hạ vai hai
       // admin khác nhau và để hệ thống lại 0 admin.
       const outcome = await withUserWriteLock(async (client) => {
+        // Đọc lại actor ngay trong transaction: token phát trước khi bị hạ vai
+        // không được tiếp tục quản trị/thu hồi quyền của người khác sau khi mất quyền.
+        const actorResult = await client.query(
+          "SELECT id, role_key, full_name, username, status FROM identity_users WHERE id = $1",
+          [actor.id],
+        );
+        const currentActor = actorResult.rows[0];
+        if (!currentActor || currentActor.status !== "active" || !canManageUsers(currentActor)) {
+          return { status: 403, body: { error: "Chỉ quản trị viên hệ thống được sửa tài khoản." } };
+        }
         const previous = await client.query("SELECT status, role_key FROM identity_users WHERE id = $1", [parts[1]]);
         if (!previous.rowCount) return { status: 404, body: { error: "Không tìm thấy user" } };
         const before = previous.rows[0];
-        if (isSystemAdminRole(before.role_key) && !isSystemAdmin(actor)) {
+        if (isSystemAdminRole(before.role_key) && !isSystemAdmin(currentActor)) {
           return { status: 403, body: { error: SYSTEM_ADMIN_TARGET_DENIED } };
         }
         // Soi cả vai cũ lẫn vai mới — xem canManageUserRecord.
-        if (!canManageUserRecord(actor, before.role_key, payload.roleKey)) {
+        if (!canManageUserRecord(currentActor, before.role_key, payload.roleKey)) {
           return { status: 403, body: { error: MANAGE_USER_DENIED } };
         }
         // Không ai được tự đổi vai của chính mình, kể cả system-admin: tự hạ vai
@@ -1156,6 +1230,19 @@ async function handleRequest(req, res) {
         }
         const user = await updateUser(parts[1], payload, { client });
         if (!user) return { status: 404, body: { error: "Không tìm thấy user" } };
+        // Đổi vai làm mất hiệu lực mọi quyền nghiệp vụ bổ sung của vai cũ. Ghi vai
+        // xong mới thu hồi nhưng vẫn trong cùng transaction: lỗi ở bước thu hồi/
+        // version/audit sẽ rollback luôn thay đổi vai, không để lại trạng thái nửa vời.
+        if (payload.roleKey !== before.role_key) {
+          await revokeBusinessAccessOnRoleChange(client, {
+            userId: user.id,
+            actor: currentActor,
+            fromRole: before.role_key,
+            toRole: payload.roleKey,
+            reason,
+            ipAddress: req?.headers?.["x-forwarded-for"] || req?.socket?.remoteAddress || "",
+          });
+        }
         return { status: 200, body: user, user, statusChanged, reason, fromStatus: before.status };
       });
       if (outcome.user) await logAudit({
