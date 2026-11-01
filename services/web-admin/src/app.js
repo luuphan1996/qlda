@@ -7761,6 +7761,26 @@ function getConversationModel() {
   }
 }
 
+// Ngày của lời chào: hiển thị theo giờ Việt Nam, kèm giá trị máy đọc được (YYYY-MM-DD).
+function todayGreetingDate(now = new Date()) {
+  const zone = "Asia/Ho_Chi_Minh";
+  return {
+    text: new Intl.DateTimeFormat("vi-VN", {
+      timeZone: zone,
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(now),
+    iso: new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now),
+  };
+}
+
 function renderConversationGreeting({ syncPreferences = false } = {}) {
   const host = document.querySelector("#summaryView");
   const existing = document.querySelector("#conversationGreeting");
@@ -7785,28 +7805,31 @@ function renderConversationGreeting({ syncPreferences = false } = {}) {
     section.innerHTML = `
       <div class="conversation-greeting-copy">
         <h2></h2>
-        <p class="conversation-greeting-lead"></p>
+        <p class="lead conversation-greeting-lead"></p>
       </div>
-      <div class="conversation-actions">
-        <button class="ghost-button" type="button" data-conversation-action="projects">Xem dự án</button>
-      </div>
-      <details class="conversation-preferences">
-        <summary>Cách xưng hô</summary>
-        <form class="conversation-preferences-fields">
-          <label>Tên hiển thị<input type="text" name="displayName" maxlength="40" autocomplete="off"></label>
-          <label>Xưng hô
-            <select name="honorific">
-              <option value="">Không chọn</option>
-              <option value="anh">Anh</option>
-              <option value="chị">Chị</option>
-              <option value="em">Em</option>
-            </select>
-          </label>
-          <button class="ghost-button conversation-preferences-save" type="submit">Lưu</button>
-          <p class="conversation-preferences-note">Chỉ lưu trên trình duyệt này cho tài khoản hiện tại.</p>
-          <p class="conversation-preferences-status" role="status" aria-live="polite"></p>
-        </form>
-      </details>
+      <aside class="conversation-greeting-aside">
+        <time class="today-greeting-date"></time>
+        <div class="conversation-actions">
+          <button class="ghost-button" type="button" data-conversation-action="projects">Xem dự án</button>
+        </div>
+        <details class="conversation-preferences">
+          <summary>Cách xưng hô</summary>
+          <form class="conversation-preferences-fields">
+            <label>Tên hiển thị<input type="text" name="displayName" maxlength="40" autocomplete="off"></label>
+            <label>Xưng hô
+              <select name="honorific">
+                <option value="">Không chọn</option>
+                <option value="anh">Anh</option>
+                <option value="chị">Chị</option>
+                <option value="em">Em</option>
+              </select>
+            </label>
+            <button class="ghost-button conversation-preferences-save" type="submit">Lưu</button>
+            <p class="conversation-preferences-note">Chỉ lưu trên trình duyệt này cho tài khoản hiện tại.</p>
+            <p class="conversation-preferences-status" role="status" aria-live="polite"></p>
+          </form>
+        </details>
+      </aside>
     `;
     host.insertBefore(section, host.firstElementChild);
   } else if (host.firstElementChild !== section) {
@@ -7817,6 +7840,12 @@ function renderConversationGreeting({ syncPreferences = false } = {}) {
   const lead = section.querySelector(".conversation-greeting-lead");
   if (title) title.textContent = String(model.greeting.title || "");
   if (lead) lead.textContent = String(model.greeting.lead || "");
+  const dateNode = section.querySelector(".today-greeting-date");
+  if (dateNode) {
+    const today = todayGreetingDate();
+    dateNode.textContent = today.text;
+    dateNode.setAttribute("datetime", today.iso);
+  }
   const nameInput = section.querySelector('[name="displayName"]');
   const honorificSelect = section.querySelector('[name="honorific"]');
   const editingPreferences = section.querySelector(".conversation-preferences")?.open && !syncPreferences;
@@ -7916,30 +7945,53 @@ function todayProjectGuidance(signalKey) {
   return "Mở dự án xem dữ liệu chi tiết.";
 }
 
+function todayProjectDateIso(value) {
+  if (!value) return "";
+  const date = parseDate(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function todayProjectRow(item) {
   const project = item?.project || {};
   const signal = item?.signal || getProjectSignal(project);
   const signalKey = String(signal?.key || "active");
   const progress = Math.round(clampProgressPercent(item?.progress ?? getProgress(project)));
   const deadline = formatDate(project.endDate);
+  const deadlineIso = todayProjectDateIso(project.endDate);
   const href = project.id ? escapeHtml(projectDetailHash(project.id)) : "";
+  const code = String(project.projectCode || project.code || "Chưa có mã");
+  const name = String(project.name || project.projectCode || project.code || "Chưa có tên dự án");
   const row = document.createElement("article");
   row.className = "today-project-row";
   row.dataset.projectId = String(project.id ?? "");
   row.innerHTML = `
-    <div class="main">
-      <span class="status-badge status-${escapeHtml(signalKey)}">${escapeHtml(String(signal?.label || ""))}</span>
-      <h4 class="today-project-name">${escapeHtml(String(project.name || project.projectCode || ""))}</h4>
-      <p class="today-project-meta">${escapeHtml(String(project.manager || "Chưa có PM"))} · ${escapeHtml(String(project.investor || "Chưa có chủ đầu tư"))}</p>
-    </div>
-    <div class="progress">
-      <span class="today-project-progress">${progress}%</span>
-      <div class="progress-track"><div class="progress-fill prog-${escapeHtml(signalKey)}" style="width: ${progress}%"></div></div>
-      <small class="today-project-deadline">${deadline ? `Hạn ${escapeHtml(deadline)}` : "Chưa có hạn"}</small>
-    </div>
-    <p class="guidance">${escapeHtml(todayProjectGuidance(signalKey))}</p>
-    <div class="actions">
-      ${href ? `<a class="ghost-button today-project-open" href="${href}">Mở dự án</a>` : ""}
+    <div class="today-project-grid">
+      <div class="main">
+        <div class="today-project-code">${escapeHtml(code)}</div>
+        <h4 class="today-project-name">${escapeHtml(name)}</h4>
+      </div>
+      <div class="today-project-people">
+        <span class="today-project-manager">${escapeHtml(String(project.manager || "Chưa có PM"))}</span>
+        <small class="today-project-investor">${escapeHtml(String(project.investor || "Chưa có chủ đầu tư"))}</small>
+      </div>
+      <div class="today-project-due">
+        <span class="today-project-signal status-badge status-${escapeHtml(signalKey)}">${escapeHtml(String(signal?.label || ""))}</span>
+        <time class="today-project-deadline"${deadlineIso ? ` datetime="${escapeHtml(deadlineIso)}"` : ""}>${deadline ? `Hạn ${escapeHtml(deadline)}` : "Chưa có hạn"}</time>
+      </div>
+      <div class="progress">
+        <span class="today-project-progress">${progress}%</span>
+        <div class="progress-track"><div class="progress-fill prog-${escapeHtml(signalKey)}" style="width: ${progress}%"></div></div>
+      </div>
+      <div class="actions">
+        ${href ? `<a class="ghost-button today-project-open" href="${href}">Mở chi tiết</a>` : ""}
+      </div>
+      <details class="today-project-guidance">
+        <summary>Gợi ý đối chiếu</summary>
+        <p>${escapeHtml(todayProjectGuidance(signalKey))}</p>
+      </details>
     </div>
   `;
   return row;
@@ -7964,11 +8016,17 @@ function ensureTodayProjectsSection() {
   section.setAttribute("aria-labelledby", "todayProjectsHeading");
   section.innerHTML = `
     <div class="today-projects-heading">
-      <p class="eyebrow">Danh mục</p>
       <h3 id="todayProjectsHeading">Dự án đang theo dõi</h3>
       <p class="today-projects-note">Chỉ gồm dự án chưa hoàn thành trong phạm vi quyền của bạn.</p>
     </div>
     <div class="today-project-filters" role="group" aria-label="Lọc dự án đang theo dõi"></div>
+    <div class="today-project-columns" aria-hidden="true">
+      <span>Dự án / Mã dự án</span>
+      <span>Phụ trách / Chủ đầu tư</span>
+      <span>Hạn / Tình trạng</span>
+      <span>Tiến độ</span>
+      <span>Mở chi tiết</span>
+    </div>
     <div class="today-project-list" id="todayProjectList"></div>
     <footer class="today-projects-footer">
       <a class="ghost-button today-projects-all" href="/qlda">Xem danh mục dự án</a>
@@ -8103,7 +8161,7 @@ function renderOrganizedToday() {
     ["tracking", "Chưa hoàn thành", model.counts.tracking],
   ].map(([key, label, count]) => `
     <button class="today-project-filter${key === todayProjectFilter ? " is-active" : ""}" type="button"
-      data-today-project-filter="${key}" aria-pressed="${key === todayProjectFilter}">${label}<span class="today-project-count">${count}</span></button>
+      data-today-project-filter="${key}" aria-pressed="${key === todayProjectFilter}">${label}<span class="today-project-count">${count} dự án</span></button>
   `).join("");
 
   const list = section.querySelector(".today-project-list");
