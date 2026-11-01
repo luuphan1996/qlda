@@ -53,6 +53,15 @@ try {
 
 const roleGroups = [
   {
+    // Vai kỹ thuật: quản trị tài khoản, sao lưu/phục hồi và nhật ký kiểm toán.
+    // Cố ý KHÔNG có bất kỳ quyền cost:/project:/staff: nào — người giữ vai này
+    // không được duyệt hay sửa dữ liệu tài chính, dự án.
+    key: "system-admin",
+    name: "Admin hệ thống",
+    description: "Quản trị kỹ thuật hệ thống: tài khoản, sao lưu/phục hồi và nhật ký kiểm toán.",
+    permissions: ["user:manage", "user:read", "system:backup", "system:restore", "audit-log:read"],
+  },
+  {
     key: "department-leadership",
     name: "Ban lãnh đạo bộ phận",
     description: "Trưởng phòng/phó phòng, theo dõi toàn bộ danh mục dự án.",
@@ -80,10 +89,13 @@ const roleGroups = [
     permissions: ["project:read:assigned", "task:update:assigned", "attendance:update:assigned", "cost:submit", "work-item:receive:assigned", "work-item:complete:assigned"],
   },
   {
+    // Vai nghiệp vụ (chị Nguyễn Thị Hồng Hạnh): giữ quyền dự án/chi phí nhưng
+    // KHÔNG còn user:manage. Chỉ thêm user:read để xem danh sách/thành viên;
+    // mọi thao tác tạo/sửa/xoá/đặt lại mật khẩu thuộc về system-admin.
     key: "project-admin",
     name: "Admin dự án",
     description: "Thiết lập dữ liệu, thành viên và cấu hình vận hành dự án.",
-    permissions: ["project:read:any", "project:create", "project:update:any", "project:delete", "staff:manage:any", "task:manage:any", "milestone:manage:any", "checklist:override:any", "leader:lock", "attendance:update:any", "attendance:approve", "attendance:review:any", "asset:manage", "asset:receive", "cost:approve", "handbook:manage", "work-item:create:any", "work-item:manage:any", "user:manage", "report:read"],
+    permissions: ["project:read:any", "project:create", "project:update:any", "project:delete", "staff:manage:any", "task:manage:any", "milestone:manage:any", "checklist:override:any", "leader:lock", "attendance:update:any", "attendance:approve", "attendance:review:any", "asset:manage", "asset:receive", "cost:approve", "handbook:manage", "work-item:create:any", "work-item:manage:any", "user:read", "report:read"],
   },
 ];
 
@@ -142,11 +154,14 @@ const seedUsers = [
     username: "admin",
     password: ADMIN_BOOTSTRAP_PASSWORD,
     employeeCode: "TKDA999",
-    fullName: "Admin dự án",
+    fullName: "Admin hệ thống",
     email: "admin@tkda.local",
-    title: "Project Admin",
+    title: "Quản trị hệ thống",
     department: "TKDA",
-    roleKey: "project-admin",
+    // Tài khoản bootstrap là quản trị viên KỸ THUẬT. Chỉ áp dụng cho lần seed
+    // đầu tiên: ON CONFLICT DO NOTHING bên dưới không đụng tới user đã tồn tại,
+    // nên không tự chuyển vai/mật khẩu của tài khoản đang chạy production.
+    roleKey: "system-admin",
   },
 ];
 
@@ -509,8 +524,30 @@ async function logAudit({ actor, action, entityType, entityId = "", details = {}
   }
 }
 
+// ===== Phân quyền quản trị =====
+// Tách hai nhóm: system-admin là vai KỸ THUẬT (tài khoản, sao lưu, kiểm toán),
+// project-admin là vai NGHIỆP VỤ (dự án, chi phí) và KHÔNG có user:manage.
+const SYSTEM_ADMIN_ROLE = "system-admin";
+
+function isSystemAdminRole(roleKey) {
+  return roleKey === SYSTEM_ADMIN_ROLE;
+}
+
+function isSystemAdmin(actor) {
+  return isSystemAdminRole(actor?.role_key);
+}
+
+// Vai được sửa hồ sơ/ảnh của NGƯỜI KHÁC (không phải quyền quản trị user đầy đủ).
+// Các vai cũ giữ nguyên hành vi, nhưng tài khoản system-admin chỉ chính
+// system-admin mới đụng tới — xem canAdministerProfile.
 function isPrivileged(roleKey) {
-  return roleKey === "project-admin" || roleKey === "department-leadership";
+  return isSystemAdminRole(roleKey) || roleKey === "project-admin" || roleKey === "department-leadership";
+}
+
+function canAdministerProfile(actor, targetRoleKey) {
+  if (isSystemAdmin(actor)) return true;
+  if (isSystemAdminRole(targetRoleKey)) return false;
+  return isPrivileged(actor?.role_key);
 }
 
 function roleHasPermission(roleKey, permission) {
@@ -549,12 +586,80 @@ function canManageUsers(actor) {
  * Leader rồi chiếm tài khoản (vai mới hợp lệ).
  */
 function canManageUserRecord(actor, ...roleKeys) {
+  const roles = roleKeys.filter(Boolean);
+  // Hàng rào thứ hai, độc lập với việc project-admin đã bị thu user:manage:
+  // tài khoản system-admin chỉ do chính system-admin quản trị. Nhờ vậy dù sau
+  // này có ai cấp user:manage cho vai khác thì cũng không đụng được admin hệ thống.
+  if (!isSystemAdmin(actor) && roles.some((roleKey) => isSystemAdminRole(roleKey))) return false;
   if (canManageAnyUser(actor)) return true;
   if (!canManageSubordinateUsers(actor)) return false;
-  return roleKeys.filter(Boolean).every((roleKey) => MANAGEABLE_BY_PM.includes(roleKey));
+  return roles.every((roleKey) => MANAGEABLE_BY_PM.includes(roleKey));
 }
 
 const MANAGE_USER_DENIED = "Bạn chỉ được quản trị tài khoản Leader và Support dự án.";
+const SYSTEM_ADMIN_TARGET_DENIED = "Tài khoản quản trị viên hệ thống chỉ do quản trị viên hệ thống khác quản lý.";
+const SELF_ROLE_DENIED = "Không thể tự đổi vai của chính mình. Cần một quản trị viên hệ thống khác thực hiện.";
+const SELF_DELETE_DENIED = "Không thể tự xoá tài khoản đang đăng nhập. Cần một quản trị viên hệ thống khác thực hiện.";
+const LAST_SYSTEM_ADMIN_DENIED = "Không thể xoá, khoá hoặc hạ vai quản trị viên hệ thống cuối cùng đang hoạt động.";
+
+// Mọi thay đổi user đi qua CÙNG một advisory lock cấp transaction
+// (hashtext('identity-system-admin-guard')). Hai request đồng thời — ví dụ hai
+// admin cùng hạ vai hai tài khoản khác nhau — phải xếp hàng, nếu không cả hai
+// đều đọc thấy "còn 1 admin khác" rồi cùng ghi và hệ thống còn 0 admin.
+function withUserWriteLock(handler) {
+  return (async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('identity-system-admin-guard'))");
+      const result = await handler(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch (_) { /* bỏ qua lỗi rollback */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  })();
+}
+
+// Đếm admin hệ thống đang ACTIVE, trừ chính bản ghi sắp bị hạ/xoá. Gọi bên
+// trong withUserWriteLock nên con số này không thể bị request khác chen ngang.
+async function countOtherActiveSystemAdmins(client, excludeUserId) {
+  const result = await client.query(
+    `SELECT COUNT(*)::int AS total
+       FROM identity_users
+      WHERE role_key = $1 AND status = 'active' AND id::text <> $2`,
+    [SYSTEM_ADMIN_ROLE, String(excludeUserId || "")],
+  );
+  return Number(result.rows[0]?.total || 0);
+}
+
+function wouldRemoveActiveSystemAdmin(previous, nextRoleKey, nextStatus) {
+  return isSystemAdminRole(previous?.role_key)
+    && previous?.status === "active"
+    && (!isSystemAdminRole(nextRoleKey) || nextStatus !== "active");
+}
+
+// UUID trong URL có thể viết hoa; so sánh id phải không phân biệt hoa/thường,
+// nếu không kẻ tấn công chỉ cần đổi kiểu chữ để lách hàng rào "tự đổi vai".
+function sameUserId(left, right) {
+  const a = String(left || "").toLowerCase();
+  const b = String(right || "").toLowerCase();
+  return Boolean(a) && a === b;
+}
+
+// Chỉ system-admin đụng được hồ sơ/ảnh của người khác; trả lỗi hoặc null.
+async function profileAdministrationError(actor, targetId, deniedMessage = "Không có quyền sửa hồ sơ người khác") {
+  if (sameUserId(actor.id, targetId)) return null;
+  const target = await pool.query("SELECT role_key FROM identity_users WHERE id = $1", [targetId]);
+  if (!target.rowCount) return { status: 404, body: { error: "Không tìm thấy user" } };
+  if (!canAdministerProfile(actor, target.rows[0].role_key)) {
+    return { status: 403, body: { error: deniedMessage } };
+  }
+  return null;
+}
 
 function avatarPath(userId) {
   return path.join(avatarDir, `${userId}.jpg`);
@@ -731,8 +836,8 @@ async function createUser(payload) {
   return publicUser(result.rows[0]);
 }
 
-async function updateUser(id, payload) {
-  const current = await pool.query("SELECT password, status FROM identity_users WHERE id = $1", [id]);
+async function updateUser(id, payload, { client = pool } = {}) {
+  const current = await client.query("SELECT password, status FROM identity_users WHERE id = $1", [id]);
   if (!current.rowCount) return null;
 
   // Admin đặt lại mật khẩu hộ người khác thì phải đối xử như một lần cấp mật khẩu
@@ -743,7 +848,7 @@ async function updateUser(id, payload) {
   const password = isPasswordReset
     ? await hashPassword(payload.password.trim())
     : current.rows[0].password;
-  const result = await pool.query(
+  const result = await client.query(
     `UPDATE identity_users
      SET username = $2,
          password = $3,
@@ -778,15 +883,15 @@ async function updateUser(id, payload) {
   );
   // Khóa tài khoản phải cắt phiên ngay, không đợi phiên hết hạn (tối đa 1 ngày).
   if (isPasswordReset || payload.status === "locked") {
-    await pool.query("DELETE FROM identity_sessions WHERE user_id = $1", [id]);
+    await client.query("DELETE FROM identity_sessions WHERE user_id = $1", [id]);
   }
   const user = publicUser(result.rows[0]);
   user.previousStatus = current.rows[0].status;
   return user;
 }
 
-async function deleteUser(id) {
-  const result = await pool.query("DELETE FROM identity_users WHERE id = $1 RETURNING *", [id]);
+async function deleteUser(id, { client = pool } = {}) {
+  const result = await client.query("DELETE FROM identity_users WHERE id = $1 RETURNING *", [id]);
   return result.rows[0] ? publicUser(result.rows[0]) : null;
 }
 
@@ -941,8 +1046,9 @@ async function handleRequest(req, res) {
     if (parts[0] === "users" && !parts[1] && req.method === "POST") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ Admin dự án được tạo user" }); return; }
+      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ quản trị viên hệ thống được tạo tài khoản." }); return; }
       const payload = await readJson(req);
+      if (isSystemAdminRole(payload?.roleKey) && !isSystemAdmin(actor)) { sendJson(res, 403, { error: SYSTEM_ADMIN_TARGET_DENIED }); return; }
       if (!canManageUserRecord(actor, payload?.roleKey)) { sendJson(res, 403, { error: MANAGE_USER_DENIED }); return; }
       const error = validateUser(payload, { requirePassword: true });
       if (error) {
@@ -958,7 +1064,7 @@ async function handleRequest(req, res) {
     if (parts[0] === "users" && parts[1] && !parts[2] && req.method === "PUT") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ Admin dự án được sửa user" }); return; }
+      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ quản trị viên hệ thống được sửa tài khoản." }); return; }
       const payload = await readJson(req);
       const error = validateUser(payload);
       if (error) {
@@ -975,45 +1081,86 @@ async function handleRequest(req, res) {
           return;
         }
       }
-      const previous = await pool.query("SELECT status, role_key FROM identity_users WHERE id = $1", [parts[1]]);
-      // Soi cả vai cũ lẫn vai mới — xem canManageUserRecord.
-      if (!canManageUserRecord(actor, previous.rows[0]?.role_key, payload?.roleKey)) { sendJson(res, 403, { error: MANAGE_USER_DENIED }); return; }
-      const statusChanged = previous.rowCount && previous.rows[0].status !== payload.status;
-      const reason = String(payload.reason || "").trim();
-      if (statusChanged && !reason) {
-        sendJson(res, 400, { error: "Vui lòng nhập lý do khóa/mở khóa user" });
-        return;
-      }
-      const user = await updateUser(parts[1], payload);
-      if (user) await logAudit({
+      // Kiểm tra quyền, đếm admin cuối và ghi phải nằm chung một transaction có
+      // advisory lock, nếu không hai request đồng thời có thể cùng hạ vai hai
+      // admin khác nhau và để hệ thống lại 0 admin.
+      const outcome = await withUserWriteLock(async (client) => {
+        const previous = await client.query("SELECT status, role_key FROM identity_users WHERE id = $1", [parts[1]]);
+        if (!previous.rowCount) return { status: 404, body: { error: "Không tìm thấy user" } };
+        const before = previous.rows[0];
+        if (isSystemAdminRole(before.role_key) && !isSystemAdmin(actor)) {
+          return { status: 403, body: { error: SYSTEM_ADMIN_TARGET_DENIED } };
+        }
+        // Soi cả vai cũ lẫn vai mới — xem canManageUserRecord.
+        if (!canManageUserRecord(actor, before.role_key, payload.roleKey)) {
+          return { status: 403, body: { error: MANAGE_USER_DENIED } };
+        }
+        // Không ai được tự đổi vai của chính mình, kể cả system-admin: tự hạ vai
+        // là đường vòng để lại hệ thống không còn quản trị viên, hoặc tự nâng
+        // mình sang vai nghiệp vụ có quyền tài chính.
+        if (sameUserId(actor.id, parts[1]) && payload.roleKey !== before.role_key) {
+          return { status: 409, body: { error: SELF_ROLE_DENIED } };
+        }
+        const statusChanged = before.status !== payload.status;
+        const reason = String(payload.reason || "").trim();
+        if (statusChanged && !reason) {
+          return { status: 400, body: { error: "Vui lòng nhập lý do khóa/mở khóa user" } };
+        }
+        if (wouldRemoveActiveSystemAdmin(before, payload.roleKey, payload.status)
+          && (await countOtherActiveSystemAdmins(client, parts[1])) === 0) {
+          return { status: 409, body: { error: LAST_SYSTEM_ADMIN_DENIED } };
+        }
+        const user = await updateUser(parts[1], payload, { client });
+        if (!user) return { status: 404, body: { error: "Không tìm thấy user" } };
+        return { status: 200, body: user, user, statusChanged, reason, fromStatus: before.status };
+      });
+      if (outcome.user) await logAudit({
         actor,
-        action: statusChanged ? "status_change" : "update",
+        action: outcome.statusChanged ? "status_change" : "update",
         entityType: "identity_user",
-        entityId: user.id,
+        entityId: outcome.user.id,
         details: {
-          username: user.username,
-          roleKey: user.roleKey,
-          fromStatus: statusChanged ? previous.rows[0].status : undefined,
-          toStatus: statusChanged ? user.status : undefined,
-          reason: statusChanged ? reason : undefined,
+          username: outcome.user.username,
+          roleKey: outcome.user.roleKey,
+          fromStatus: outcome.statusChanged ? outcome.fromStatus : undefined,
+          toStatus: outcome.statusChanged ? outcome.user.status : undefined,
+          reason: outcome.statusChanged ? outcome.reason : undefined,
         },
         req,
       });
-      sendJson(res, user ? 200 : 404, user || { error: "Không tìm thấy user" });
+      sendJson(res, outcome.status, outcome.body);
       return;
     }
 
     if (parts[0] === "users" && parts[1] && !parts[2] && req.method === "DELETE") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ Admin dự án được xóa user" }); return; }
-      const target = await pool.query("SELECT role_key FROM identity_users WHERE id = $1", [parts[1]]);
-      if (!canManageUserRecord(actor, target.rows[0]?.role_key)) { sendJson(res, 403, { error: MANAGE_USER_DENIED }); return; }
+      if (!canManageUsers(actor)) { sendJson(res, 403, { error: "Chỉ quản trị viên hệ thống được xoá tài khoản." }); return; }
       const payload = await readJson(req);
       const reason = String(payload.reason || "").trim();
       if (!reason) { sendJson(res, 400, { error: "Vui lòng nhập lý do xóa user" }); return; }
-      const deleted = await deleteUser(parts[1]);
-      if (deleted) {
+      // Xoá cũng nằm trong cùng transaction/lock với sửa để bảo vệ admin cuối.
+      const outcome = await withUserWriteLock(async (client) => {
+        const target = await client.query("SELECT status, role_key FROM identity_users WHERE id = $1", [parts[1]]);
+        if (!target.rowCount) return { status: 404, body: { error: "Không tìm thấy user" } };
+        const victim = target.rows[0];
+        // Chặn tự xoá trước mọi kiểm tra vai để mọi vai nhận cùng một lý do rõ ràng.
+        if (sameUserId(actor.id, parts[1])) return { status: 409, body: { error: SELF_DELETE_DENIED } };
+        if (isSystemAdminRole(victim.role_key) && !isSystemAdmin(actor)) {
+          return { status: 403, body: { error: SYSTEM_ADMIN_TARGET_DENIED } };
+        }
+        if (!canManageUserRecord(actor, victim.role_key)) {
+          return { status: 403, body: { error: MANAGE_USER_DENIED } };
+        }
+        if (wouldRemoveActiveSystemAdmin(victim, "", "")
+          && (await countOtherActiveSystemAdmins(client, parts[1])) === 0) {
+          return { status: 409, body: { error: LAST_SYSTEM_ADMIN_DENIED } };
+        }
+        const deleted = await deleteUser(parts[1], { client });
+        if (!deleted) return { status: 404, body: { error: "Không tìm thấy user" } };
+        return { status: 204, deleted };
+      });
+      if (outcome.deleted) {
         await logAudit({
           actor,
           action: "delete",
@@ -1021,11 +1168,11 @@ async function handleRequest(req, res) {
           entityId: parts[1],
           details: {
             reason,
-            username: deleted.username,
-            employeeCode: deleted.employeeCode,
-            fullName: deleted.fullName,
-            roleKey: deleted.roleKey,
-            status: deleted.status,
+            username: outcome.deleted.username,
+            employeeCode: outcome.deleted.employeeCode,
+            fullName: outcome.deleted.fullName,
+            roleKey: outcome.deleted.roleKey,
+            status: outcome.deleted.status,
           },
           req,
         });
@@ -1033,7 +1180,7 @@ async function handleRequest(req, res) {
         res.end();
         return;
       }
-      sendJson(res, 404, { error: "Không tìm thấy user" });
+      sendJson(res, outcome.status, outcome.body);
       return;
     }
 
@@ -1058,10 +1205,8 @@ async function handleRequest(req, res) {
     if (parts[0] === "users" && parts[1] && parts[2] === "avatar" && req.method === "POST") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (actor.id !== parts[1] && !isPrivileged(actor.role_key)) {
-        sendJson(res, 403, { error: "Không có quyền đổi ảnh đại diện người khác" });
-        return;
-      }
+      const denied = await profileAdministrationError(actor, parts[1], "Không có quyền đổi ảnh đại diện người khác");
+      if (denied) { sendJson(res, denied.status, denied.body); return; }
       const payload = await readJson(req);
       const dataUrl = String(payload.dataUrl || "");
       const match = /^data:image\/(png|jpe?g|webp);base64,(.+)$/i.exec(dataUrl);
@@ -1080,10 +1225,8 @@ async function handleRequest(req, res) {
     if (parts[0] === "users" && parts[1] && parts[2] === "avatar" && req.method === "DELETE") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (actor.id !== parts[1] && !isPrivileged(actor.role_key)) {
-        sendJson(res, 403, { error: "Không có quyền xóa ảnh đại diện người khác" });
-        return;
-      }
+      const denied = await profileAdministrationError(actor, parts[1], "Không có quyền xóa ảnh đại diện người khác");
+      if (denied) { sendJson(res, denied.status, denied.body); return; }
       await fs.promises.rm(avatarPath(parts[1]), { force: true });
       await pool.query("UPDATE identity_users SET avatar_updated_at = NULL, updated_at = NOW() WHERE id = $1", [parts[1]]);
       sendJson(res, 200, { status: "ok" });
@@ -1094,10 +1237,10 @@ async function handleRequest(req, res) {
     if (parts[0] === "users" && parts[1] && parts[2] === "profile" && req.method === "PUT") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      if (actor.id !== parts[1] && !isPrivileged(actor.role_key)) {
-        sendJson(res, 403, { error: "Không có quyền sửa hồ sơ người khác" });
-        return;
-      }
+      // Hồ sơ chỉ đổi tên/email/điện thoại/ghi chú — không đổi được role/status,
+      // nhưng vẫn phải chặn sửa hồ sơ admin hệ thống để không chiếm email khôi phục.
+      const denied = await profileAdministrationError(actor, parts[1]);
+      if (denied) { sendJson(res, denied.status, denied.body); return; }
       const payload = await readJson(req);
       if (!String(payload.fullName || "").trim()) { sendJson(res, 400, { error: "Thiếu họ tên" }); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.email || "").trim())) { sendJson(res, 400, { error: "Email không hợp lệ" }); return; }
@@ -1110,10 +1253,17 @@ async function handleRequest(req, res) {
     if (parts[0] === "users" && parts[1] && parts[2] === "password" && req.method === "PUT") {
       const actor = await getSessionUser(getBearerToken(req));
       if (!actor) { sendJson(res, 401, { error: "Phiên đăng nhập không hợp lệ" }); return; }
-      const isSelf = actor.id === parts[1];
-      if (!isSelf && !isPrivileged(actor.role_key)) {
-        sendJson(res, 403, { error: "Không có quyền đổi mật khẩu người khác" });
-        return;
+      const isSelf = sameUserId(actor.id, parts[1]);
+      if (!isSelf) {
+        // Đặt lại mật khẩu hộ là quyền quản trị user, không phải "quyền sửa hồ sơ".
+        // Trước đây nhánh này chỉ kiểm isPrivileged nên project-admin/BLĐ reset
+        // được mật khẩu của bất kỳ ai, kể cả admin hệ thống — đường chiếm tài khoản.
+        const target = await pool.query("SELECT role_key FROM identity_users WHERE id = $1", [parts[1]]);
+        if (!target.rowCount) { sendJson(res, 404, { error: "Không tìm thấy user" }); return; }
+        if (!canManageUserRecord(actor, target.rows[0].role_key)) {
+          sendJson(res, 403, { error: "Bạn không có quyền đặt lại mật khẩu cho tài khoản này." });
+          return;
+        }
       }
       const payload = await readJson(req);
       const currentToken = getBearerToken(req);
