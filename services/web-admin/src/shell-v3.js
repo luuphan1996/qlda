@@ -331,6 +331,7 @@
     var key = routeKey();
     if (key === lastRoute) return;   // cùng route: đã chuyển cảnh rồi, không chạy lại
     lastRoute = key;
+    if (root.classList.contains("ui-session-pending")) return; // first paint tĩnh, không animate sau lớp loading
     if ((calm && calm.matches) || typeof ws.animate !== "function") return;
     var kids = ws.children;
     for (var i = 0; i < kids.length; i++) {
@@ -365,10 +366,10 @@
     requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove("v3-shell-init"); }); });
     if (DESKTOP.addEventListener) DESKTOP.addEventListener("change", applyMode); else DESKTOP.addListener(applyMode);
     tick(); setInterval(tick, 30000);
-    // hashchange cho URL cũ; qlda:routechange do app phát sau history/canonical/popstate
-    // (route pathname không sinh hashchange) — cả hai chỉ vẽ lại cột, không tự điều hướng.
+    // hashchange chỉ đồng bộ cột: app áp route ở lượt sau nên chưa được animate view cũ.
+    // qlda:routechange được app phát SAU applyRoute, mới là mốc chuyển cảnh.
     var onRoute = function () { enter(); schedule(); };
-    window.addEventListener("hashchange", onRoute);
+    window.addEventListener("hashchange", schedule);
     window.addEventListener("qlda:routechange", onRoute);
     var obsTarget = $(".workspace") || document.body;
     new MutationObserver(schedule).observe(obsTarget, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-selected", "hidden"] });
