@@ -1,10 +1,10 @@
 # Kế hoạch
 
 ## Xuất Excel chấm công TKDA cho Admin dự án/BLĐ — 04/11/2026
-- ✅ accepted_for_preview 40280; nhánh `feature/xuat-cham-cong-admin`, chưa push/production. Nguồn giờ/địa điểm in-out là API chấm công ngoài (không có trong DB). Kiểm 31 API + 110 UI + 55 hồi quy Cấu hình gọn trên preview gộp `ca0d2bf`. Chi tiết `contexte/xuat-cham-cong-admin.md`.
+- ✅ Đã deploy production `fca2dc7` (PR #24) ngày 04/11/2026 qua `deploy-git.sh`, chỉ restart project-service, không migration; health/HTTPS/asset hash/401 đã kiểm. Chưa thử xuất với API chấm công thật. Nguồn giờ/địa điểm in-out là API chấm công ngoài (không có trong DB). Kiểm 31 API + 110 UI + 55 hồi quy Cấu hình gọn trên preview gộp `ca0d2bf`. Chi tiết `contexte/xuat-cham-cong-admin.md`.
 
 ## Gọn Cấu hình và bỏ tab Sản lượng — bản thử40280 (02/11/2026)
-- ✅ accepted_for_preview, đã cập nhật40280 theo yêu cầu gỡ Sản lượng/checklist/khuyến nghị/nút khóa Cấu hình; source `c49976a`, chưa push/production.
+- ✅ accepted_for_preview 40280; người dùng xác nhận "Cấu hình ổn" và yêu cầu push. Rebase lên `fca2dc7`: mã nguồn trùng preview gộp `ca0d2bf` (55 hồi quy Cấu hình + 110 UI Xuất chấm công), chỉ đổi cache `app.js?v=20261104-compact-config-v2`. Chưa deploy.
 - Base `c9ed0dc`, worktree `gon-cau-hinh-bo-san-luong`. Khảo sát xác minh sổ sản lượng là nguồn tiến độ WBS/báo cáo, nên chỉ gỡ tab/lối vào và giữ data/API/Nạp tiến độ. Nút khóa là khóa Leader; chỉ bỏ khỏi Cấu hình, không tự mở khóa hoặc bỏ guard quyền.
 - Worker core attempt1 hết lượt chưa commit: Architect đối soát diff rồi giao phần thiếu attempt2 `5ef4e74` → `0abd794`; Worker phụ `b7e9976` → `e70f173`. Architect review/tích hợp/cache, xác minh Nạp tiến độ đọc confirmedProducedQuantity từ tasks (không phụ thuộc panel đã gỡ).
 - Architect tự chạy173 checks/10 cấu hình: Admin dự án/BLĐ/PM/Leader,1280/390, new và classic (Admin),0pageerror/0APIghi. Config/F5 không dựng lại khối đã gỡ, production bookmark về tasks, Nạp tiến độ giữ lũy kế. Typecheck/cú pháp/diff-check exit0,5assets HTTP200 khớp source.
