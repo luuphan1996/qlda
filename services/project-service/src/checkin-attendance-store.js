@@ -533,7 +533,8 @@ function createCheckinStore({
 
       const okCount = days.filter((day) => day.status === "ok").length;
       const status = okCount === days.length ? "ok" : okCount > 0 ? "partial" : "failed";
-      const errorText = truncateError(days.filter((day) => day.status === "failed").map((day) => `${day.date}: ${day.error}`).join(" | "));
+      const failedDays = days.filter((day) => day.status === "failed");
+      const errorText = failedDays.length ? truncateError(failedDays.map((day) => `${day.date}: ${day.error}`).join(" | ")) : "";
       if (runId !== null) {
         await client.query(
           `UPDATE attendance_checkin_sync_runs
