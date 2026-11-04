@@ -14162,6 +14162,31 @@ async function saveCostRequest(projectId, costType, payload = {}, actor = {}, re
   const next = { ...(current?.payload || {}), ...payload };
   next.id = requestId || String(payload.id || `${costType}-${randomUUID()}`);
   next.status = current?.status || "draft";
+  // Công tác phí bị từ chối (PM hoặc Admin) được sửa lại: nội dung đã đổi nên mọi
+  // dấu duyệt cũ (cấp phiếu và từng dòng) không còn giá trị, và lần gửi sau phải đi
+  // lại từ bước PM (transitionCostRequest đọc cờ editedAfterReject) — kể cả khi người
+  // sửa là PM/Admin, để không ai sửa rồi tự duyệt thẳng bước cuối.
+  if (costType === "leader" && current?.status === "rejected") {
+    next.previousRejectReason = current.payload?.rejectReason || next.previousRejectReason || "";
+    next.previousRejectStage = current.payload?.rejectStage || next.previousRejectStage || "";
+    Object.assign(next, {
+      rejectReason: "", rejectStage: "", rejectedByName: "", rejectedAt: "",
+      pmApproved: false, pmApprovedByName: "", pmApprovedAt: "",
+      adminApproved: false, adminApprovedByName: "", adminApprovedAt: "",
+      editedAfterReject: true,
+    });
+    if (Array.isArray(next.lines)) {
+      next.lines = next.lines.map((line) => {
+        if (!line || typeof line !== "object") return line;
+        const {
+          pmApproved, pmApprovedByName, pmApprovedAt,
+          adminApproved, adminApprovedByName, adminApprovedAt,
+          ...rest
+        } = line;
+        return rest;
+      });
+    }
+  }
   next.source = kind.source;
   next.createdByName ||= actor.full_name || actor.username || "";
   next.createdByCode ||= actor.employee_code || actor.username || "";
@@ -14207,7 +14232,9 @@ async function transitionCostRequest(projectId, costType, requestId, action, pay
       if (!isCostAdmin(actor) && access.role !== "manager" && !actorOwnsCostRecord(row, actor)) throw costStatusError(`Bạn chỉ được gửi ${kind.label} do mình tạo.`);
       if (costType === "payments") await assertPaymentEvidenceAvailable(projectId, data, client);
       status = access.role === "manager" || isCostAdmin(actor) ? "pending_admin" : "pending_pm";
-      Object.assign(data, { rejectReason: "", rejectStage: "", rejectedByName: "", rejectedAt: "" });
+      // Phiếu công tác phí đã sửa sau khi bị từ chối luôn quay lại bước PM duyệt.
+      if (costType === "leader" && row.status === "rejected" && data.editedAfterReject === true) status = "pending_pm";
+      Object.assign(data, { rejectReason: "", rejectStage: "", rejectedByName: "", rejectedAt: "", editedAfterReject: false });
     } else if (action === "pm-review") {
       const legacyReviewer = isCostAdmin(actor) || access.role === "manager";
       if (!canReviewCostRequest(actor, access, costType, "pm", projectId)) throw costStatusError(`Chỉ PM phụ trách được duyệt ${kind.label}.`);
