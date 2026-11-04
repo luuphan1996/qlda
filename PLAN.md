@@ -1,5 +1,11 @@
 # Kế hoạch
 
+## Sửa công tác phí bị từ chối — 04/11/2026
+- Người dùng: phiếu công tác phí bị từ chối chỉ có nút Xóa. Chốt: người lập, PM dự án, Admin dự án/BLĐ được Sửa; sửa xong gửi lại từ bước PM. Admin/BLĐ vẫn giữ Xóa.
+- Backend `saveCostRequest`: sửa phiếu `leader` đang rejected → xóa lý do + mọi dấu duyệt (cấp phiếu và dòng, kể cả cờ giả gửi lên), lưu `previousRejectReason/Stage`, đặt `editedAfterReject`; `submit` phiếu có cờ này luôn về `pending_pm` (kể cả PM/Admin gửi). Thanh toán không đổi.
+- UI: nút ✎ (trong menu ⋯, trên Xóa), form Sửa điền sẵn + lý do từ chối (textContent), nút Lưu / Lưu & gửi duyệt, nhãn “Đã sửa, chờ gửi lại”.
+- Kiểm 40280: API 24/24, UI 53/53 (Admin dự án/Leader người lập/BLĐ/PM; mới+classic; 1280/390), 0 lỗi JS, dọn phiếu thử. Production hiện có 8 phiếu bị từ chối, đều có Leader.
+
 ## Loại tài khoản không thuộc TKDA khỏi file xuất chấm công — 04/11/2026
 - Người dùng chỉ ra 6 tài khoản HCNS ghi phòng TKDA nhưng không thuộc phòng: NV098 Chị Thu Test Ot, CTV465 Testy, NV074 Thử Test, CTV229 Đặng Hùng Kiệt Ctv, NV073 Đặng Hùng Kiệt Phó Phòng Triển Khai, CTV001 Đặng Văn Kiệt. Loại theo mã NV ở bước xuất (`ATTENDANCE_EXPORT_EXCLUDED_EMPLOYEE_CODES`, bổ sung tạm bằng env `ATTENDANCE_EXPORT_EXCLUDE_CODES`); vẫn lưu trong DB. Đồng thời chỉ xuất lượt có giờ vào: API trả cả dòng ABSENT/ON_LEAVE (không giờ vào) nhưng vẫn gắn dự án được phân công → trông như chấm công sai dự án (người dùng báo 24–26/10). DB vẫn lưu đủ. Kiểm 40280 10/10.
 
