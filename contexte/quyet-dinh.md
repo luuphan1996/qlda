@@ -1,5 +1,9 @@
 # Nhật ký quyết định
 
+## 2026-11-04: Cho sửa công tác phí bị từ chối
+- Người dùng chốt: người lập, PM, Admin dự án/BLĐ được sửa phiếu bị từ chối (PM hoặc Admin từ chối); sửa xong gửi lại từ bước PM.
+- Nội dung đổi nên dấu duyệt cũ bị xóa phía server; phiếu đã sửa luôn qua PM trước Admin, kể cả khi người gửi là PM/Admin — tránh sửa rồi tự duyệt thẳng bước cuối. Phiếu đã duyệt vẫn bất biến. Chỉ áp cho công tác phí, không đổi đề nghị thanh toán.
+
 ## 2026-11-04: Loại 6 tài khoản khỏi file xuất chấm công
 - Dữ liệu HCNS ghi phòng "Triển khai Dự án Số hóa" cho tài khoản test/CTV/tài khoản phụ. Theo yêu cầu người dùng, loại theo mã NV (không theo tên) ở bước xuất; không xóa dữ liệu đã lưu, không sửa dữ liệu HCNS.
 - Người dùng báo 24–26/10 bị ghi chấm công vào “Số hóa Tòa Án Đồng Nai” dù không chấm: thực tế là dòng ABSENT không giờ vào nhưng API gắn dự án. Chốt phương án (a): file xuất chỉ gồm lượt có giờ vào thật; dòng vắng/nghỉ phép vẫn lưu trong DB.
