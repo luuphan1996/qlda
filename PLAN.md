@@ -1,5 +1,10 @@
 # Kế hoạch
 
+## Thêm nhanh công tác phí theo chấm công
+- Người dùng duyệt phương án, đã test40280 và xác nhận “ổn rồi push nhé”. API suggest theo mã NV/dự án + UI chọn tháng/mức/ngày, ghép khoảng liên tục, cảnh báo trùng/thiếu giờ ra; không tự tạo phiếu hoặc gửi duyệt.
+- 84 assertion API/browser đạt trước finally, nhưng lệnh tổng thể exit1 do đối soát fingerprint sau cleanup chưa khớp. Đã thấy PUT cost-store từ loadCostStore cũ, chưa chốt nguyên nhân/trường đổi; không tuyên bố nghiệm thu đầy đủ. Typecheck/cú pháp/diff-check exit0.
+- Xuất bản nhánh `feature/them-nhanh-cong-tac-phi` với PR nháp, chưa merge/deploy; chi tiết/ledger `contexte/them-nhanh-cong-tac-phi.md`.
+
 ## Sửa công tác phí bị từ chối — 04/11/2026
 - Người dùng: phiếu công tác phí bị từ chối chỉ có nút Xóa. Chốt: người lập, PM dự án, Admin dự án/BLĐ được Sửa; sửa xong gửi lại từ bước PM. Admin/BLĐ vẫn giữ Xóa.
 - Backend `saveCostRequest`: sửa phiếu `leader` đang rejected → xóa lý do + mọi dấu duyệt (cấp phiếu và dòng, kể cả cờ giả gửi lên), lưu `previousRejectReason/Stage`, đặt `editedAfterReject`; `submit` phiếu có cờ này luôn về `pending_pm` (kể cả PM/Admin gửi). Thanh toán không đổi.

@@ -14,7 +14,7 @@
   <link rel="shortcut icon" href="assets/favicon.png?v=2" type="image/png">
   <link rel="apple-touch-icon" href="assets/favicon.png?v=2">
   <link rel="stylesheet" href="vendor/inter.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=20261104-luu-cham-cong-v1">
+  <link rel="stylesheet" href="styles.css?v=20261104-travel-days-v1">
   <link rel="stylesheet" href="ui-startup.css?v=20261102-stable-v2">
   <link rel="stylesheet" href="plan-builder.css?v=20261014-pb1">
   <link rel="stylesheet" href="desktop-layout.css?v=20261029-refresh-1">
@@ -1728,8 +1728,40 @@
           <div class="advance-line-zone leader-cost-wide">
             <div class="advance-line-head">
               <span>Chi tiết công tác phí</span>
-              <button class="ghost-button" id="addLeaderCostLineBtn" type="button">+ Thêm dòng</button>
+              <div class="leader-attendance-head-actions">
+                <button class="ghost-button" id="leaderAttendanceOpenBtn" type="button" aria-expanded="false" aria-controls="leaderAttendancePanel">Lấy ngày từ chấm công</button>
+                <button class="ghost-button" id="addLeaderCostLineBtn" type="button">+ Thêm dòng</button>
+              </div>
             </div>
+            <section class="leader-attendance-panel is-hidden" id="leaderAttendancePanel" aria-label="Lấy ngày từ chấm công">
+              <div class="leader-attendance-controls">
+                <label class="leader-attendance-field">
+                  <span>Tháng chấm công</span>
+                  <input id="leaderAttendanceMonth" type="month">
+                </label>
+                <label class="leader-attendance-field">
+                  <span>Mức công tác phí <b class="required-star">*</b></span>
+                  <select id="leaderAttendanceType" aria-required="true">
+                    <option value="">Chọn mức công tác phí</option>
+                    <option value="day">100.000đ/ngày - không ở lại</option>
+                    <option value="stay">150.000đ/ngày - ở lại</option>
+                    <option value="deputy">200.000đ/ngày - Phó bộ phận</option>
+                  </select>
+                </label>
+                <button class="ghost-button" id="leaderAttendanceLoadBtn" type="button">Tải ngày</button>
+              </div>
+              <p class="leader-attendance-message is-hidden" id="leaderAttendanceMessage" role="status" aria-live="polite"></p>
+              <div class="leader-attendance-summary" id="leaderAttendanceSummary">
+                <span>Đã chọn <strong id="leaderAttendanceSummaryDays">0 ngày</strong></span>
+                <span>Mức <strong id="leaderAttendanceSummaryRate">Chưa chọn mức</strong></span>
+                <span>Tổng <strong id="leaderAttendanceSummaryTotal">0 đ</strong></span>
+              </div>
+              <ul class="leader-attendance-days is-hidden" id="leaderAttendanceDays" aria-label="Danh sách ngày chấm công"></ul>
+              <div class="leader-attendance-foot">
+                <button class="ghost-button" id="leaderAttendanceSelectAllBtn" type="button">Chọn tất cả</button>
+                <button class="primary-button" id="leaderAttendanceAddBtn" type="button">Thêm ngày đã chọn</button>
+              </div>
+            </section>
             <div class="table-wrap">
               <table class="cost-table advance-line-table">
                 <thead>
@@ -2119,7 +2151,7 @@
   <script src="project-route.js?v=20261031-code-url"></script>
   <script src="conversation-ui.js?v=20261102-compact-config-v1"></script>
   <script src="today-model.js?v=today-progress-v6"></script>
-  <script src="app.js?v=20261104-sua-ctp-v1"></script>
+  <script src="app.js?v=20261104-travel-days-v1"></script>
   <script src="business-user-access.js?v=20261102-stable-v2"></script>
   <script src="system-admin-audit.js?v=20261101-admin-split-v1"></script>
   <script src="nav-groups.js?v=20261104-xuat-cham-cong-v1"></script>

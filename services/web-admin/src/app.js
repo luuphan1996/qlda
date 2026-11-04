@@ -19905,6 +19905,9 @@ function clearCostModuleDisplay() {
   document.querySelector("#projectEquipmentCostEmpty")?.style.setProperty("display", "block");
   document.querySelector("#leaderCostEmptyState")?.style.setProperty("display", "block");
   document.querySelector("#paymentEmptyState")?.style.setProperty("display", "block");
+  // Đổi dự án => bỏ toàn bộ ngày chấm công đã tải của dự án trước.
+  resetLeaderAttendanceState();
+  toggleLeaderAttendancePanel(false);
 }
 
 function setLeaderCostDefaultDates() {
@@ -19957,6 +19960,7 @@ function addLeaderCostLine(line = {}) {
     <td><button class="icon-button danger" data-leader-line-action="delete" type="button" title="Xóa dòng">🗑</button></td>
   `;
   body.appendChild(row);
+  if (line.placeholder) row.dataset.leaderPlaceholder = "1";
   setupDateInputs(row);
   refreshLeaderCostLines();
 }
@@ -19965,7 +19969,7 @@ function resetLeaderCostLines() {
   const body = document.querySelector("#leaderCostLineRows");
   if (!body) return;
   body.innerHTML = "";
-  addLeaderCostLine();
+  addLeaderCostLine({ placeholder: true });
 }
 
 function collectLeaderCostLines() {
@@ -20146,6 +20150,10 @@ async function openLeaderCostModal(id = "") {
     return;
   }
   ensureLeaderCostEditorUi();
+  resetLeaderAttendanceState();
+  toggleLeaderAttendancePanel(false);
+  const attendanceMonthInput = document.querySelector("#leaderAttendanceMonth");
+  if (attendanceMonthInput) attendanceMonthInput.value = getSelectedCostMonth();
   if (selectedProjectId && !projectStaff.length) await loadProjectStaff(selectedProjectId).catch(() => {});
   leaderCostEditId = editItem ? editId : "";
   populateLeaderCostLeaderOptions();
@@ -20164,7 +20172,436 @@ async function openLeaderCostModal(id = "") {
 
 function closeLeaderCostModal() {
   leaderCostEditId = "";
+  resetLeaderAttendanceState();
+  toggleLeaderAttendancePanel(false);
   document.querySelector("#leaderCostModal")?.classList.add("is-hidden");
+}
+
+// ---------------------------------------------------------------------------
+// Lấy ngày công tác phí từ dữ liệu chấm công.
+// Panel nằm ngay trong modal tạo/sửa phiếu (không mở modal chồng). Dữ liệu ngày,
+// giờ, tên người là dữ liệu động nên toàn bộ nội dung được render bằng textContent.
+// ---------------------------------------------------------------------------
+const leaderAttendanceState = {
+  token: 0,
+  controller: null,
+  loading: false,
+  projectId: "",
+  leaderId: "",
+  month: "",
+  type: "",
+  days: [],
+  selected: new Set(),
+  missingDates: [],
+  syncedThrough: null,
+  loadedKey: "",
+};
+
+function getLeaderAttendanceMonthValue() {
+  const input = document.querySelector("#leaderAttendanceMonth");
+  const value = String(input?.value || "").slice(0, 7);
+  return /^\d{4}-\d{2}$/.test(value) ? value : "";
+}
+
+function getLeaderAttendanceMonthRange(monthValue = getLeaderAttendanceMonthValue()) {
+  const match = String(monthValue || "").match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!year || month < 1 || month > 12) return null;
+  const totalDays = new Date(year, month, 0).getDate();
+  if (!totalDays || totalDays > 31) return null;
+  const mm = String(month).padStart(2, "0");
+  return {
+    from: `${year}-${mm}-01`,
+    to: `${year}-${mm}-${String(totalDays).padStart(2, "0")}`,
+    days: totalDays,
+  };
+}
+
+function shiftIsoDate(isoDate, offset) {
+  const date = parseDate(isoDate);
+  if (Number.isNaN(date.getTime())) return "";
+  date.setDate(date.getDate() + Number(offset || 0));
+  return formatDateInput(date);
+}
+
+function getLeaderAttendanceTypeValue() {
+  return String(document.querySelector("#leaderAttendanceType")?.value || "");
+}
+
+function setLeaderAttendanceMessage(message, tone = "info") {
+  const el = document.querySelector("#leaderAttendanceMessage");
+  if (!el) return;
+  const text = String(message || "").trim();
+  el.textContent = text;
+  el.classList.toggle("is-error", tone === "error");
+  el.classList.toggle("is-hidden", !text);
+  el.setAttribute("role", tone === "error" ? "alert" : "status");
+}
+
+function getLeaderAttendanceSelectedDates() {
+  const available = new Set(leaderAttendanceState.days.map((day) => day.date));
+  return [...leaderAttendanceState.selected].filter((date) => available.has(date)).sort();
+}
+
+function renderLeaderAttendanceSummary() {
+  const count = getLeaderAttendanceSelectedDates().length;
+  const type = leaderAttendanceState.type || getLeaderAttendanceTypeValue();
+  const rate = type ? getLeaderLineRate({ type }) : 0;
+  const daysEl = document.querySelector("#leaderAttendanceSummaryDays");
+  const rateEl = document.querySelector("#leaderAttendanceSummaryRate");
+  const totalEl = document.querySelector("#leaderAttendanceSummaryTotal");
+  if (daysEl) daysEl.textContent = `${formatNumber(count)} ngày`;
+  if (rateEl) rateEl.textContent = type ? `${formatMoney(rate)} đ/ngày` : "Chưa chọn mức";
+  if (totalEl) totalEl.textContent = type ? `${formatMoney(count * rate)} đ` : "0 đ";
+}
+
+function getLeaderCostFormLineRanges(excludePlaceholder = true) {
+  return [...document.querySelectorAll("#leaderCostLineRows tr")]
+    .filter((row) => !(excludePlaceholder && row.dataset.leaderPlaceholder === "1"))
+    .map((row) => ({
+      fromDate: normalizeDateInput(row.querySelector("[data-leader-line='fromDate']")?.value || ""),
+      toDate: normalizeDateInput(row.querySelector("[data-leader-line='toDate']")?.value || ""),
+    }))
+    .filter((range) => range.fromDate && range.toDate && range.toDate >= range.fromDate);
+}
+
+function isDateInsideRanges(date, ranges) {
+  return ranges.some((range) => date >= range.fromDate && date <= range.toDate);
+}
+
+function makeLeaderAttendanceBadge(text, tone) {
+  const badge = document.createElement("span");
+  badge.className = `leader-attendance-badge leader-attendance-badge--${tone}`;
+  badge.textContent = text;
+  return badge;
+}
+
+function formatLeaderAttendanceTime(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  const match = text.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return text.slice(0, 16);
+  return `${String(match[1]).padStart(2, "0")}:${match[2]}`;
+}
+
+function renderLeaderAttendanceDays() {
+  const list = document.querySelector("#leaderAttendanceDays");
+  if (!list) return;
+  const state = leaderAttendanceState;
+  const ranges = getLeaderCostFormLineRanges();
+  list.innerHTML = "";
+  state.days.forEach((day) => {
+    const item = document.createElement("li");
+    item.className = "leader-attendance-day";
+    item.dataset.date = day.date;
+    const covered = isDateInsideRanges(day.date, ranges);
+    if (covered) item.classList.add("is-covered");
+    if (day.duplicateRequestIds.length) item.classList.add("has-duplicate");
+
+    const label = document.createElement("label");
+    label.className = "leader-attendance-day-main";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = day.date;
+    checkbox.dataset.leaderAttendanceDate = day.date;
+    checkbox.checked = state.selected.has(day.date);
+    checkbox.setAttribute("aria-label", `Chọn ngày ${formatDate(day.date)}`);
+    const dateText = document.createElement("strong");
+    dateText.textContent = formatDate(day.date);
+    const timeText = document.createElement("span");
+    timeText.className = "leader-attendance-day-time";
+    timeText.textContent = `${formatLeaderAttendanceTime(day.checkIn) || "--:--"} → ${formatLeaderAttendanceTime(day.checkOut) || "--:--"}`;
+    label.append(checkbox, dateText, timeText);
+    item.append(label);
+
+    if (day.missingCheckout) item.append(makeLeaderAttendanceBadge("Thiếu check-out", "warn"));
+    if (day.duplicateRequestIds.length) item.append(makeLeaderAttendanceBadge("Đã có trong phiếu khác", "duplicate"));
+    if (covered) item.append(makeLeaderAttendanceBadge("Đã có trong phiếu này", "covered"));
+    list.append(item);
+  });
+  list.classList.toggle("is-hidden", !state.days.length);
+}
+
+function resetLeaderAttendanceState(options = {}) {
+  const state = leaderAttendanceState;
+  state.token += 1;
+  if (state.controller) {
+    try { state.controller.abort(); } catch { /* đã kết thúc */ }
+  }
+  state.controller = null;
+  state.loading = false;
+  state.projectId = "";
+  state.leaderId = "";
+  if (!options.keepMonth) state.month = "";
+  if (!options.keepType) state.type = "";
+  state.days = [];
+  state.selected = new Set();
+  state.missingDates = [];
+  state.syncedThrough = null;
+  state.loadedKey = "";
+  const list = document.querySelector("#leaderAttendanceDays");
+  if (list) {
+    list.innerHTML = "";
+    list.classList.add("is-hidden");
+  }
+  if (!options.keepMonth) {
+    const monthInput = document.querySelector("#leaderAttendanceMonth");
+    if (monthInput) monthInput.value = "";
+  }
+  if (!options.keepType) {
+    const typeSelect = document.querySelector("#leaderAttendanceType");
+    if (typeSelect) typeSelect.value = "";
+  }
+  const loadBtn = document.querySelector("#leaderAttendanceLoadBtn");
+  if (loadBtn) {
+    loadBtn.disabled = false;
+    loadBtn.classList.remove("is-loading");
+    loadBtn.textContent = "Tải ngày";
+  }
+  setLeaderAttendanceMessage("");
+  renderLeaderAttendanceSummary();
+}
+
+function toggleLeaderAttendancePanel(show) {
+  const panel = document.querySelector("#leaderAttendancePanel");
+  const button = document.querySelector("#leaderAttendanceOpenBtn");
+  if (!panel) return;
+  const shouldShow = typeof show === "boolean" ? show : panel.classList.contains("is-hidden");
+  panel.classList.toggle("is-hidden", !shouldShow);
+  button?.setAttribute("aria-expanded", shouldShow ? "true" : "false");
+  if (!shouldShow) return;
+  const monthInput = document.querySelector("#leaderAttendanceMonth");
+  if (monthInput && !getLeaderAttendanceMonthValue()) monthInput.value = getSelectedCostMonth();
+  if (!String(document.querySelector("#leaderCostName")?.value || "").trim()) {
+    setLeaderAttendanceMessage("Chọn PM/Leader công tác trước khi lấy ngày chấm công.", "error");
+  } else if (!getLeaderAttendanceTypeValue()) {
+    setLeaderAttendanceMessage("Chọn mức công tác phí, sau đó bấm \"Tải ngày\".", "info");
+  }
+  setTimeout(() => document.querySelector("#leaderAttendanceType")?.focus(), 40);
+}
+
+async function loadLeaderAttendanceDays() {
+  const leaderSelect = document.querySelector("#leaderCostName");
+  const leaderId = String(leaderSelect?.value || "").trim();
+  const type = getLeaderAttendanceTypeValue();
+  const month = getLeaderAttendanceMonthValue();
+  const range = getLeaderAttendanceMonthRange(month);
+  const state = leaderAttendanceState;
+  const projectId = String(selectedProjectId || "");
+  const token = state.token + 1;
+
+  if (!projectId) {
+    setLeaderAttendanceMessage("Chưa chọn dự án nên không tải được chấm công.", "error");
+    return;
+  }
+  if (!leaderId) {
+    setLeaderAttendanceMessage("Chọn PM/Leader công tác trước khi tải ngày chấm công.", "error");
+    return;
+  }
+  if (!type) {
+    setLeaderAttendanceMessage("Chọn mức công tác phí trước khi tải ngày.", "error");
+    document.querySelector("#leaderAttendanceType")?.focus();
+    return;
+  }
+  if (!range) {
+    setLeaderAttendanceMessage("Tháng chấm công không hợp lệ. Chọn lại tháng (YYYY-MM).", "error");
+    return;
+  }
+  // Một lần tải tại một thời điểm: nút bị khóa trong lúc chờ nên không phát sinh request trùng.
+  if (state.loading) return;
+
+  state.token = token;
+  if (state.controller) {
+    try { state.controller.abort(); } catch { /* đã kết thúc */ }
+  }
+  const controller = new AbortController();
+  state.controller = controller;
+  state.loading = true;
+  state.projectId = projectId;
+  state.leaderId = leaderId;
+  state.month = month;
+  state.type = type;
+
+  const params = new URLSearchParams({ leaderId, from: range.from, to: range.to });
+  if (leaderCostEditId) params.set("excludeId", leaderCostEditId);
+  const url = `${API_BASE_URL}/${encodeURIComponent(projectId)}/travel-cost-requests/suggest?${params.toString()}`;
+  const loadBtn = document.querySelector("#leaderAttendanceLoadBtn");
+  if (loadBtn) {
+    loadBtn.disabled = true;
+    loadBtn.classList.add("is-loading");
+    loadBtn.textContent = "Đang tải...";
+  }
+  setLeaderAttendanceMessage("Đang tải ngày chấm công...");
+
+  try {
+    const data = await requestJson(url, { signal: controller.signal });
+    if (token !== state.token) return;
+    // Bỏ response cũ nếu người dùng đã đổi dự án / người / tháng trong lúc chờ.
+    if (projectId !== String(selectedProjectId || "")) return;
+    if (leaderId !== String(document.querySelector("#leaderCostName")?.value || "").trim()) return;
+    if (month !== getLeaderAttendanceMonthValue()) return;
+
+    const rawDays = Array.isArray(data?.days) ? data.days : [];
+    const days = rawDays.map((entry) => {
+      const date = normalizeDateInput(entry?.date || "");
+      if (!date || date < range.from || date > range.to) return null;
+      const duplicateRequestIds = Array.isArray(entry?.duplicateRequestIds)
+        ? entry.duplicateRequestIds.filter((id) => id !== null && id !== undefined && String(id).trim()).map((id) => String(id))
+        : [];
+      return {
+        date,
+        checkIn: String(entry?.checkIn || ""),
+        checkOut: String(entry?.checkOut || ""),
+        missingCheckout: Boolean(entry?.missingCheckout),
+        duplicateRequestIds,
+      };
+    }).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+
+    const existingRanges = getLeaderCostFormLineRanges();
+    state.days = days;
+    state.selected = new Set(
+      days
+        .filter((day) => !day.duplicateRequestIds.length && !isDateInsideRanges(day.date, existingRanges))
+        .map((day) => day.date),
+    );
+    state.missingDates = (Array.isArray(data?.missingDates) ? data.missingDates : [])
+      .map((date) => normalizeDateInput(date))
+      .filter(Boolean)
+      .sort();
+    state.syncedThrough = data?.syncedThrough ? normalizeDateInput(data.syncedThrough) || String(data.syncedThrough) : null;
+    state.type = type;
+    state.loadedKey = `${projectId}|${leaderId}|${month}|${type}|${leaderCostEditId}`;
+    renderLeaderAttendanceDays();
+    renderLeaderAttendanceSummary();
+
+    const parts = [];
+    if (!days.length) {
+      parts.push("Không có ngày chấm công nào trong tháng này. Bạn vẫn có thể nhập tay như bình thường.");
+    } else {
+      const fullName = String(data?.fullName || "").trim();
+      parts.push(`Đã tải ${formatNumber(days.length)} ngày chấm công${fullName ? ` của ${fullName}` : ""}.`);
+      const duplicateCount = days.filter((day) => day.duplicateRequestIds.length).length;
+      if (duplicateCount) parts.push(`${formatNumber(duplicateCount)} ngày đã có trong phiếu khác nên không chọn sẵn (vẫn có thể tick nếu cần).`);
+      const missingCheckoutCount = days.filter((day) => day.missingCheckout).length;
+      if (missingCheckoutCount) parts.push(`${formatNumber(missingCheckoutCount)} ngày thiếu check-out.`);
+      const coveredCount = days.filter((day) => isDateInsideRanges(day.date, existingRanges)).length;
+      if (coveredCount) parts.push(`${formatNumber(coveredCount)} ngày đã nằm trong phiếu đang sửa.`);
+    }
+    if (state.missingDates.length) {
+      const preview = state.missingDates.slice(0, 8).map((date) => formatDate(date)).join(", ");
+      const more = state.missingDates.length > 8 ? ", …" : "";
+      parts.push(`Chưa có dữ liệu chấm công cho ${formatNumber(state.missingDates.length)} ngày: ${preview}${more}.`);
+    }
+    if (state.syncedThrough) parts.push(`Dữ liệu chấm công đồng bộ đến ${formatDate(state.syncedThrough) || state.syncedThrough}.`);
+    setLeaderAttendanceMessage(parts.join(" "));
+  } catch (error) {
+    if (error?.name === "AbortError") return;
+    if (token !== state.token) return;
+    state.days = [];
+    state.selected = new Set();
+    state.missingDates = [];
+    state.syncedThrough = null;
+    state.loadedKey = "";
+    renderLeaderAttendanceDays();
+    renderLeaderAttendanceSummary();
+    const status = Number(error?.status || 0);
+    let message = "Không tải được ngày chấm công. Vui lòng thử lại.";
+    if (status === 403) message = "Bạn không có quyền xem chấm công của người này.";
+    else if (status === 400) message = error?.message || "Dữ liệu chấm công không hợp lệ. Kiểm tra lại người và tháng.";
+    else if (status === 404) message = "Không tìm thấy dữ liệu chấm công cho người này trong dự án.";
+    else if (error?.message) message = error.message;
+    setLeaderAttendanceMessage(message, "error");
+  } finally {
+    if (token === state.token) {
+      state.loading = false;
+      state.controller = null;
+      if (loadBtn) {
+        loadBtn.disabled = false;
+        loadBtn.classList.remove("is-loading");
+        loadBtn.textContent = "Tải ngày";
+      }
+    }
+  }
+}
+
+function handleLeaderAttendanceSelectionChange(event) {
+  const checkbox = event.target.closest("[data-leader-attendance-date]");
+  if (!checkbox) return;
+  const date = normalizeDateInput(checkbox.dataset.leaderAttendanceDate || checkbox.value);
+  if (!date) return;
+  if (checkbox.checked) leaderAttendanceState.selected.add(date);
+  else leaderAttendanceState.selected.delete(date);
+  renderLeaderAttendanceSummary();
+}
+
+function toggleLeaderAttendanceSelectAll() {
+  const checkboxes = [...document.querySelectorAll("#leaderAttendanceDays [data-leader-attendance-date]")];
+  if (!checkboxes.length) {
+    setLeaderAttendanceMessage("Chưa có ngày chấm công để chọn. Bấm \"Tải ngày\" trước.", "error");
+    return;
+  }
+  const allChecked = checkboxes.every((checkbox) => checkbox.checked);
+  checkboxes.forEach((checkbox) => { checkbox.checked = !allChecked; });
+  leaderAttendanceState.selected = new Set(checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.dataset.leaderAttendanceDate));
+  renderLeaderAttendanceSummary();
+  if (allChecked) {
+    setLeaderAttendanceMessage("");
+    return;
+  }
+  const state = leaderAttendanceState;
+  const ranges = getLeaderCostFormLineRanges();
+  const duplicateCount = state.days.filter((day) => state.selected.has(day.date) && day.duplicateRequestIds.length).length;
+  const coveredCount = state.days.filter((day) => state.selected.has(day.date) && isDateInsideRanges(day.date, ranges)).length;
+  const notes = [];
+  if (duplicateCount) notes.push(`${formatNumber(duplicateCount)} ngày đã có trong phiếu khác`);
+  if (coveredCount) notes.push(`${formatNumber(coveredCount)} ngày đã nằm trong phiếu này (sẽ bỏ qua khi thêm)`);
+  setLeaderAttendanceMessage(
+    `Đã chọn ${formatNumber(state.selected.size)} ngày${notes.length ? `, trong đó ${notes.join(" và ")}` : ""}.`,
+  );
+}
+
+function addLeaderAttendanceDays() {
+  const type = getLeaderAttendanceTypeValue();
+  if (!type) {
+    setLeaderAttendanceMessage("Chọn mức công tác phí trước khi thêm ngày.", "error");
+    document.querySelector("#leaderAttendanceType")?.focus();
+    return;
+  }
+  const selected = getLeaderAttendanceSelectedDates();
+  if (!selected.length) {
+    setLeaderAttendanceMessage("Chưa chọn ngày nào để thêm.", "error");
+    return;
+  }
+  const ranges = getLeaderCostFormLineRanges();
+  const freshDates = [];
+  const skippedDates = [];
+  selected.forEach((date) => {
+    if (isDateInsideRanges(date, ranges)) skippedDates.push(date);
+    else freshDates.push(date);
+  });
+  if (!freshDates.length) {
+    setLeaderAttendanceMessage(`Không thêm ngày mới: ${formatNumber(skippedDates.length)} ngày đã có trong phiếu.`, "error");
+    return;
+  }
+  // Chỉ ghép các ngày liền nhau (cách nhau đúng 1 ngày lịch) và cùng một mức.
+  const groups = [];
+  freshDates.forEach((date) => {
+    const last = groups[groups.length - 1];
+    if (last && shiftIsoDate(last.toDate, 1) === date) last.toDate = date;
+    else groups.push({ fromDate: date, toDate: date });
+  });
+
+  // Dòng placeholder hoàn toàn trống (do form tự tạo) được thay bằng dòng thật.
+  document.querySelectorAll("#leaderCostLineRows tr[data-leader-placeholder='1']").forEach((row) => row.remove());
+  groups.forEach((group) => addLeaderCostLine({ fromDate: group.fromDate, toDate: group.toDate, type }));
+  refreshLeaderCostLines();
+  leaderAttendanceState.selected = new Set();
+  renderLeaderAttendanceDays();
+  renderLeaderAttendanceSummary();
+  const skippedText = skippedDates.length ? ` Bỏ qua ${formatNumber(skippedDates.length)} ngày đã có trong phiếu.` : "";
+  setLeaderAttendanceMessage(`Đã thêm ${formatNumber(freshDates.length)} ngày vào ${formatNumber(groups.length)} dòng công tác phí.${skippedText}`);
 }
 
 // Theo dõi mousedown trên từng lớp nền popup: chỉ đóng popup khi CẢ mousedown lẫn
@@ -29653,10 +30090,14 @@ document.querySelector("#closeLeaderCostModalBtn")?.addEventListener("click", cl
 document.querySelector("#cancelLeaderCostModalBtn")?.addEventListener("click", closeLeaderCostModal);
 document.querySelector("#addLeaderCostLineBtn")?.addEventListener("click", () => addLeaderCostLine());
 document.querySelector("#leaderCostLineRows")?.addEventListener("input", (event) => {
-  if (event.target.matches("[data-leader-line='fromDate'], [data-leader-line='toDate'], [data-leader-line='type']")) refreshLeaderCostLines();
+  if (!event.target.matches("[data-leader-line='fromDate'], [data-leader-line='toDate'], [data-leader-line='type']")) return;
+  event.target.closest("tr")?.removeAttribute("data-leader-placeholder");
+  refreshLeaderCostLines();
 });
 document.querySelector("#leaderCostLineRows")?.addEventListener("change", (event) => {
-  if (event.target.matches("[data-leader-line='fromDate'], [data-leader-line='toDate'], [data-leader-line='type']")) refreshLeaderCostLines();
+  if (!event.target.matches("[data-leader-line='fromDate'], [data-leader-line='toDate'], [data-leader-line='type']")) return;
+  event.target.closest("tr")?.removeAttribute("data-leader-placeholder");
+  refreshLeaderCostLines();
 });
 document.querySelector("#leaderCostLineRows")?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-leader-line-action='delete']");
@@ -29671,6 +30112,31 @@ document.querySelector("#leaderCostModal")?.addEventListener("click", (event) =>
 });
 document.querySelector("#leaderCostForm")?.addEventListener("submit", (event) => {
   handleLeaderCostSubmit(event).catch((error) => alert(error.message));
+});
+document.querySelector("#leaderAttendanceOpenBtn")?.addEventListener("click", () => toggleLeaderAttendancePanel());
+document.querySelector("#leaderAttendanceLoadBtn")?.addEventListener("click", () => {
+  loadLeaderAttendanceDays().catch(() => {});
+});
+document.querySelector("#leaderAttendanceSelectAllBtn")?.addEventListener("click", toggleLeaderAttendanceSelectAll);
+document.querySelector("#leaderAttendanceAddBtn")?.addEventListener("click", addLeaderAttendanceDays);
+document.querySelector("#leaderAttendanceDays")?.addEventListener("change", handleLeaderAttendanceSelectionChange);
+document.querySelector("#leaderAttendanceType")?.addEventListener("change", () => {
+  leaderAttendanceState.type = getLeaderAttendanceTypeValue();
+  renderLeaderAttendanceSummary();
+});
+// Đổi tháng/người trên panel => danh sách ngày và response cũ không còn giá trị.
+document.querySelector("#leaderAttendanceMonth")?.addEventListener("change", () => {
+  resetLeaderAttendanceState({ keepMonth: true, keepType: true });
+  leaderAttendanceState.month = getLeaderAttendanceMonthValue();
+});
+document.querySelector("#leaderCostName")?.addEventListener("change", () => {
+  resetLeaderAttendanceState({ keepMonth: true, keepType: true });
+});
+document.querySelector("#costMonth")?.addEventListener("change", () => {
+  const attendanceMonth = document.querySelector("#leaderAttendanceMonth");
+  if (attendanceMonth) attendanceMonth.value = getSelectedCostMonth();
+  resetLeaderAttendanceState({ keepMonth: true, keepType: true });
+  leaderAttendanceState.month = getLeaderAttendanceMonthValue();
 });
 document.querySelector("#openPaymentCostModalBtn")?.addEventListener("click", () => {
   if (!canCreatePaymentCost()) {
