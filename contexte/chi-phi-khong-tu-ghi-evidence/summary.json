@@ -1,0 +1,26 @@
+{
+  "base_revision": "10829e2a9de1e5b6eec2e32d8d7bde9bb6f8f45c",
+  "source_revision": "9625f4dd5db75fe523e1160997004d8cc4798915",
+  "workspace": "/home/fsi/QLDA/.claude/worktrees/cost-read-no-write",
+  "tested_stack": "http://127.0.0.1:40280",
+  "tested_db_port": 37632,
+  "architect": "gpt-6.1-sol",
+  "worker_model_runtime_reported": "deepseek-v4.1-flash",
+  "token_usage": "unknown",
+  "suites": [
+    {"command": "node /home/fsi/.hermes/cache/scratch/qlda-uat-ui/travel-days/cost-write-verify.cjs", "assertions": 23, "exit_code": 0},
+    {"command": "BROWSER=1 node /home/fsi/.hermes/cache/scratch/qlda-uat-ui/travel-days/api-verify.cjs", "assertions": 85, "exit_code": 0},
+    {"command": "node /home/fsi/.hermes/cache/scratch/qlda-uat-ui/attendance-export/config-regression.cjs", "assertions": 55, "exit_code": 0},
+    {"command": "node /home/fsi/.hermes/cache/scratch/qlda-uat-ui/travel-edit/api-verify.cjs", "assertions": 24, "exit_code": 0},
+    {"command": "node /home/fsi/.hermes/cache/scratch/qlda-uat-ui/travel-edit/ui-verify.cjs", "assertions": 53, "exit_code": 0}
+  ],
+  "assertions_total_excluding_reruns_and_worker_fake_pool": 240,
+  "readonly_reconciliation": {"tables": ["projects", "project_tasks", "project_cost_records", "project_cost_state", "project_salary_settings", "salary_periods"], "ignored_metadata_fields": [], "changes": []},
+  "source_matches_stage_3_files": true,
+  "node_syntax_exit_code": 0,
+  "web_admin_typecheck_exit_code": 0,
+  "git_diff_check_exit_code": 0,
+  "production_revision_verified_unchanged": "8d39bae722156605e8ce8a3b4e98e7cf85097ad3",
+  "production_deployed": false,
+  "independent_review": {"batch": "deleg_1829f1f4", "task": "cost-safe-review-R1", "attempt": 1, "subagent": "sa-0-ef78e5ae", "reviewed_revision": "9ad82e796036e3eed9372695d110b84bfaba4a78", "blockers_in_three_point_scope": 0, "stale_draft_jsonb_finding": "Architect reproduced exit1, fixed6 lines at9625f4d, reran5 suites exit0", "architect_status": "accepted_for_40280_with_documented_limits"}
+}

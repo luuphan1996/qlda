@@ -1,5 +1,10 @@
 # Bản đồ dự án QLDA
 
+## Chi phí chỉ đọc khi mở — 04/11/2026
+- `app.js` `loadCostStore`: đọc server, không hợp nhất/tự ghi cache; lưu thủ công không đổi.
+- `server.js` `readProjectSalarySettings/updateProjectSalarySettings`, `syncCostStateTables`, `invalidateAllAttendanceDraftPayroll`: no-op cấu hình, giữ metadata/upsert và rollback nguyên tử.
+- Biên bản/ledger/giới hạn: `contexte/chi-phi-khong-tu-ghi.md`; kết quả JSON thật: `contexte/chi-phi-khong-tu-ghi-evidence/`.
+
 ## Thêm nhanh công tác phí theo chấm công
 - `server.js`: GET `/projects/:id/travel-cost-requests/suggest`, mã NV và quyền theo dự án, gợi ý ngày có check-in + cảnh báo phiếu trùng.
 - `app.js`/`index.html`/`styles.css`: panel `#leaderAttendancePanel`, chọn ngày/mức, thêm vào form hiện hữu; biên bản và điểm đối soát chưa chốt tại `contexte/them-nhanh-cong-tac-phi.md`.

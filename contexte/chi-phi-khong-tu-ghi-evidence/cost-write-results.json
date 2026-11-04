@@ -1,0 +1,94 @@
+[
+  {
+    "label": "Lưu thủ công tạo2 dòng thành công",
+    "pass": true
+  },
+  {
+    "label": "Có dòng100000",
+    "pass": true
+  },
+  {
+    "label": "Lưu cấu hình hiện hữu 200",
+    "pass": true
+  },
+  {
+    "label": "Cấu hình không đổi: giữ lương nháp",
+    "pass": true
+  },
+  {
+    "label": "Cấu hình giống nhau không ghi metadata",
+    "pass": true
+  },
+  {
+    "label": "Giữ ngày/người tạo khi lưu lại",
+    "pass": true
+  },
+  {
+    "label": "No-op giữ tiền100000",
+    "pass": true
+  },
+  {
+    "label": "No-op giữ updated_at của dòng chi phí",
+    "pass": true
+  },
+  {
+    "label": "Có bản ghi khác dự án để kiểm ranh giới ID",
+    "pass": true
+  },
+  {
+    "label": "Chặn ID chi phí thuộc dự án khác",
+    "pass": true
+  },
+  {
+    "label": "Không ghi đè bản ghi dự án khác",
+    "pass": true
+  },
+  {
+    "label": "Lưu lỗi rollback việc xóa lương nháp",
+    "pass": true
+  },
+  {
+    "label": "Lưu lỗi rollback cấu hình và metadata",
+    "pass": true
+  },
+  {
+    "label": "Lưu lỗi rollback dòng chi phí đã có",
+    "pass": true
+  },
+  {
+    "label": "Sửa1/xóa1 thủ công thành công",
+    "pass": true
+  },
+  {
+    "label": "Lưu đúng số tiền mới350000",
+    "pass": true
+  },
+  {
+    "label": "Sửa tiền giữ người/ngày tạo",
+    "pass": true
+  },
+  {
+    "label": "Chỉ xóa dòng bị bỏ khỏi danh sách",
+    "pass": true
+  },
+  {
+    "label": "Vẫn giữ bản ghi nguồn được bảo vệ",
+    "pass": true
+  },
+  {
+    "label": "Đổi cấu hình thật được lưu",
+    "pass": true
+  },
+  {
+    "label": "Đổi cấu hình thật mới làm mới lương nháp",
+    "pass": true
+  },
+  {
+    "label": "Đọc lại không hiện nháp lương đã bị hủy từ JSONB",
+    "pass": true
+  },
+  {
+    "label": "Cấu hình thật đổi sang11000",
+    "pass": true
+  }
+]
