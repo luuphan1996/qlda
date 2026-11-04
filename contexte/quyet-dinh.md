@@ -2,6 +2,7 @@
 
 ## 2026-11-04: Loại 6 tài khoản khỏi file xuất chấm công
 - Dữ liệu HCNS ghi phòng "Triển khai Dự án Số hóa" cho tài khoản test/CTV/tài khoản phụ. Theo yêu cầu người dùng, loại theo mã NV (không theo tên) ở bước xuất; không xóa dữ liệu đã lưu, không sửa dữ liệu HCNS.
+- Người dùng báo 24–26/10 bị ghi chấm công vào “Số hóa Tòa Án Đồng Nai” dù không chấm: thực tế là dòng ABSENT không giờ vào nhưng API gắn dự án. Chốt phương án (a): file xuất chỉ gồm lượt có giờ vào thật; dòng vắng/nghỉ phép vẫn lưu trong DB.
 
 ## 2026-11-04: Lưu chấm công vào DB hằng ngày thay vì xuất trực tiếp từ API
 - Production báo 524 khi xuất (API chấm công ngoài chậm, Cloudflare cắt ~100 giây). Người dùng: lưu mỗi ngày, cuối tháng chỉ xuất.

@@ -12446,7 +12446,12 @@ async function sendAttendanceCheckinExport(res, searchParams, actor, req) {
   const missingDays = await checkinStore.missingDates({ from, to });
   res.setHeader("X-Export-Missing-Days", String(missingDays.length));
   const exportRows = rows
-    .filter((row) => isTkdaDepartment(row.department) && !isExcludedFromAttendanceExport(row.employeeCode))
+    // Chỉ xuất lượt có giờ vào thật. API trả danh sách cả phòng mỗi ngày, dòng
+    // ABSENT/ON_LEAVE/NOT_YET không có giờ vào nhưng vẫn gắn một dự án (dự án được
+    // phân công) — xuất ra sẽ thành "chấm công vào dự án" sai. DB vẫn lưu đủ.
+    .filter((row) => isTkdaDepartment(row.department)
+      && !isExcludedFromAttendanceExport(row.employeeCode)
+      && String(row.checkIn || "").trim() !== "")
     .sort((left, right) => {
       if (left.date !== right.date) return left.date < right.date ? -1 : 1;
       const byName = left.fullName.localeCompare(right.fullName, "vi");
