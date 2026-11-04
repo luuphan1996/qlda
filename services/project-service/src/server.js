@@ -12367,6 +12367,24 @@ function isTkdaDepartment(value = "") {
   return ATTENDANCE_EXPORT_DEPARTMENT_KEYS.has(normalizeDepartmentKey(value));
 }
 
+// Tài khoản HCNS ghi phòng TKDA nhưng thực tế không thuộc phòng (tài khoản test,
+// CTV/tài khoản phụ) — người dùng yêu cầu loại khỏi file xuất ngày 04/11/2026.
+// Loại theo mã NV (ổn định hơn tên). Dữ liệu vẫn được lưu trong DB, chỉ không xuất.
+// Bổ sung tạm không cần sửa code: env ATTENDANCE_EXPORT_EXCLUDE_CODES="MA1,MA2" (cần restart).
+const ATTENDANCE_EXPORT_EXCLUDED_EMPLOYEE_CODES = new Set([
+  "NV098", // Chị Thu Test Ot
+  "CTV465", // Testy
+  "NV074", // Thử Test
+  "CTV229", // Đặng Hùng Kiệt Ctv
+  "NV073", // Đặng Hùng Kiệt Phó Phòng Triển Khai
+  "CTV001", // Đặng Văn Kiệt
+  ...String(process.env.ATTENDANCE_EXPORT_EXCLUDE_CODES || "").split(","),
+].map((code) => String(code || "").trim().toUpperCase()).filter(Boolean));
+
+function isExcludedFromAttendanceExport(employeeCode = "") {
+  return ATTENDANCE_EXPORT_EXCLUDED_EMPLOYEE_CODES.has(String(employeeCode || "").trim().toUpperCase());
+}
+
 function parseIsoDateOnly(value = "") {
   const match = String(value || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
@@ -12428,7 +12446,7 @@ async function sendAttendanceCheckinExport(res, searchParams, actor, req) {
   const missingDays = await checkinStore.missingDates({ from, to });
   res.setHeader("X-Export-Missing-Days", String(missingDays.length));
   const exportRows = rows
-    .filter((row) => isTkdaDepartment(row.department))
+    .filter((row) => isTkdaDepartment(row.department) && !isExcludedFromAttendanceExport(row.employeeCode))
     .sort((left, right) => {
       if (left.date !== right.date) return left.date < right.date ? -1 : 1;
       const byName = left.fullName.localeCompare(right.fullName, "vi");

@@ -1,5 +1,8 @@
 # Nhật ký quyết định
 
+## 2026-11-04: Loại 6 tài khoản khỏi file xuất chấm công
+- Dữ liệu HCNS ghi phòng "Triển khai Dự án Số hóa" cho tài khoản test/CTV/tài khoản phụ. Theo yêu cầu người dùng, loại theo mã NV (không theo tên) ở bước xuất; không xóa dữ liệu đã lưu, không sửa dữ liệu HCNS.
+
 ## 2026-11-04: Lưu chấm công vào DB hằng ngày thay vì xuất trực tiếp từ API
 - Production báo 524 khi xuất (API chấm công ngoài chậm, Cloudflare cắt ~100 giây). Người dùng: lưu mỗi ngày, cuối tháng chỉ xuất.
 - Chốt: lưu toàn bộ nhân sự API trả về (xuất vẫn lọc TKDA), không lưu email/phone; đồng bộ 12:00 + 23:30, nạp bù từ 01/10/2026 (env `CHECKIN_SYNC_BACKFILL_FROM`).

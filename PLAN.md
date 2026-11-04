@@ -1,5 +1,8 @@
 # Kế hoạch
 
+## Loại tài khoản không thuộc TKDA khỏi file xuất chấm công — 04/11/2026
+- Người dùng chỉ ra 6 tài khoản HCNS ghi phòng TKDA nhưng không thuộc phòng: NV098 Chị Thu Test Ot, CTV465 Testy, NV074 Thử Test, CTV229 Đặng Hùng Kiệt Ctv, NV073 Đặng Hùng Kiệt Phó Phòng Triển Khai, CTV001 Đặng Văn Kiệt. Loại theo mã NV ở bước xuất (`ATTENDANCE_EXPORT_EXCLUDED_EMPLOYEE_CODES`, bổ sung tạm bằng env `ATTENDANCE_EXPORT_EXCLUDE_CODES`); vẫn lưu trong DB. Kiểm 40280 6/6; production T10 dự kiến 961 → 775 dòng (25 người).
+
 ## Lưu chấm công hằng ngày vào DB — 04/11/2026
 - ✅ accepted_for_preview 40280, nhánh `feature/luu-cham-cong-hang-ngay`, chưa push/production. Lý do: xuất trực tiếp từ API ngoài bị Cloudflare 524. Migration 026, job 12:00/23:30 + bù khi khởi động (từ 01/10/2026), xuất đọc DB (221 ms/31 ngày), nút Đồng bộ lại. Kiểm 48 API + 130 UI + 55 hồi quy + 12 đơn vị. Chi tiết `contexte/luu-cham-cong-hang-ngay.md`.
 
