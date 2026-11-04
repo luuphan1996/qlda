@@ -1956,7 +1956,14 @@ function bootstrapAttendanceExportUi() {
               </select>
             </label>
           </div>
-          <p class="attendance-export-note">Chỉ gồm nhân viên phòng Triển khai Dự án Số hóa. Dữ liệu lấy trực tiếp từ hệ thống chấm công; tối đa 31 ngày mỗi lần.</p>
+          <p class="attendance-export-note">Chỉ gồm nhân viên phòng Triển khai Dự án Số hóa. Dữ liệu lấy từ kho chấm công đã đồng bộ; tối đa 31 ngày mỗi lần.</p>
+          <div class="attendance-export-sync">
+            <p class="attendance-export-sync-status is-hidden" id="attendanceSyncStatus" role="status" aria-live="polite"></p>
+            <p class="attendance-export-sync-warning is-hidden" id="attendanceSyncWarning" role="alert"></p>
+            <div class="attendance-export-sync-actions">
+              <button class="secondary-button attendance-export-sync-btn" id="attendanceSyncBtn" type="button">${iconSvg("refresh")}<span>Đồng bộ lại khoảng ngày này</span></button>
+            </div>
+          </div>
           <div class="attendance-export-actions">
             <button class="primary-button" id="attendanceExportBtn" type="submit">${iconSvg("download")}<span>Xuất Excel</span></button>
           </div>
@@ -1971,6 +1978,12 @@ function bootstrapAttendanceExportUi() {
       event.preventDefault();
       submitAttendanceExport();
     });
+    view.querySelector("#attendanceSyncBtn")?.addEventListener("click", () => { submitAttendanceSync(); });
+    const scheduleStatus = () => scheduleAttendanceSyncStatusLoad();
+    view.querySelector("#attendanceExportFrom")?.addEventListener("change", scheduleStatus);
+    view.querySelector("#attendanceExportTo")?.addEventListener("change", scheduleStatus);
+    view.querySelector("#attendanceExportFrom")?.addEventListener("blur", scheduleStatus);
+    view.querySelector("#attendanceExportTo")?.addEventListener("blur", scheduleStatus);
   }
 }
 
@@ -2009,6 +2022,7 @@ function openAttendanceExportView() {
   if (!projects.length && session?.token) {
     loadProjects({ background: true }).then(fillAttendanceExportProjects).catch(() => {});
   }
+  refreshAttendanceSyncStatus();
 }
 
 function setAttendanceExportError(message = "") {
@@ -2107,12 +2121,14 @@ async function submitAttendanceExport() {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
 
     const rowCount = Number.parseInt(response.headers.get("x-export-row-count") ?? "", 10);
+    const missingDays = Number.parseInt(response.headers.get("x-export-missing-days") ?? "", 10);
+    const missingNote = Number.isFinite(missingDays) && missingDays > 0 ? ` (còn ${missingDays} ngày chưa đồng bộ)` : "";
     setAttendanceExportStatus(
-      Number.isFinite(rowCount)
+      (Number.isFinite(rowCount)
         ? (rowCount === 0
           ? "Không có dòng chấm công phòng TKDA trong khoảng này"
           : `Đã xuất ${rowCount} dòng`)
-        : "Đã xuất file chấm công."
+        : "Đã xuất file chấm công.") + missingNote
     );
   } catch (error) {
     setAttendanceExportStatus("");
@@ -2120,6 +2136,247 @@ async function submitAttendanceExport() {
   } finally {
     attendanceExportInFlight = false;
     if (button) { button.disabled = false; button.removeAttribute("aria-busy"); }
+  }
+}
+
+// ---- Đồng bộ lại chấm công: trạng thái, cảnh báo ngày thiếu, poll khi đang chạy ----
+const ATTENDANCE_SYNC_POLL_MS = 5000;
+const ATTENDANCE_SYNC_DEBOUNCE_MS = 400;
+const ATTENDANCE_SYNC_STATUS_LABELS = {
+  ok: "thành công",
+  partial: "thiếu một số ngày",
+  failed: "lỗi",
+  running: "đang chạy",
+};
+
+let attendanceSyncPollTimer = null;
+let attendanceSyncDebounceTimer = null;
+let attendanceSyncRequestSeq = 0;
+let attendanceSyncInFlight = false;
+let attendanceSyncState = { apiConfigured: true, running: false };
+
+function vnDayLabel(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : "";
+}
+
+function vnShortDayLabel(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  return match ? `${match[3]}/${match[2]}` : "";
+}
+
+function vnDateTimeLabel(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const part = (type) => parts.find((item) => item.type === type)?.value || "";
+  const hour = part("hour") === "24" ? "00" : part("hour");
+  return `${hour}:${part("minute")} ${part("day")}/${part("month")}`;
+}
+
+function attendanceExportRange() {
+  const from = document.querySelector("#attendanceExportFrom")?.value || "";
+  const to = document.querySelector("#attendanceExportTo")?.value || "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null;
+  const fromTime = Date.parse(`${from}T00:00:00Z`);
+  const toTime = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(fromTime) || !Number.isFinite(toTime) || fromTime > toTime) return null;
+  if (Math.round((toTime - fromTime) / 86400000) + 1 > 31) return null;
+  return { from, to };
+}
+
+function attendanceSyncHeaders(json = false) {
+  const headers = json ? { "content-type": "application/json" } : {};
+  if (session?.token) headers.authorization = `Bearer ${session.token}`;
+  return headers;
+}
+
+function setAttendanceSyncStatus(message = "", { error = false } = {}) {
+  const box = document.querySelector("#attendanceSyncStatus");
+  if (!box) return;
+  box.textContent = message;
+  box.classList.toggle("is-hidden", !message);
+  box.classList.toggle("is-error", Boolean(message) && error);
+}
+
+function setAttendanceSyncWarning(message = "") {
+  const box = document.querySelector("#attendanceSyncWarning");
+  if (!box) return;
+  box.textContent = message;
+  box.classList.toggle("is-hidden", !message);
+}
+
+function setAttendanceSyncBusy(busy) {
+  attendanceSyncInFlight = Boolean(busy);
+  const button = document.querySelector("#attendanceSyncBtn");
+  if (!button) return;
+  button.disabled = attendanceSyncInFlight || attendanceSyncState.running;
+  button.setAttribute("aria-busy", attendanceSyncInFlight ? "true" : "false");
+}
+
+function renderAttendanceSyncStatus(data) {
+  if (!data || typeof data !== "object") return;
+  attendanceSyncState = {
+    apiConfigured: data.apiConfigured !== false,
+    running: Boolean(data.running),
+  };
+  const button = document.querySelector("#attendanceSyncBtn");
+  if (button) {
+    button.classList.toggle("is-hidden", !attendanceSyncState.apiConfigured);
+    button.disabled = attendanceSyncState.running || attendanceSyncInFlight;
+  }
+
+  const lastRun = data.lastRun || null;
+  const runLabel = ATTENDANCE_SYNC_STATUS_LABELS[lastRun?.status] || "";
+  const lastAt = vnDateTimeLabel(lastRun?.finishedAt || lastRun?.startedAt);
+  const parts = [];
+  if (data.running) {
+    parts.push("Đang đồng bộ…");
+  } else if (data.syncedThrough) {
+    parts.push(`Dữ liệu đã đồng bộ đến ${vnDayLabel(data.syncedThrough)}`);
+  } else {
+    parts.push("Chưa có dữ liệu chấm công nào được đồng bộ");
+  }
+  if (lastRun && lastAt) parts.push(`lần gần nhất ${lastAt}${runLabel ? ` (${runLabel})` : ""}`);
+  setAttendanceSyncStatus(parts.join(" · "));
+
+  const missing = Array.isArray(data.missingDates) ? data.missingDates : [];
+  if (data.running || !missing.length) { setAttendanceSyncWarning(""); return; }
+  const shown = missing.slice(0, 5).map(vnShortDayLabel).filter(Boolean).join(", ");
+  const more = missing.length > 5 ? ", …" : "";
+  const suffix = attendanceSyncState.apiConfigured ? " — bấm Đồng bộ lại khoảng ngày này." : ".";
+  setAttendanceSyncWarning(`Còn ${missing.length} ngày chưa có dữ liệu trong khoảng này: ${shown}${more}${suffix}`);
+}
+
+async function readAttendanceSyncError(response) {
+  let message = "";
+  try {
+    const data = await response.json();
+    message = data?.error || data?.message || "";
+  } catch (error) { message = ""; }
+  if (message) return message;
+  if (response.status === 409) return "Hệ thống đang đồng bộ, vui lòng thử lại sau.";
+  if (response.status === 503) return "Chưa cấu hình kết nối hệ thống chấm công.";
+  if (response.status === 400) return "Khoảng ngày không hợp lệ.";
+  return `Không gửi được yêu cầu đồng bộ (lỗi ${response.status}).`;
+}
+
+async function loadAttendanceSyncStatus() {
+  const range = attendanceExportRange();
+  if (!range) {
+    setAttendanceSyncStatus("");
+    setAttendanceSyncWarning("");
+    return null;
+  }
+  if (!session?.token) return null;
+  const seq = ++attendanceSyncRequestSeq;
+  const params = new URLSearchParams({ from: range.from, to: range.to });
+  try {
+    const response = await fetch(`${API_BASE_URL}/exports/attendance-checkin/sync-status?${params.toString()}`, {
+      headers: attendanceSyncHeaders(),
+    });
+    if (seq !== attendanceSyncRequestSeq) return null;
+    if (!response.ok) throw new Error(`Không tải được trạng thái đồng bộ (lỗi ${response.status}).`);
+    const data = await response.json();
+    if (seq !== attendanceSyncRequestSeq) return null;
+    renderAttendanceSyncStatus(data);
+    return data;
+  } catch (error) {
+    if (seq !== attendanceSyncRequestSeq) return null;
+    setAttendanceSyncWarning("");
+    setAttendanceSyncStatus(error?.message || "Không tải được trạng thái đồng bộ.", { error: true });
+    return null;
+  }
+}
+
+function stopAttendanceSyncPoll() {
+  if (attendanceSyncPollTimer) {
+    window.clearTimeout(attendanceSyncPollTimer);
+    attendanceSyncPollTimer = null;
+  }
+}
+
+function scheduleAttendanceSyncPoll() {
+  stopAttendanceSyncPoll();
+  // Màn đã bị ẩn/đổi route: không hẹn poll tiếp.
+  if (document.querySelector("#attendanceExportView")?.classList.contains("is-hidden")) return;
+  attendanceSyncPollTimer = window.setTimeout(runAttendanceSyncPoll, ATTENDANCE_SYNC_POLL_MS);
+}
+
+async function runAttendanceSyncPoll() {
+  attendanceSyncPollTimer = null;
+  if (document.querySelector("#attendanceExportView")?.classList.contains("is-hidden")) return;
+  const data = await loadAttendanceSyncStatus();
+  if (!data) return;
+  if (data.running) { scheduleAttendanceSyncPoll(); return; }
+  // Vừa đồng bộ xong: lấy lại trạng thái một lần để chốt kết quả cuối.
+  const finalState = await loadAttendanceSyncStatus();
+  if (finalState?.running) scheduleAttendanceSyncPoll();
+}
+
+function scheduleAttendanceSyncStatusLoad() {
+  if (attendanceSyncDebounceTimer) window.clearTimeout(attendanceSyncDebounceTimer);
+  attendanceSyncDebounceTimer = window.setTimeout(() => {
+    attendanceSyncDebounceTimer = null;
+    if (!attendanceExportRange()) {
+      if (attendanceSyncPollTimer) stopAttendanceSyncPoll();
+      setAttendanceSyncStatus("");
+      setAttendanceSyncWarning("");
+      return;
+    }
+    loadAttendanceSyncStatus().then((data) => {
+      if (data?.running) scheduleAttendanceSyncPoll();
+    });
+  }, ATTENDANCE_SYNC_DEBOUNCE_MS);
+}
+
+function refreshAttendanceSyncStatus() {
+  if (attendanceSyncDebounceTimer) {
+    window.clearTimeout(attendanceSyncDebounceTimer);
+    attendanceSyncDebounceTimer = null;
+  }
+  stopAttendanceSyncPoll();
+  return loadAttendanceSyncStatus().then((data) => {
+    if (data?.running) scheduleAttendanceSyncPoll();
+    return data;
+  });
+}
+
+async function submitAttendanceSync() {
+  if (attendanceSyncInFlight || attendanceSyncState.running) return;
+  const range = attendanceExportRange();
+  if (!range) {
+    setAttendanceSyncStatus("Chọn khoảng ngày hợp lệ (tối đa 31 ngày) để đồng bộ.", { error: true });
+    return;
+  }
+  stopAttendanceSyncPoll();
+  setAttendanceSyncWarning("");
+  setAttendanceSyncStatus("Đang gửi yêu cầu đồng bộ…");
+  setAttendanceSyncBusy(true);
+  try {
+    const response = await fetch(`${API_BASE_URL}/exports/attendance-checkin/sync`, {
+      method: "POST",
+      headers: attendanceSyncHeaders(true),
+      body: JSON.stringify({ from: range.from, to: range.to }),
+    });
+    if (response.status !== 202) throw new Error(await readAttendanceSyncError(response));
+    attendanceSyncState = { ...attendanceSyncState, running: true };
+    setAttendanceSyncStatus("Đang đồng bộ…");
+    setAttendanceSyncBusy(false);
+    scheduleAttendanceSyncPoll();
+  } catch (error) {
+    attendanceSyncState = { ...attendanceSyncState, running: false };
+    setAttendanceSyncStatus(error?.message || "Không gửi được yêu cầu đồng bộ.", { error: true });
+  } finally {
+    setAttendanceSyncBusy(false);
   }
 }
 
@@ -28192,6 +28449,8 @@ function switchView(view) {
     dataCoordinator.cancelMatching("view:");
     if (activeView === "projectDetail") dataCoordinator.cancelMatching("project:");
   }
+  // Rời màn Xuất chấm công thì dừng poll trạng thái đồng bộ.
+  if (activeView === "attendance-export" && view !== "attendance-export") stopAttendanceSyncPoll();
   const viewOrder = ['summary', 'management', 'plan-builder', 'work-items', 'assets', 'handbook', 'settings', 'users', 'attendance-export'];
   const fromIdx = viewOrder.indexOf(activeView);
   const toIdx   = viewOrder.indexOf(view);
