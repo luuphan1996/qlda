@@ -20809,6 +20809,13 @@ async function handleRequest(req, res) {
       if (ownOnlyPicker && actorCode) addCandidate(actorCode, actor.full_name);
       const requestedKey = codeKey(leaderId);
       const requestedLabelKey = codeKey(codeFromLabel(leaderId));
+      // PM phụ trách được chọn người trong dự án, dù role hệ thống vẫn là PM.
+      // Người chỉ có quyền tự lập không được thăm dò mã của nhân sự khác.
+      if (!privilegedPicker && ownOnlyPicker
+        && requestedKey !== codeKey(actorCode) && requestedLabelKey !== codeKey(actorCode)) {
+        sendJson(res, 403, { error: "Bạn chỉ được xem dữ liệu công của chính mình." });
+        return;
+      }
       let person = [...candidates.values()].find((candidate) => codeKey(candidate.employeeCode) === requestedKey
         || (requestedLabelKey && codeKey(candidate.employeeCode) === requestedLabelKey)) || null;
       if (!person && ownOnlyPicker && actorCode
@@ -20821,7 +20828,7 @@ async function handleRequest(req, res) {
         });
         return;
       }
-      if (ownOnlyPicker && codeKey(person.employeeCode) !== codeKey(actorCode)) {
+      if (!privilegedPicker && ownOnlyPicker && codeKey(person.employeeCode) !== codeKey(actorCode)) {
         sendJson(res, 403, { error: "Bạn chỉ được xem dữ liệu công của chính mình." });
         return;
       }
@@ -20848,6 +20855,7 @@ async function handleRequest(req, res) {
         `SELECT id, payload FROM project_cost_records
           WHERE project_id = $1 AND cost_type = 'leader'
             AND payload->>'source' = 'travel_cost_request'
+            AND status IN ('draft', 'pending', 'pending_pm', 'pending_admin', 'approved')
             AND ($2 = '' OR id <> $2)`,
         [parts[1], excludeId],
       );

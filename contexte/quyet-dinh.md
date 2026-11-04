@@ -1,5 +1,9 @@
 # Nhật ký quyết định
 
+## Thêm nhanh công tác phí từ chấm công — duyệt xuất bản
+- Người dùng duyệt chọn nhanh ngày có check-in đúng người/dự án, chọn mức và xác nhận trước khi thêm; không mặc định chấm công là được hưởng công tác phí, không tự lưu/gửi duyệt, giữ nhập tay.
+- Sau test40280 người dùng nói “ổn rồi push nhé”: được push/mở PR, không được merge/deploy. Giữ PR nháp vì đối soát fingerprint sau cleanup còn thất bại; không dùng việc chấp nhận UI để kết luận toàn bộ kiểm thử đạt.
+
 ## 2026-11-04: Cho sửa công tác phí bị từ chối
 - Người dùng chốt: người lập, PM, Admin dự án/BLĐ được sửa phiếu bị từ chối (PM hoặc Admin từ chối); sửa xong gửi lại từ bước PM.
 - Nội dung đổi nên dấu duyệt cũ bị xóa phía server; phiếu đã sửa luôn qua PM trước Admin, kể cả khi người gửi là PM/Admin — tránh sửa rồi tự duyệt thẳng bước cuối. Phiếu đã duyệt vẫn bất biến. Chỉ áp cho công tác phí, không đổi đề nghị thanh toán.

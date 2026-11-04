@@ -1,5 +1,9 @@
 # Bản đồ dự án QLDA
 
+## Thêm nhanh công tác phí theo chấm công
+- `server.js`: GET `/projects/:id/travel-cost-requests/suggest`, mã NV và quyền theo dự án, gợi ý ngày có check-in + cảnh báo phiếu trùng.
+- `app.js`/`index.html`/`styles.css`: panel `#leaderAttendancePanel`, chọn ngày/mức, thêm vào form hiện hữu; biên bản và điểm đối soát chưa chốt tại `contexte/them-nhanh-cong-tac-phi.md`.
+
 ## Lưu chấm công hằng ngày
 - `platforms/migrations/026_attendance_checkin_daily.sql`; `services/project-service/src/checkin-attendance-store.js` (đồng bộ/kho/lịch); `server.js` route `/projects/exports/attendance-checkin[/sync-status|/sync]` + khởi động; UI `#attendanceSyncStatus/#attendanceSyncBtn`; nghiệm thu `contexte/luu-cham-cong-hang-ngay.md`.
 
