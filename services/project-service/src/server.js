@@ -20724,6 +20724,179 @@ async function handleRequest(req, res) {
       }
     }
 
+    // Gợi ý ngày cho phiếu công tác phí từ dữ liệu chấm công. Chỉ trả ngày, giờ
+    // vào/ra, cờ thiếu giờ ra và ID phiếu đã dùng ngày đó — không trả địa chỉ,
+    // liên hệ hay nội dung phiếu của dự án khác. Đặt TRƯỚC router chi phí chung
+    // để "suggest" không bị hiểu thành ID hồ sơ.
+    if (parts[0] === "projects" && parts[1] && parts[2] === "travel-cost-requests" && parts[3] === "suggest" && !parts[4] && req.method === "GET") {
+      const project = await getProjectRow(parts[1]);
+      if (!project) {
+        sendJson(res, 404, { error: "Không tìm thấy dự án" });
+        return;
+      }
+      const access = await getProjectAccess(parts[1], actor);
+      if (!access.view) {
+        sendJson(res, 403, { error: "Bạn không có quyền xem dữ liệu công của dự án này." });
+        return;
+      }
+      const from = String(url.searchParams.get("from") || "").trim();
+      const to = String(url.searchParams.get("to") || "").trim();
+      const leaderId = String(url.searchParams.get("leaderId") || "").trim();
+      const excludeId = String(url.searchParams.get("excludeId") || "").trim();
+      const rangeError = attendanceExportRangeError(from, to);
+      if (rangeError) {
+        sendJson(res, 400, { error: rangeError });
+        return;
+      }
+      const projectCode = String(project.project_code || "").trim();
+      if (!projectCode) {
+        sendJson(res, 400, { error: "Dự án chưa khai mã dự án nên không đối chiếu được dữ liệu chấm công." });
+        return;
+      }
+      if (!leaderId) {
+        sendJson(res, 400, { error: "Thiếu leaderId. Chọn người có mã nhân viên trong danh sách của dự án." });
+        return;
+      }
+
+      const codeKey = (value) => String(value || "").trim().toLowerCase();
+      const codeFromLabel = (value) => {
+        const match = String(value || "").trim().match(/\(([^()]+)\)\s*$/);
+        return match ? match[1].trim() : "";
+      };
+      const labelName = (value) => String(value || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+      const isoDay = (value) => {
+        const text = String(value || "").slice(0, 10);
+        return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+      };
+
+      const candidates = new Map();
+      const addCandidate = (code, fullName) => {
+        const employeeCode = String(code || "").trim();
+        if (!employeeCode) return;
+        const key = codeKey(employeeCode);
+        if (!candidates.has(key)) candidates.set(key, { employeeCode, fullName: String(fullName || "").trim() });
+      };
+      addCandidate(codeFromLabel(project.manager), labelName(project.manager));
+      addCandidate(codeFromLabel(project.leader), labelName(project.leader));
+      const staffRows = await pool.query(
+        "SELECT employee_code, full_name FROM project_staff WHERE project_id = $1 AND COALESCE(status, '') <> 'inactive'",
+        [parts[1]],
+      );
+      staffRows.rows.forEach((row) => addCandidate(row.employee_code, row.full_name));
+      const leaderRows = await pool.query(
+        "SELECT employee_code, full_name FROM project_leaders WHERE project_id = $1 AND is_active = TRUE",
+        [parts[1]],
+      );
+      leaderRows.rows.forEach((row) => addCandidate(row.employee_code, row.full_name));
+      if (project.manager_user_id && isUuid(project.manager_user_id)) {
+        const managerUser = await pool.query(
+          "SELECT employee_code, full_name FROM identity_users WHERE id = $1",
+          [project.manager_user_id],
+        );
+        managerUser.rows.forEach((row) => addCandidate(row.employee_code, row.full_name));
+      }
+
+      // Admin chi phí và PM phụ trách chọn được thành viên dự án; vai trò được
+      // cấp quyền lập phiếu chỉ xem được công của chính mình.
+      const privilegedPicker = isCostAdmin(actor) || access.role === "manager";
+      const ownOnlyPicker = ["project-manager", "project-leader"].includes(String(actor.role_key || ""))
+        || access.role === "leader";
+      if (!privilegedPicker && !ownOnlyPicker) {
+        sendJson(res, 403, { error: "Bạn không có quyền lập phiếu công tác phí của dự án này." });
+        return;
+      }
+      const actorCode = String(actor.employee_code || "").trim();
+      if (ownOnlyPicker && actorCode) addCandidate(actorCode, actor.full_name);
+      const requestedKey = codeKey(leaderId);
+      const requestedLabelKey = codeKey(codeFromLabel(leaderId));
+      let person = [...candidates.values()].find((candidate) => codeKey(candidate.employeeCode) === requestedKey
+        || (requestedLabelKey && codeKey(candidate.employeeCode) === requestedLabelKey)) || null;
+      if (!person && ownOnlyPicker && actorCode
+        && (requestedKey === codeKey(actorCode) || requestedLabelKey === codeKey(actorCode))) {
+        person = { employeeCode: actorCode, fullName: String(actor.full_name || "").trim() };
+      }
+      if (!person) {
+        sendJson(res, 400, {
+          error: "Không tìm thấy người này trong dự án. Vui lòng chọn người có mã nhân viên (không nhập họ tên).",
+        });
+        return;
+      }
+      if (ownOnlyPicker && codeKey(person.employeeCode) !== codeKey(actorCode)) {
+        sendJson(res, 403, { error: "Bạn chỉ được xem dữ liệu công của chính mình." });
+        return;
+      }
+
+      const rows = await checkinStore.listRows({ from, to, projectCode });
+      const byDate = new Map();
+      for (const row of rows) {
+        if (codeKey(row.employeeCode) !== codeKey(person.employeeCode)) continue;
+        if (codeKey(row.project?.code) !== codeKey(projectCode)) continue;
+        const checkIn = String(row.checkIn || "").trim();
+        const checkOut = String(row.checkOut || "").trim();
+        if (!checkIn) continue;
+        const date = isoDay(row.date);
+        if (!date) continue;
+        const day = byDate.get(date) || { date, checkIn: "", checkOut: "", missingCheckout: false };
+        if (!day.checkIn || checkIn < day.checkIn) day.checkIn = checkIn;
+        if (checkOut && (!day.checkOut || checkOut > day.checkOut)) day.checkOut = checkOut;
+        if (!checkOut) day.missingCheckout = true;
+        byDate.set(date, day);
+      }
+
+      const dupByDate = new Map();
+      const duplicateRows = await pool.query(
+        `SELECT id, payload FROM project_cost_records
+          WHERE project_id = $1 AND cost_type = 'leader'
+            AND payload->>'source' = 'travel_cost_request'
+            AND ($2 = '' OR id <> $2)`,
+        [parts[1], excludeId],
+      );
+      for (const record of duplicateRows.rows) {
+        const payload = record.payload || {};
+        const recordCode = codeFromLabel(payload.leaderId) || String(payload.leaderId || "");
+        if (codeKey(recordCode) !== codeKey(person.employeeCode)) continue;
+        const excluded = new Set(
+          (Array.isArray(payload.excludedDates) ? payload.excludedDates : []).map(isoDay).filter(Boolean),
+        );
+        const ranges = Array.isArray(payload.lines) && payload.lines.length
+          ? payload.lines.map((line) => [line?.fromDate, line?.toDate])
+          : [[payload.fromDate, payload.toDate]];
+        const covered = new Set();
+        for (const [rawFrom, rawTo] of ranges) {
+          const start = isoDay(rawFrom) || isoDay(rawTo);
+          const end = isoDay(rawTo) || isoDay(rawFrom);
+          if (!start || !end || start > end) continue;
+          const last = Date.parse(`${to}T00:00:00Z`);
+          const first = Date.parse(`${from}T00:00:00Z`);
+          let cursor = Math.max(Date.parse(`${start}T00:00:00Z`), first);
+          const stop = Math.min(Date.parse(`${end}T00:00:00Z`), last);
+          for (let guard = 0; cursor <= stop && guard < 400; guard += 1) {
+            covered.add(new Date(cursor).toISOString().slice(0, 10));
+            cursor += 86400000;
+          }
+        }
+        for (const date of covered) {
+          if (excluded.has(date)) continue;
+          const ids = dupByDate.get(date) || [];
+          if (!ids.includes(record.id)) ids.push(record.id);
+          dupByDate.set(date, ids);
+        }
+      }
+
+      const status = await checkinStore.getStatus({ from, to });
+      const days = [...byDate.values()]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((day) => ({ ...day, duplicateRequestIds: dupByDate.get(day.date) || [] }));
+      sendJson(res, 200, {
+        employeeCode: person.employeeCode,
+        fullName: person.fullName,
+        days,
+        syncedThrough: status.syncedThrough || null,
+        missingDates: Array.isArray(status.missingDates) ? status.missingDates : [],
+      });
+      return;
+    }
+
     if (parts[0] === "projects" && parts[1] && costRequestTypeFromRoute(parts[2] || "")) {
       const costType = costRequestTypeFromRoute(parts[2]);
       const { entityType } = getCostRequestKind(costType);
