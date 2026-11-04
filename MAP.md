@@ -1,5 +1,8 @@
 # Bản đồ dự án QLDA
 
+## Xuất chấm công TKDA
+- `server.js` `sendAttendanceCheckinExport`/`fetchCheckinAttendanceRange`, route `GET /projects/exports/attendance-checkin`; `app.js` `bootstrapAttendanceExportUi`/`submitAttendanceExport`, route `#/attendance-export`; nghiệm thu `contexte/xuat-cham-cong-admin.md`.
+
 ## Chứng từ thanh toán tùy chọn
 - `contexte/thanh-toan-file-tuy-chon.md`: phạm vi user duyệt, ledger Worker/Architect, kiểm thử331 checks và giới hạn rollout.
 - `services/project-service/src/server.js`: guard action thanh toán xác minh metadata/dự án nhưng không bắt buộc file hoặc tồn tại vật lý; sync giữ missing/lost. `index.html` và `docs/huong-dan-su-dung-cac-tab-du-an.md`: nhãn/hướng dẫn chứng từ không bắt buộc.

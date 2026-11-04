@@ -1929,6 +1929,229 @@ function bootstrapSystemSettingsUi() {
 
 bootstrapSystemSettingsUi();
 
+// ---- Admin: xuất chấm công TKDA (Excel) ------------------------------------
+// Quyền do backend quyết định; ở UI chỉ mở màn cho Admin dự án/BLĐ.
+function canExportCheckinAttendance() {
+  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey || "");
+}
+
+let attendanceExportInFlight = false;
+
+function vnTodayIso() {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+}
+
+function bootstrapAttendanceExportUi() {
+  const navList = document.querySelector(".nav-list");
+  if (navList && !document.querySelector('[data-view="attendance-export"]')) {
+    const item = document.createElement("a");
+    item.className = "nav-item is-hidden";
+    item.href = "#/attendance-export";
+    item.dataset.view = "attendance-export";
+    item.dataset.tooltip = "Xuất chấm công";
+    item.innerHTML = `<span class="nav-icon" aria-hidden="true">${iconSvg("download")}</span><span class="nav-label">Xuất chấm công</span>`;
+    navList.insertBefore(item, navList.querySelector('[data-view="users"]'));
+  }
+
+  if (usersView && !document.querySelector("#attendanceExportView")) {
+    const view = document.createElement("section");
+    view.className = "view-panel is-hidden";
+    view.id = "attendanceExportView";
+    view.innerHTML = `
+      <section class="attendance-export-shell" aria-label="Xuất chấm công phòng Triển khai Dự án Số hóa">
+        <header class="attendance-export-head">
+          <div>
+            <p class="eyebrow">Chấm công TKDA</p>
+            <h3>Xuất chấm công</h3>
+            <p class="attendance-export-desc">Tải file Excel chấm công của phòng Triển khai Dự án Số hóa theo khoảng ngày và dự án.</p>
+          </div>
+        </header>
+        <form class="attendance-export-form" id="attendanceExportForm" novalidate>
+          <div class="attendance-export-fields">
+            <label class="attendance-export-field" for="attendanceExportFrom">
+              <span>Từ ngày</span>
+              <input type="date" id="attendanceExportFrom" name="from" autocomplete="off" required>
+            </label>
+            <label class="attendance-export-field" for="attendanceExportTo">
+              <span>Đến ngày</span>
+              <input type="date" id="attendanceExportTo" name="to" autocomplete="off" required>
+            </label>
+            <label class="attendance-export-field attendance-export-field-project" for="attendanceExportProject">
+              <span>Dự án</span>
+              <select id="attendanceExportProject" name="projectId">
+                <option value="">Tất cả dự án</option>
+              </select>
+            </label>
+          </div>
+          <p class="attendance-export-note">Chỉ gồm nhân viên phòng Triển khai Dự án Số hóa. Dữ liệu lấy trực tiếp từ hệ thống chấm công; tối đa 31 ngày mỗi lần.</p>
+          <div class="attendance-export-actions">
+            <button class="primary-button" id="attendanceExportBtn" type="submit">${iconSvg("download")}<span>Xuất Excel</span></button>
+          </div>
+          <div class="attendance-export-feedback">
+            <p class="attendance-export-error is-hidden" id="attendanceExportError" role="alert"></p>
+            <p class="attendance-export-status is-hidden" id="attendanceExportStatus" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+      </section>`;
+    usersView.parentNode.insertBefore(view, usersView);
+    view.querySelector("#attendanceExportForm")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitAttendanceExport();
+    });
+  }
+}
+
+function ensureAttendanceExportDefaults() {
+  const fromInput = document.querySelector("#attendanceExportFrom");
+  const toInput = document.querySelector("#attendanceExportTo");
+  const today = vnTodayIso();
+  if (fromInput && !fromInput.value) fromInput.value = `${today.slice(0, 7)}-01`;
+  if (toInput && !toInput.value) toInput.value = today;
+}
+
+function fillAttendanceExportProjects() {
+  const select = document.querySelector("#attendanceExportProject");
+  if (!select) return;
+  const previous = select.value;
+  const list = Array.isArray(projects) ? projects : [];
+  select.innerHTML = '<option value="">Tất cả dự án</option>';
+  list.forEach((project) => {
+    if (!project?.id) return;
+    const option = document.createElement("option");
+    option.value = project.id;
+    option.textContent = project.projectCode
+      ? `${project.projectCode} - ${project.name || "Dự án"}`
+      : (project.name || "Dự án");
+    select.appendChild(option);
+  });
+  if (previous && Array.from(select.options).some((option) => option.value === previous)) select.value = previous;
+}
+
+function openAttendanceExportView() {
+  // Không giữ thông báo của lần xuất/tài khoản trước khi mở lại màn.
+  if (!attendanceExportInFlight) { setAttendanceExportError(""); setAttendanceExportStatus(""); }
+  ensureAttendanceExportDefaults();
+  fillAttendanceExportProjects();
+  // Trang có thể mở thẳng link khi danh mục dự án chưa nạp: dùng loader sẵn có.
+  if (!projects.length && session?.token) {
+    loadProjects({ background: true }).then(fillAttendanceExportProjects).catch(() => {});
+  }
+}
+
+function setAttendanceExportError(message = "") {
+  const box = document.querySelector("#attendanceExportError");
+  if (!box) return;
+  box.textContent = message;
+  box.classList.toggle("is-hidden", !message);
+  if (message) {
+    const status = document.querySelector("#attendanceExportStatus");
+    if (status) { status.textContent = ""; status.classList.add("is-hidden"); }
+  }
+}
+
+function setAttendanceExportStatus(message = "") {
+  const box = document.querySelector("#attendanceExportStatus");
+  if (!box) return;
+  box.textContent = message;
+  box.classList.toggle("is-hidden", !message);
+}
+
+function attendanceExportFilename(response, from, to) {
+  const disposition = response.headers.get("content-disposition") || "";
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ""));
+      if (decoded) return decoded;
+    } catch (error) { /* rơi về filename thường */ }
+  }
+  const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+  if (plainMatch && plainMatch[1].trim()) return plainMatch[1].trim();
+  return `cham-cong-tkda_${from}_${to}.xlsx`;
+}
+
+async function readAttendanceExportError(response) {
+  let message = "";
+  try {
+    const contentType = response.headers.get("content-type") || "";
+    const text = await response.text();
+    if (contentType.includes("application/json") || text.trim().startsWith("{")) {
+      try {
+        const data = JSON.parse(text);
+        message = data?.error || data?.message || "";
+      } catch (error) { message = ""; }
+    }
+  } catch (error) { message = ""; }
+  return message || `Không xuất được file chấm công (lỗi ${response.status}).`;
+}
+
+async function submitAttendanceExport() {
+  if (attendanceExportInFlight) return;
+  const from = document.querySelector("#attendanceExportFrom")?.value || "";
+  const to = document.querySelector("#attendanceExportTo")?.value || "";
+  const projectId = document.querySelector("#attendanceExportProject")?.value || "";
+  const button = document.querySelector("#attendanceExportBtn");
+
+  setAttendanceExportError("");
+  if (!from || !to) { setAttendanceExportError("Chọn đủ Từ ngày và Đến ngày."); return; }
+  const fromTime = Date.parse(`${from}T00:00:00Z`);
+  const toTime = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(fromTime) || !Number.isFinite(toTime)) {
+    setAttendanceExportError("Ngày không hợp lệ.");
+    return;
+  }
+  if (fromTime > toTime) {
+    setAttendanceExportError("Từ ngày phải trước hoặc bằng Đến ngày.");
+    return;
+  }
+  const days = Math.round((toTime - fromTime) / 86400000) + 1;
+  if (days > 31) {
+    setAttendanceExportError("Khoảng ngày tối đa 31 ngày mỗi lần xuất.");
+    return;
+  }
+
+  const params = new URLSearchParams({ from, to });
+  if (projectId) params.set("projectId", projectId);
+
+  attendanceExportInFlight = true;
+  if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+  setAttendanceExportStatus("Đang lấy dữ liệu từ hệ thống chấm công…");
+  try {
+    const response = await fetch(`${API_BASE_URL}/exports/attendance-checkin?${params.toString()}`, {
+      headers: session?.token ? { authorization: `Bearer ${session.token}` } : {},
+    });
+    if (!response.ok) throw new Error(await readAttendanceExportError(response));
+
+    const blob = await response.blob();
+    const filename = attendanceExportFilename(response, from, to);
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+
+    const rowCount = Number.parseInt(response.headers.get("x-export-row-count") ?? "", 10);
+    setAttendanceExportStatus(
+      Number.isFinite(rowCount)
+        ? (rowCount === 0
+          ? "Không có dòng chấm công phòng TKDA trong khoảng này"
+          : `Đã xuất ${rowCount} dòng`)
+        : "Đã xuất file chấm công."
+    );
+  } catch (error) {
+    setAttendanceExportStatus("");
+    setAttendanceExportError(error?.message || "Không xuất được file chấm công.");
+  } finally {
+    attendanceExportInFlight = false;
+    if (button) { button.disabled = false; button.removeAttribute("aria-busy"); }
+  }
+}
+
+bootstrapAttendanceExportUi();
+
 // ---- Admin: report field templates (biểu mẫu báo cáo điền đầu mục) ----------
 let reportFieldTemplates = [];
 let rptEditingId = null;
@@ -2924,6 +3147,7 @@ function getMobileMoreItems() {
     { key: "theme", label: Theme.get() === "dark" ? "Giao diện sáng" : "Giao diện tối", icon: "idea" },
   ];
   if (canAccessAssetManagement()) rows.unshift({ key: "assets", label: "Quản lý tài sản", icon: "assets" });
+  if (canExportCheckinAttendance()) rows.unshift({ key: "attendance-export", label: "Xuất chấm công", icon: "download" });
   if (PLAN_BUILDER_IN_MENU && canUsePlanBuilder()) rows.unshift({ key: "plan-builder", label: "Lập kế hoạch dự án", icon: "calendar" });
   if (["department-leadership", "project-admin"].includes(role)) {
     rows.push({ key: "settings", label: "Cấu hình hệ thống", icon: "settings" });
@@ -3066,6 +3290,7 @@ async function handleMobileAction(action = "") {
   if (action === "handbook") return navigateMobileHash("#/handbook");
   if (action === "plan-builder") return navigateMobileHash("#/plan-builder");
   if (action === "settings") return navigateMobileHash("#/settings");
+  if (action === "attendance-export") return navigateMobileHash("#/attendance-export");
   if (action === "users") return navigateMobileHash("#/users");
   if (action === "audit") return navigateMobileProjectTab("audit");
   if (action === "notifications") {
@@ -3302,6 +3527,7 @@ const navItems = document.querySelectorAll(".nav-item");
 const assetRoomView = document.querySelector("#assetRoomView");
 const workInboxView = document.querySelector("#workInboxView");
 const systemSettingsView = document.querySelector("#systemSettingsView");
+const attendanceExportView = document.querySelector("#attendanceExportView");
 const reportTemplatesView = document.querySelector("#reportTemplatesView");
 const planBuilderView = document.querySelector("#planBuilderView");
 const detailEquipmentPanel = document.querySelector("#detailEquipmentPanel");
@@ -5248,6 +5474,15 @@ async function applyRoute() {
     switchView("report-templates");
     return;
   }
+  if (route.section === "attendance-export") {
+    if (!canExportCheckinAttendance()) {
+      warnRouteDenied("Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xuất chấm công.");
+      switchView("summary");
+      return;
+    }
+    switchView("attendance-export");
+    return;
+  }
   if (route.section === "users") {
     if (!canViewUserAdministration()) {
       warnRouteDenied("Bạn không có quyền quản trị tài khoản.");
@@ -5389,6 +5624,9 @@ async function showApp() {
   if (!canUseWorkInbox && getRoute().section === "work-items") window.location.hash = "#/summary";
   document.querySelector('[data-view="report-templates"]')?.classList.toggle("is-hidden", !canManageReportTemplates());
   if (!canManageReportTemplates() && getRoute().section === "report-templates") window.location.hash = "#/summary";
+  const canExportAttendance = canExportCheckinAttendance();
+  document.querySelector('[data-view="attendance-export"]')?.classList.toggle("is-hidden", !canExportAttendance);
+  document.querySelector('[data-view="attendance-export"]')?.setAttribute("aria-hidden", canExportAttendance ? "false" : "true");
   document.querySelector('[data-view="plan-builder"]')?.classList.toggle("is-hidden", !(PLAN_BUILDER_IN_MENU && canUsePlanBuilder()));
   if (!canUsePlanBuilder() && getRoute().section === "plan-builder") window.location.hash = "#/summary";
   document.querySelector('[data-view="users"]')?.classList.toggle("is-hidden", !canViewUserAdministration());
@@ -5396,7 +5634,7 @@ async function showApp() {
   // Admin kỹ thuật chỉ dùng Tài khoản + Cấu hình hệ thống: ẩn lối vào nghiệp vụ
   // dự án nhưng không ẩn nhầm users/settings (sao lưu, nhật ký hệ thống).
   if (isSystemAdmin()) {
-    ["summary", "management", "handbook", "work-items", "plan-builder", "report-templates", "assets"].forEach((view) => {
+    ["summary", "management", "handbook", "work-items", "plan-builder", "report-templates", "assets", "attendance-export"].forEach((view) => {
       document.querySelector(`[data-view="${view}"]`)?.classList.add("is-hidden");
       document.querySelector(`[data-mobile-nav="${view}"]`)?.classList.add("is-hidden");
     });
@@ -27978,13 +28216,16 @@ function switchView(view) {
   if (view === "assets" && !canAccessAssetManagement()) {
     view = "management";
   }
+  if (view === "attendance-export" && !canExportCheckinAttendance()) {
+    view = "management";
+  }
   // Cờ vận hành có thể bật trong lúc đang mở app: ép về Tổng quan.
   if (view === "work-items" && workInboxPaused()) view = "summary";
   if (activeView !== view) {
     dataCoordinator.cancelMatching("view:");
     if (activeView === "projectDetail") dataCoordinator.cancelMatching("project:");
   }
-  const viewOrder = ['summary', 'management', 'plan-builder', 'work-items', 'assets', 'handbook', 'settings', 'users'];
+  const viewOrder = ['summary', 'management', 'plan-builder', 'work-items', 'assets', 'handbook', 'settings', 'users', 'attendance-export'];
   const fromIdx = viewOrder.indexOf(activeView);
   const toIdx   = viewOrder.indexOf(view);
   const direction = toIdx >= fromIdx ? 'right' : 'left';
@@ -28002,6 +28243,7 @@ function switchView(view) {
   workInboxView?.classList.toggle("is-hidden", view !== "work-items");
   systemSettingsView?.classList.toggle("is-hidden", view !== "settings");
   reportTemplatesView?.classList.toggle("is-hidden", view !== "report-templates");
+  attendanceExportView?.classList.toggle("is-hidden", view !== "attendance-export");
   planBuilderView?.classList.toggle("is-hidden", view !== "plan-builder");
   homeManagement?.classList.add("is-hidden");
   statsGrid?.classList.toggle("is-hidden", view !== "summary");
@@ -28017,7 +28259,7 @@ function switchView(view) {
   navItems.forEach((item) => item.classList.toggle("active", !item.classList.contains("is-hidden") && item.dataset.view === view));
 
   // Animate incoming view
-  const viewMap = { management: projectsView, summary: summaryView, users: usersView, assets: assetRoomView, handbook: handbookView, settings: systemSettingsView, "report-templates": reportTemplatesView, "plan-builder": planBuilderView, "work-items": workInboxView };
+  const viewMap = { management: projectsView, summary: summaryView, users: usersView, assets: assetRoomView, handbook: handbookView, settings: systemSettingsView, "report-templates": reportTemplatesView, "plan-builder": planBuilderView, "work-items": workInboxView, "attendance-export": attendanceExportView };
   // Shell mới sở hữu chuyển cảnh; không chạy thêm animation cũ hoặc fade lúc khởi tạo.
   if (viewMap[view] && !document.documentElement.classList.contains("ui-new")
       && !document.documentElement.classList.contains("ui-session-pending")) {
@@ -28073,6 +28315,10 @@ function switchView(view) {
     pageEyebrow.textContent = "Vận hành báo cáo";
     pageTitle.textContent = "Biểu mẫu báo cáo";
     loadReportAdminData().catch((error) => Toast.error(error.message));
+  } else if (view === "attendance-export") {
+    pageEyebrow.textContent = "Quản trị chấm công";
+    pageTitle.textContent = "Xuất chấm công";
+    openAttendanceExportView();
   } else {
     pageEyebrow.textContent = "Admin";
     pageTitle.textContent = "Quản lý dự án thiết kế";

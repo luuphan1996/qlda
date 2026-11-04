@@ -5,7 +5,7 @@
    - Nạp SAU app.js. */
 (function () {
   "use strict";
-  var ADMIN_VIEWS = ["users", "assets", "settings", "report-templates"];
+  var ADMIN_VIEWS = ["users", "assets", "settings", "report-templates", "attendance-export"];
   var PROJECT_SUB_VIEWS = ["plan-builder"];
   var STORE_KEY = "tkda.nav.adminOpen";
   var RENAME = { management: "Dự án", handbook: "Tài liệu" };
