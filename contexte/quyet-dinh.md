@@ -5,6 +5,12 @@
 - Giờ/địa điểm in-out không có trong DB nên đọc trực tiếp API chấm công ngoài lúc xuất; không lưu dữ liệu cá nhân, không migration. Tối đa 31 ngày mỗi lần; upstream lỗi trả lỗi, không trả file rỗng giả.
 - Người dùng yêu cầu push sau khi nghiệm thu 40280; merge và triển khai production là các bước riêng.
 
+## 2026-11-02: Gỡ UI Sản lượng và làm gọn Cấu hình, chỉ40280
+- Người dùng chỉ rõ gỡ khối Checklist sức khỏe/khuyến nghị, Thiếu dữ liệu gì và nút khóa Cấu hình, triển khai port thử40280; không phải duyệt production hoặc xóa dữ liệu.
+- Giữ sổ/API sản lượng do tiến độ WBS, S-curve và báo cáo phụ thuộc; gỡ tab/panel và điều hướng liên quan về Công việc, giữ Nạp tiến độ theo quyền cũ. Không DROP bảng/cột hoặc đổi công thức.
+- Nút khóa là khóa Leader lưu DB: bỏ nút Cấu hình không đồng nghĩa tự mở khóa Leader hay loại guard backend. Giữ dữ liệu health/checklist phục vụ Tổng quan, chỉ bỏ hai khối UI Cấu hình.
+- Giữ DB thử hiện có, chụp fingerprint/code trước thay đổi. Không push/merge/deploy production khi chưa có yêu cầu riêng.
+
 ## 2026-11-02: Duyệt chứng từ thanh toán tùy chọn và push
 - Người dùng yêu cầu “Phần thanh toán không cần ràng buộc phần file đính kèm nữa nhé”, duyệt phương án bằng “Duyệt”, sau đó “push cho tôi nhé”.
 - Không file/file mất vật lý không chặn gửi/PM/duyệt cuối; vẫn giữ bảo vệ dự án/UUID/metadata, dòng chi tiết/quyền/trạng thái và kiểm tra dự toán/ngân sách. Giữ upload/xem/tham chiếu cũ, không giả lifecycle để làm health xanh; không mở rộng sang công tác phí.

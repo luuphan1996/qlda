@@ -29,7 +29,6 @@
     overview: 'Xem tổng quan',
     tasks: 'Xem công việc',
     timeline: 'Xem kế hoạch',
-    production: 'Xem sản lượng',
     attendance: 'Xem chấm công',
     staff: 'Xem nhân sự',
     equipment: 'Xem thiết bị',
@@ -149,7 +148,7 @@
         title: subject + ' rà lại phần công của nhóm',
         body: subject + ', mình rà lại phần công của nhóm nhé: đối chiếu chấm công với khối lượng đã ghi nhận để thấy chỗ lệch, rồi chốt nhu cầu công còn lại trước khi điều phối hoặc trình điều chỉnh.',
         followUp: 'Chốt nhu cầu công còn lại rồi mới điều phối người hoặc trình điều chỉnh dự toán kèm lý do cụ thể.',
-        actions: buildActions(['attendance', 'production', 'cost']),
+        actions: buildActions(['attendance', 'tasks', 'cost']),
       };
     },
     /* Tiền đã ghi nhận vượt dự toán của hạng mục: khẳng định đúng như chẩn đoán. */

@@ -9,7 +9,6 @@
     projectSections: [
       { key: "overview", group: "overview", label: "Tổng quan", icon: "overview", panelId: "detailOverviewPanel" },
       { key: "tasks", group: "execution", label: "Công việc", icon: "tasks", panelId: "detailTasksPanel" },
-      { key: "production", group: "execution", label: "Sản lượng", icon: "chart", panelId: "detailProductionPanel" },
       { key: "timeline", group: "execution", label: "Kế hoạch", icon: "calendar", panelId: "detailTimelinePanel" },
       // Tạm bỏ khỏi menu theo yêu cầu: Hợp đồng, Rủi ro, Nghiệm thu.
       // Giữ nguyên panel, dữ liệu và logic nghiệp vụ để có thể bật lại sau.
@@ -20,7 +19,10 @@
       { key: "config", group: "overview", label: "Cấu hình", icon: "settings", panelId: "detailSetupPanel", roles: ["department-leadership", "project-admin", "project-manager"] },
       { key: "audit", group: "overview", label: "Nhật ký", icon: "history", panelId: "detailAuditPanel", roles: ["department-leadership", "project-admin"] },
     ],
-    projectRouteAliases: { schedule: "timeline", governance: "timeline" },
+    // production: tab "Sản lượng" đã gỡ khỏi UI (dữ liệu sản lượng vẫn là nguồn
+    // tiến độ, nhập qua "Cập nhật tiến độ" ở tab Công việc). Link cũ ?tab=production
+    // phải hạ cánh an toàn ở Công việc thay vì rơi về Tổng quan.
+    projectRouteAliases: { schedule: "timeline", governance: "timeline", production: "tasks" },
     terms: {
       user: "Tài khoản",
       users: "Tài khoản",

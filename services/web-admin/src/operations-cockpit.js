@@ -4,7 +4,7 @@
   const money = (v) => `${n(v).toLocaleString('vi-VN')} đ`;
   const done = (s) => ['completed', 'accepted', 'done', 'cancelled'].includes(s);
   const final = (s) => ['approved', 'admin_approved', 'paid', 'done'].includes(s);
-  const tabs = { project: 'config', tasks: 'tasks', production: 'production', milestones: 'tasks', dependencies: 'timeline', constructionPlan: 'timeline', deliveryMetrics: 'cost', cost: 'cost', acceptance: 'acceptance', governance: 'risk', reportCompliance: 'overview' };
+  const tabs = { project: 'config', tasks: 'tasks', production: 'tasks', milestones: 'tasks', dependencies: 'timeline', constructionPlan: 'timeline', deliveryMetrics: 'cost', cost: 'cost', acceptance: 'acceptance', governance: 'risk', reportCompliance: 'overview' };
   function build(input = {}) {
     const { control, intelligence, tasks = [], checklist = [], cost, costAllowed = false } = input;
     const today = input.today || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
@@ -30,7 +30,7 @@
       const missing = [!String(t.assignee || '').trim() && 'người phụ trách', !t.endDate && 'hạn hoàn thành'].filter(Boolean);
       if (missing.length) add('data', `task-data:${t.id}`, `${name}: thiếu ${missing.join(', ')}`, 'Chưa đủ thông tin để giao trách nhiệm hoặc xác định quá hạn.', 'tasks', [`Bổ sung ${missing.join(' và ')} cho công việc này.`]);
     });
-    (control?.stageForecast?.backlogs || []).filter((x) => !x.successorStarted).forEach((x, i) => add('schedule', `backlog:${i}`, `Chưa chạy khâu ${x.toName}`, `${x.fromName} đã có ${n(x.waitingVolume).toLocaleString('vi-VN')} đơn vị đang chờ.`, 'production', ['Xác nhận đầu vào đã bàn giao và đủ điều kiện xử lý.', 'Phân công người bắt đầu khâu tiếp theo; cập nhật sản lượng xác nhận.'], 'PM/Leader', 'high'));
+    (control?.stageForecast?.backlogs || []).filter((x) => !x.successorStarted).forEach((x, i) => add('schedule', `backlog:${i}`, `Chưa chạy khâu ${x.toName}`, `${x.fromName} đã có ${n(x.waitingVolume).toLocaleString('vi-VN')} đơn vị đang chờ.`, 'tasks', ['Xác nhận đầu vào đã bàn giao và đủ điều kiện xử lý.', 'Phân công người bắt đầu khâu tiếp theo; cập nhật sản lượng xác nhận.'], 'PM/Leader', 'high'));
     const budget = control?.deliveryMetrics?.budgetVsActual;
     if (budget && !budget.hasEstimate) add('data', 'labor-budget', 'Chưa có dự toán ngày công', 'Chưa thể xác định mức sử dụng quỹ công.', 'cost', ['Bổ sung số người × số ngày theo từng hạng mục dự toán.']);
     (budget?.items || []).filter((x) => x.overspent).forEach((x, i) => add('cost', `labor:${i}`, `Vượt quỹ công: ${x.name}`, `${n(x.actualManDays)} / ${n(x.plannedManDays)} công · vượt ${+(n(x.actualManDays) - n(x.plannedManDays)).toFixed(2)} công. Đây là ngày công, không phải tiền đã thanh toán.`, 'cost', ['Đối chiếu chấm công và khối lượng hoàn thành của nhóm.', 'Chốt nhu cầu công còn lại; điều phối hoặc trình điều chỉnh dự toán có lý do.'], 'PM/Leader', 'high'));

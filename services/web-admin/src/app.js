@@ -1520,7 +1520,6 @@ function bootstrapOperationalUi() {
   if (detailTabsNav) {
     const beforeAudit = detailTabsNav.querySelector('[data-detail-tab="audit"]');
     const tabItems = [
-      ["production", "Sản lượng", "Sản lượng thực tế theo ngày và theo WBS", "M4 19h16M4 13h10M4 7h4M10 19V5M16 19v-8M22 19V3"],
       ["timeline", "Kế hoạch", "Kế hoạch thi công và biểu đồ Gantt", "M4 6h16M4 12h16M4 18h16"],
       ["contracts", "Hợp đồng", "Khối lượng hợp đồng và rà soát tuần của PM", "M4 7h16M4 12h16M4 17h16M8 4h8l4 4-4 4H8"],
       ["risk", "Rủi ro", "Theo dõi rủi ro, vấn đề và quyết định; phiếu đề nghị thay đổi khi vượt phạm vi đã ký", "M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"],
@@ -1539,34 +1538,8 @@ function bootstrapOperationalUi() {
   }
 
   const detailRoot = document.querySelector("#detailOverviewPanel")?.parentElement;
-  if (detailRoot && !document.querySelector("#detailProductionPanel")) {
-    const panel = document.createElement("section");
-    panel.className = "detail-tab-panel is-hidden";
-    panel.id = "detailProductionPanel";
-    panel.innerHTML = `
-      <section class="ops-panel production-page" aria-labelledby="productionPageTitle">
-        <div class="panel-heading inline-panel-heading">
-          <div><p class="eyebrow">Thực tế thực hiện</p><h3 id="productionPageTitle">Sổ sản lượng dự án</h3><p class="panel-description">Sản lượng đã lưu là nguồn tính tiến độ WBS; chấm công chỉ là nguồn đối chiếu.</p></div>
-          <div class="panel-actions production-toolbar">
-            <label>Ngày cập nhật<input id="productionDate" data-date-input type="text" inputmode="numeric" placeholder="dd/mm/yyyy"></label>
-            <button class="ghost-button" id="refreshProductionBtn" type="button">Lấy từ chấm công</button>
-            <button class="primary-button" id="saveProductionBtn" type="button">Lưu sản lượng</button>
-          </div>
-        </div>
-        <p class="form-error" id="productionError" role="alert"></p>
-        <div class="ops-metric-grid" id="productionKpis"></div>
-        <section class="daily-production-editor" id="dailyProductionEditor" aria-label="Nhập sản lượng theo ngày"></section>
-        <div class="table-wrap">
-          <table class="asset-table production-table">
-            <thead><tr><th>Công việc</th><th>Kế hoạch</th><th>Lũy kế</th><th>Còn lại</th><th>Hoàn thành</th></tr></thead>
-            <tbody id="productionTableBody"></tbody>
-          </table>
-        </div>
-        <div class="empty-state is-hidden" id="productionEmptyState"><strong>Chưa có WBS để cập nhật sản lượng</strong><p>Hãy tạo công việc có khối lượng kế hoạch trước.</p></div>
-      </section>`;
-    detailRoot.appendChild(panel);
-  }
-
+  // Tab "Sản lượng" đã gỡ khỏi UI: sản lượng vẫn là nguồn tiến độ nhưng chỉ nhập
+  // qua "Cập nhật tiến độ" ở tab Công việc, nên không dựng lại #detailProductionPanel.
   if (detailRoot && !document.querySelector("#detailTimelinePanel")) {
     const panel = document.createElement("section");
     panel.className = "detail-tab-panel is-hidden";
@@ -3123,13 +3096,20 @@ function renderMobileTodayBrief() {
   `;
 }
 
+// Nhãn lối tắt sản lượng/tiến độ: chỉ Admin dự án và Ban lãnh đạo phòng mở
+// được form "Cập nhật tiến độ"; các role khác chỉ được xem tab Công việc nên
+// không hứa một quyền nhập liệu mà họ không có.
+function productionShortcutLabel() {
+  return isCostAdminOrDepartmentLead() ? "Cập nhật tiến độ" : "Xem công việc";
+}
+
 function getMobileQuickActions() {
   const role = session?.user?.roleKey || "";
   const action = (key, label, icon, roles = []) => ({ key, label, icon, visible: !roles.length || roles.includes(role) });
   return [
     action("work-mine", "Việc của tôi", "tasks"),
     action("work-create", "Giao việc", "plus", ["department-leadership", "project-admin", "project-manager"]),
-    action("production", "Nhập sản lượng", "chart", ["project-admin", "project-manager", "project-leader", "project-support"]),
+    action("production", productionShortcutLabel(), "chart", ["project-admin", "project-manager", "project-leader", "project-support"]),
     action("attendance", "Chấm công", "calendar", ["department-leadership", "project-admin", "project-manager", "project-leader", "project-support"]),
     action("asset-scan", "Quét QR tài sản", "qr", ["project-admin"]),
     action("receive-equipment", "Nhận thiết bị", "qr", ["project-admin", "project-manager", "project-leader"]),
@@ -3273,7 +3253,8 @@ async function handleMobileAction(action = "") {
     openWorkItemModal();
     return;
   }
-  if (action === "production") return navigateMobileProjectTab("production");
+  // Tab "Sản lượng" đã gỡ; nhập lũy kế/tiến độ nằm ở tab Công việc.
+  if (action === "production") return navigateMobileProjectTab("tasks");
   if (action === "attendance") return navigateMobileProjectTab("attendance", ["project-leader", "project-support"].includes(summaryRoleKey()) ? { action: "new" } : {});
   if (action === "risk") return navigateMobileProjectTab("risk");
   if (action === "acceptance") return navigateMobileProjectTab("acceptance");
@@ -3675,7 +3656,6 @@ const detailAttendancePanel = document.querySelector("#detailAttendancePanel");
 const detailAuditPanel = document.querySelector("#detailAuditPanel");
 const detailPayrollPanel = document.querySelector("#detailPayrollPanel");
 const detailPlaceholderPanel = document.querySelector("#detailPlaceholderPanel");
-const detailProductionPanel = document.querySelector("#detailProductionPanel");
 const detailTimelinePanel = document.querySelector("#detailTimelinePanel");
 const detailRiskPanel = document.querySelector("#detailRiskPanel");
 const detailAcceptancePanel = document.querySelector("#detailAcceptancePanel");
@@ -3688,7 +3668,6 @@ const setupRecommendSection = document.querySelector("#setupRecommendSection");
 const setupProjectName = document.querySelector("#setupProjectName");
 const setupInfoGrid = document.querySelector("#setupInfoGrid");
 const editSetupProjectBtn = document.querySelector("#editSetupProjectBtn");
-const toggleLeaderLockBtn = document.querySelector("#toggleLeaderLockBtn");
 const attendanceBonusDay = document.querySelector("#attendanceBonusDay");
 const attendanceBonusMinHours = document.querySelector("#attendanceBonusMinHours");
 const saveSalaryConfigBtn = document.querySelector("#saveSalaryConfigBtn");
@@ -4508,7 +4487,6 @@ function getProjectTabPanel(tab = "overview") {
     equipment: detailEquipmentPanel,
     config: detailSetupPanel,
     tasks: detailTasksPanel,
-    production: detailProductionPanel,
     staff: detailStaffPanel,
     attendance: detailAttendancePanel,
     audit: detailAuditPanel,
@@ -4634,14 +4612,12 @@ async function loadProjectTabData(tab = "overview", { force = false } = {}) {
     // (chuyển từ tab Điều hành và sheet Tiến độ cũ sang).
     tasks: () => Promise.all([loadProjectTasks(projectId), loadProjectMilestones(projectId)])
       .then(() => renderProjectOperationalHealth()),
-    production: () => Promise.all([loadProjectTasks(projectId), loadProduction(projectId)])
-      .then(() => { renderProductionOptions(); renderDailyProductionEditor(); }),
     staff: () => loadProjectStaff(projectId),
     attendance: () => Promise.all([loadProjectTasks(projectId, { includeProgress: false }), loadProjectStaff(projectId), loadAttendance(projectId)]),
     equipment: () => loadProjectEquipment(projectId),
     audit: () => loadAuditLogs(),
-    // Tab Thông tin dự án giờ chứa Checklist sức khỏe và Checklist khởi tạo
-    // (chuyển từ tab Điều hành sang) nên cần dữ liệu control room.
+    // Tab Thông tin dự án chỉ còn thông tin dự án; checklist/khuyến nghị đã gỡ.
+    // Vẫn nạp control room để các khối điều hành dùng chung số liệu mới nhất.
     config: async () => {
       await loadControlRoom(projectId).catch(() => {});
       renderSetupInfo();
@@ -7941,7 +7917,8 @@ function onMyTodayCardClick(event) {
     return;
   }
   if (action === "production") {
-    navigateMobileHash(projectDetailHash(projectId, "production"));
+    // Tab "Sản lượng" đã gỡ; nạp lũy kế/tiến độ nằm trong tab Công việc.
+    navigateMobileHash(projectDetailHash(projectId, "tasks"));
   }
 }
 
@@ -7972,7 +7949,7 @@ function renderMyTodayCard() {
     </div>
     <div class="my-today-actions">
       <button type="button" class="my-today-action is-primary" data-mytoday-action="attendance">${iconSvg("calendar")}<span>+ Chấm công ngày</span></button>
-      <button type="button" class="my-today-action" data-mytoday-action="production">${iconSvg("chart")}<span>Cập nhật sản lượng</span></button>
+      <button type="button" class="my-today-action" data-mytoday-action="production">${iconSvg("chart")}<span>${escapeHtml(productionShortcutLabel())}</span></button>
       <button type="button" class="my-today-action" data-mytoday-action="work">${iconSvg("tasks")}<span>Việc của tôi</span></button>
     </div>
   `;
@@ -10003,15 +9980,6 @@ function renderSetupInfo() {
     editSetupProjectBtn.classList.toggle("ghost-button", true);
     editSetupProjectBtn.title = canEdit ? "Mở popup sửa thông tin dự án" : "Bạn chỉ được xem thông tin dự án";
   }
-  const canLockLeader = canToggleLeaderLock();
-  toggleLeaderLockBtn.classList.toggle("danger", !project.leaderLocked);
-  toggleLeaderLockBtn.classList.toggle("is-hidden", !canLockLeader);
-  toggleLeaderLockBtn.innerHTML = iconSvg(project.leaderLocked ? "unlock" : "lock");
-  toggleLeaderLockBtn.title = canLockLeader
-    ? (project.leaderLocked ? "Mở khóa Leader trong dự án" : "Khóa Leader khi hết nhiệm vụ")
-    : "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được khóa/mở khóa Leader";
-  toggleLeaderLockBtn.setAttribute("aria-label", toggleLeaderLockBtn.title);
-  toggleLeaderLockBtn.disabled = !canLockLeader || !project.leader;
   const infoItems = [
     ["Mã dự án", project.projectCode || "Chưa thiết lập"],
     ["PM phụ trách", project.manager || "Chưa chỉ định PM"],
@@ -10063,7 +10031,6 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
   detailAttendancePanel.classList.toggle("is-hidden", tab !== "attendance");
   detailAuditPanel?.classList.toggle("is-hidden", tab !== "audit");
   detailPayrollPanel.classList.toggle("is-hidden", tab !== "cost" || !costAllowed);
-  detailProductionPanel?.classList.toggle("is-hidden", tab !== "production");
   detailTimelinePanel?.classList.toggle("is-hidden", tab !== "timeline");
   detailContractsPanel?.classList.toggle("is-hidden", tab !== "contracts");
   detailRiskPanel?.classList.toggle("is-hidden", tab !== "risk");
@@ -10077,7 +10044,6 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
   const panelMap = {
     overview: detailOverviewPanel, equipment: detailEquipmentPanel,
     config: detailSetupPanel, tasks: detailTasksPanel,
-    production: detailProductionPanel,
     staff: detailStaffPanel, attendance: detailAttendancePanel,
     audit: detailAuditPanel,
     timeline: detailTimelinePanel,
@@ -10108,7 +10074,6 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
     equipment: "Thiết bị dự án",
     cost: "Chi phí dự án",
     overview: "Tổng quan dự án",
-    production: "Sản lượng dự án",
     audit: "Nhật ký thao tác",
     timeline: "Kế hoạch",
     contracts: "Hợp đồng",
@@ -10122,7 +10087,6 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
     equipment: "Quản lý thiết bị cấp cho dự án: máy scan, máy tính, ổ lưu trữ, tình trạng sử dụng.",
     cost: "Theo dõi chi phí nhân công, thiết bị, vật tư, outsource và chi phí phát sinh.",
     overview: "Tổng quan riêng của dự án: tiến độ theo tỉ trọng, deadline, năng suất, cảnh báo và chi phí.",
-    production: "Cập nhật sản lượng thực tế theo ngày và WBS; chỉ dữ liệu đã lưu mới được tính vào tiến độ.",
     audit: "Theo dõi người thao tác, nội dung thay đổi và tác động đến dữ liệu dự án.",
     timeline: "Kế hoạch thi công độc lập: bảng công việc, quan hệ tiền nhiệm, biểu đồ Gantt và chốt kế hoạch gốc.",
     risk: "Sổ theo dõi rủi ro, vấn đề của dự án. Phiếu đề nghị thay đổi chỉ dùng khi vượt phạm vi đã ký — sửa kế hoạch làm ở tab Kế hoạch.",
@@ -10134,7 +10098,6 @@ function switchDetailTab(tab, { updateRoute = true, load = true } = {}) {
     renderSetupInfo();
   }
   if (tab === "tasks") switchSetupTab("tasks");
-  if (tab === "production") resetProductionForm();
 
   if (tab === "equipment") {
     placeholderTitle.textContent = "Quản lý thiết bị";
@@ -10526,8 +10489,12 @@ function getProductionStatusLabel(status = "") {
 }
 
 function renderProduction() {
+  // Tab "Sản lượng" đã gỡ khỏi UI. productionEntries vẫn được nạp cho các thẻ
+  // điều hành/nhắc việc, nhưng không còn bảng nào để render — thoát sớm để
+  // không dựng KPI vào chỗ không tồn tại.
   const body = document.querySelector("#productionTableBody");
   const empty = document.querySelector("#productionEmptyState");
+  if (!body || !empty) return;
   const confirmedRows = productionEntries.filter((entry) => entry.status === "confirmed");
   const draftRows = productionEntries.filter((entry) => entry.status === "draft");
   const totalsByTask = new Map();
@@ -10538,7 +10505,6 @@ function renderProduction() {
     ["Đã cập nhật thực tế", formatNumber([...totalsByTask.values()].filter((value) => value > 0).length), "Hiển thị theo lũy kế"],
     ["Dữ liệu cũ chưa xác nhận", formatNumber(draftRows.length), draftRows.length ? "Cần rà lại trong lịch sử" : "Không có"],
   ]);
-  if (!body || !empty) return;
   empty.classList.toggle("is-hidden", productionTasks.length > 0);
   // Phân trang client cho bảng XEM sản lượng. Editor nhập lũy kế bên trên cố ý
   // KHÔNG phân trang: handleSaveProduction() đọc DOM bằng
@@ -10871,7 +10837,7 @@ function buildControlRoomTruthCards() {
         ? `Đã nhân trọng số mốc · khối lượng WBS ${formatProgressPercent(actualProgress)} · ${formatNumber(producedTotal)} đơn vị`
         : (hasProduction ? `Khối lượng đã xác nhận ${formatNumber(producedTotal)}` : "Chưa lưu khối lượng thực tế theo công việc kế hoạch"),
       state: hasProduction ? "ok" : "watch",
-      tab: "production",
+      tab: "tasks",
     },
     {
       key: "manday",
@@ -10918,7 +10884,7 @@ function buildControlRoomRootCauses(meta = getControlRoomHealthMeta()) {
   const control = projectControlRoom || {};
   const causes = [];
   if (!projectTasks.length) causes.push({ tone: "risk", title: "Chưa có WBS/kế hoạch gốc vận hành", detail: "Không thể khóa tiến độ chính thức, dự báo hoặc phân rã sản lượng nếu chưa có WBS có trọng số.", tab: "tasks" });
-  if (!(Number(projectControlRoom?.producedTotal || 0) > 0 || productionEntries.some((entry) => entry.status === "confirmed"))) causes.push({ tone: "watch", title: "Chưa có sản lượng đã xác nhận", detail: "Chấm công/giờ làm chỉ hỗ trợ tính lương; tiến độ dự án phải đọc từ sản lượng đã xác nhận.", tab: "production" });
+  if (!(Number(projectControlRoom?.producedTotal || 0) > 0 || productionEntries.some((entry) => entry.status === "confirmed"))) causes.push({ tone: "watch", title: "Chưa có sản lượng đã xác nhận", detail: "Chấm công/giờ làm chỉ hỗ trợ tính lương; tiến độ dự án phải đọc từ sản lượng đã xác nhận.", tab: "tasks" });
   if (meta.overdueTasks) causes.push({ tone: "risk", title: `${meta.overdueTasks} WBS/quy trình quá hạn`, detail: "Cần xác định vướng mắc, điều phối người phụ trách và cập nhật dự báo thay vì chỉ giữ trạng thái tổng quan.", tab: "tasks" });
   if (meta.blockedTasks) causes.push({ tone: "risk", title: `${meta.blockedTasks} việc đang vướng/pause`, detail: "Mở RAID/Issue hoặc giao action để không làm dashboard báo ổn giả.", tab: "risk" });
   if (Number(control.pendingAcceptanceCount || 0)) causes.push({ tone: "watch", title: "Có khối lượng chờ nghiệm thu", detail: "Sản xuất xong chưa đồng nghĩa đã nghiệm thu; cần chốt bàn giao/accepted/rejected/rework.", tab: "acceptance" });
@@ -11085,15 +11051,16 @@ const ACTION_PLAYBOOK = {
     why: "Nếu giữ nhịp này, quỹ công sẽ cạn trước khi dự án xong.",
   },
   PRODUCTION_CONFIRM_PENDING: {
-    stuck: () => ["Có dòng sản lượng còn ở trạng thái nháp. Dòng nháp không được tính vào tiến độ nên báo cáo đang thấp hơn thực tế."],
+    stuck: () => ["Còn dữ liệu sản lượng cũ ở trạng thái nháp (chỉ đọc). Dòng nháp không được tính vào tiến độ nên báo cáo có thể thấp hơn thực tế."],
     steps: () => [
-      "Vào sổ sản lượng, kiểm tra các dòng nháp.",
-      "Xác nhận những dòng đã đúng để chúng được cộng vào tiến độ.",
+      "Mở tab Công việc để xem lũy kế đã xác nhận của từng đầu việc.",
+      "Admin dự án hoặc Ban lãnh đạo phòng bấm \"Cập nhật tiến độ\" để nhập lũy kế/sản lượng đã xác nhận.",
+      "Dữ liệu nháp cũ chỉ còn để tham chiếu, không xác nhận lại từ màn này.",
     ],
-    rank: 78, owner: "Leader", tab: "production", label: "Mở sổ sản lượng",
-    verb: () => "Xác nhận các dòng sản lượng còn ở trạng thái nháp",
+    rank: 78, owner: "Leader", tab: "tasks", label: "Cập nhật tiến độ",
+    verb: () => "Rà lũy kế đã xác nhận của các đầu việc",
     facts: () => [],
-    why: "Dòng nháp không được tính vào tiến độ, nên báo cáo đang thấp hơn thực tế.",
+    why: "Dòng nháp cũ không được tính vào tiến độ; cần nhập lũy kế đã xác nhận để báo cáo phản ánh đúng thực tế.",
   },
   ATTENDANCE_DAILY_PM_PENDING: {
     stuck: () => ["Có ngày công đã nhập nhưng chưa được PM duyệt nên chưa chia sẻ được cho Hành chính nhân sự."],
@@ -11235,7 +11202,7 @@ function buildControlRoomNextActions() {
   const health = selectedProjectHealth || {};
   const recs = (health.recommendations || buildProjectRecommendations()).map(normalizeControlRoomRecommendation);
   if (!projectTasks.length) recs.unshift({ severity: "high", owner: "PM/Admin", title: "Khóa WBS để mở tiến độ chính thức", message: "Tạo WBS có trọng số, sản lượng kế hoạch và owner trước khi dùng % tiến độ làm báo cáo.", actionLabel: "Tạo WBS", actionTab: "tasks", consequence: "Không có WBS thì tiến độ chính thức chưa đủ căn cứ." });
-  if (!(Number(projectControlRoom?.producedTotal || 0) > 0 || productionEntries.some((entry) => entry.status === "confirmed"))) recs.unshift({ severity: "high", owner: "Leader/PM", title: "Nhập và xác nhận sản lượng hôm nay", message: "Chỉ dòng đã xác nhận trong sổ sản lượng mới được tổng hợp vào tiến độ WBS và dự báo.", actionLabel: "Nhập sản lượng", actionTab: "production", consequence: "Dự án có thể có chấm công nhưng vẫn chưa có tiến độ chính thức." });
+  if (!(Number(projectControlRoom?.producedTotal || 0) > 0 || productionEntries.some((entry) => entry.status === "confirmed"))) recs.unshift({ severity: "high", owner: "Leader/PM", title: "Nhập và xác nhận sản lượng hôm nay", message: "Dùng \"Cập nhật tiến độ\" ở tab Công việc để ghi lũy kế đã xác nhận; chỉ dòng đã xác nhận mới được tổng hợp vào tiến độ WBS và dự báo.", actionLabel: "Cập nhật tiến độ", actionTab: "tasks", consequence: "Dự án có thể có chấm công nhưng vẫn chưa có tiến độ chính thức." });
   if (!projectStaff.length) recs.push({ severity: "medium", owner: "Admin/PM", title: "Khai báo đội triển khai", message: "Bổ sung nhân sự/role để kiểm soát năng lực, trách nhiệm và chi phí.", actionLabel: "Mở nhân sự", actionTab: "staff", consequence: "Thiếu owner làm action queue khó quy trách nhiệm." });
   const unique = [];
   const seen = new Set();
@@ -30363,8 +30330,6 @@ editSetupProjectBtn.addEventListener("click", () => {
   }
   editProject(selectedProjectId);
 });
-toggleLeaderLockBtn.addEventListener("click", toggleLeaderLock);
-
 document.querySelector("#operationsTodayList")?.addEventListener("click", async (event) => {
   const queueFilter = event.target.closest("[data-operation-queue]");
   if (queueFilter) {
@@ -30389,18 +30354,6 @@ document.querySelector("#operationsTodayList")?.addEventListener("click", async 
   await openProjectDetail(item.dataset.operationProject);
   switchDetailTab(item.dataset.operationTab || "overview");
 });
-document.querySelector("#reviewProjectBtn")?.addEventListener("click", async () => {
-  if (!selectedProjectId) return;
-  await Promise.allSettled([
-    loadProjectHealth(selectedProjectId),
-    loadProjectMilestones(selectedProjectId),
-    loadProjectChecklist(selectedProjectId),
-    loadControlRoom(selectedProjectId),
-    loadProjectOperationalWork(selectedProjectId),
-    loadOperationsToday(),
-  ]);
-  Toast.success("Đã rà soát dự án bằng health engine.");
-});
 document.querySelector("#openProjectWorkInboxBtn")?.addEventListener("click", () => {
   if (!selectedProjectId) return;
   window.location.hash = `#/work-items?view=all&projectId=${encodeURIComponent(selectedProjectId)}`;
@@ -30408,10 +30361,6 @@ document.querySelector("#openProjectWorkInboxBtn")?.addEventListener("click", ()
 document.querySelector("#projectWorkList")?.addEventListener("click", (event) => {
   const row = event.target.closest("[data-project-work-item]");
   if (row) window.location.hash = `#/work-items/${row.dataset.projectWorkItem}`;
-});
-document.querySelector("#projectHealthRecommendations")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-open-detail-tab]");
-  if (button) switchDetailTab(button.dataset.openDetailTab || "overview");
 });
 document.querySelector("#syncLeaderAttendanceBtn")?.addEventListener("click", () => { syncLeaderAttendance(); });
 document.querySelector("#exportLeaderAttendanceBtn")?.addEventListener("click", exportLeaderAttendance);
@@ -30471,10 +30420,6 @@ document.querySelector("#qldaControlRoomPanel")?.addEventListener("click", (even
     host.classList.add("panel-flash");
     setTimeout(() => host.classList.remove("panel-flash"), 1600);
   });
-});
-document.querySelector("#projectChecklistList")?.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-open-detail-tab]");
-  if (button) switchDetailTab(button.dataset.openDetailTab || "overview");
 });
 document.querySelector("#projectMilestoneTimeline")?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-milestone-action]");
@@ -30549,32 +30494,6 @@ document.querySelector("#handbookProjectShowClosed")?.addEventListener("change",
 document.querySelector("#handbookProjectDocCategory")?.addEventListener("change", () => {
   resetClientPage("handbook-project");
   renderHandbookProjectDetail();
-});
-document.querySelector("#saveProductionBtn")?.addEventListener("click", handleSaveProduction);
-document.querySelector("#refreshProductionBtn")?.addEventListener("click", async () => {
-  try {
-    await loadDailyProductionFromAttendance();
-  } catch (error) {
-    const host = document.querySelector("#productionError");
-    if (host) host.textContent = error.message;
-  }
-});
-document.querySelector("#productionDate")?.addEventListener("change", () => {
-  dailyProductionAttendance = new Map();
-  renderDailyProductionEditor();
-  renderProduction();
-});
-document.querySelector("#productionTask")?.addEventListener("change", (event) => {
-  const task = projectTasks.find((item) => item.id === event.target.value);
-  const unitInput = document.querySelector("#productionUnit");
-  if (unitInput && task?.volumeUnit && !unitInput.value) unitInput.value = task.volumeUnit;
-});
-document.querySelector("#productionTableBody")?.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-production-action]");
-  if (!button) return;
-  if (button.dataset.productionAction === "edit") editProductionEntry(button.dataset.id);
-  if (button.dataset.productionAction === "confirm") await confirmProductionEntryUi(button.dataset.id);
-  if (button.dataset.productionAction === "delete") await deleteProductionEntryUi(button.dataset.id);
 });
 document.querySelector("#timelineScale")?.addEventListener("change", () => loadTimeline(selectedProjectId).catch((error) => Toast.error(error.message)));
 document.querySelector("#timelineTodayBtn")?.addEventListener("click", () => scrollGanttToToday());
