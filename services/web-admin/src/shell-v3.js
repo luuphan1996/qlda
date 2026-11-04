@@ -107,7 +107,7 @@
     if (s === "qlda") return route.id ? "project" : "projects";
     if (s === "work-items") return "work";
     if (s === "handbook") return "docs";
-    if (/^(users|assets|settings|report-templates)$/.test(s)) return "admin";
+    if (/^(users|assets|settings|report-templates|attendance-export)$/.test(s)) return "admin";
     if (s === "plan-builder") return "projects";
     return "today";
   }
