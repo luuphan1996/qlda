@@ -19603,3 +19603,34 @@ body::before,
   }
   #deliveryOutputConfigModal .modal-actions { flex-wrap: wrap; }
 }
+
+/* ---- Admin: Xuất chấm công TKDA (classic + giao diện mới) ---- */
+.attendance-export-shell {
+  max-width: 880px;
+  padding: 20px 22px;
+  border: 1px solid var(--v3-border, var(--line));
+  border-radius: 16px;
+  background: var(--v3-surface, var(--panel));
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+.attendance-export-head h3 { margin: 2px 0 4px; }
+.attendance-export-desc,
+.attendance-export-note { margin: 0; color: var(--v3-muted, var(--muted)); font-size: 0.9rem; }
+.attendance-export-form { display: grid; gap: 14px; margin-top: 16px; }
+.attendance-export-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px; }
+.attendance-export-field { display: grid; gap: 6px; font-weight: 600; font-size: 0.88rem; }
+.attendance-export-field input,
+.attendance-export-field select { width: 100%; min-height: 40px; box-sizing: border-box; }
+.attendance-export-actions { display: flex; justify-content: flex-start; }
+.attendance-export-feedback { min-height: 1.5rem; }
+.attendance-export-error,
+.attendance-export-status { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 0.9rem; }
+.attendance-export-error { color: var(--v3-late-ink, var(--danger)); background: var(--v3-late-bg, var(--danger-light)); }
+.attendance-export-status { color: var(--v3-accent-ink, var(--primary-dark)); background: var(--v3-accent-soft, var(--primary-light)); }
+.attendance-export-error.is-hidden,
+.attendance-export-status.is-hidden { display: none; }
+@media (max-width: 720px) {
+  .attendance-export-shell { padding: 16px; border-radius: 14px; }
+  .attendance-export-fields { grid-template-columns: 1fr; }
+  .attendance-export-actions .primary-button { width: 100%; justify-content: center; }
+}

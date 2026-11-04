@@ -2028,6 +2028,8 @@ function fillAttendanceExportProjects() {
 }
 
 function openAttendanceExportView() {
+  // Không giữ thông báo của lần xuất/tài khoản trước khi mở lại màn.
+  if (!attendanceExportInFlight) { setAttendanceExportError(""); setAttendanceExportStatus(""); }
   ensureAttendanceExportDefaults();
   fillAttendanceExportProjects();
   // Trang có thể mở thẳng link khi danh mục dự án chưa nạp: dùng loader sẵn có.
@@ -5622,6 +5624,9 @@ async function showApp() {
   if (!canUseWorkInbox && getRoute().section === "work-items") window.location.hash = "#/summary";
   document.querySelector('[data-view="report-templates"]')?.classList.toggle("is-hidden", !canManageReportTemplates());
   if (!canManageReportTemplates() && getRoute().section === "report-templates") window.location.hash = "#/summary";
+  const canExportAttendance = canExportCheckinAttendance();
+  document.querySelector('[data-view="attendance-export"]')?.classList.toggle("is-hidden", !canExportAttendance);
+  document.querySelector('[data-view="attendance-export"]')?.setAttribute("aria-hidden", canExportAttendance ? "false" : "true");
   document.querySelector('[data-view="plan-builder"]')?.classList.toggle("is-hidden", !(PLAN_BUILDER_IN_MENU && canUsePlanBuilder()));
   if (!canUsePlanBuilder() && getRoute().section === "plan-builder") window.location.hash = "#/summary";
   document.querySelector('[data-view="users"]')?.classList.toggle("is-hidden", !canViewUserAdministration());
@@ -5629,7 +5634,7 @@ async function showApp() {
   // Admin kỹ thuật chỉ dùng Tài khoản + Cấu hình hệ thống: ẩn lối vào nghiệp vụ
   // dự án nhưng không ẩn nhầm users/settings (sao lưu, nhật ký hệ thống).
   if (isSystemAdmin()) {
-    ["summary", "management", "handbook", "work-items", "plan-builder", "report-templates", "assets"].forEach((view) => {
+    ["summary", "management", "handbook", "work-items", "plan-builder", "report-templates", "assets", "attendance-export"].forEach((view) => {
       document.querySelector(`[data-view="${view}"]`)?.classList.add("is-hidden");
       document.querySelector(`[data-mobile-nav="${view}"]`)?.classList.add("is-hidden");
     });
