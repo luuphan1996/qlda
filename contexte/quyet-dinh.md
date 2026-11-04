@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-04: Xuất Excel chấm công TKDA cho Admin dự án/BLĐ
+- Người dùng yêu cầu xuất Excel 7 cột (Ngày, Họ tên, Dự án chấm, địa điểm in/out, giờ in/out), chỉ phòng triển khai dự án. Người dùng chốt: 1a (hai cột địa điểm cùng `resolvedAddress` vì API chỉ có một địa chỉ), phòng = TKDA / “Triển khai Dự án Số hóa”, quyền = Admin dự án + BLĐ (không Admin hệ thống).
+- Giờ/địa điểm in-out không có trong DB nên đọc trực tiếp API chấm công ngoài lúc xuất; không lưu dữ liệu cá nhân, không migration. Tối đa 31 ngày mỗi lần; upstream lỗi trả lỗi, không trả file rỗng giả.
+- Người dùng yêu cầu push sau khi nghiệm thu 40280; merge và triển khai production là các bước riêng.
+
 ## 2026-11-02: Duyệt chứng từ thanh toán tùy chọn và push
 - Người dùng yêu cầu “Phần thanh toán không cần ràng buộc phần file đính kèm nữa nhé”, duyệt phương án bằng “Duyệt”, sau đó “push cho tôi nhé”.
 - Không file/file mất vật lý không chặn gửi/PM/duyệt cuối; vẫn giữ bảo vệ dự án/UUID/metadata, dòng chi tiết/quyền/trạng thái và kiểm tra dự toán/ngân sách. Giữ upload/xem/tham chiếu cũ, không giả lifecycle để làm health xanh; không mở rộng sang công tác phí.
