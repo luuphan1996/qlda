@@ -12794,6 +12794,12 @@ async function hydrateCostStateFromTables(projectId, state) {
     const tableItems = records.rows
       .filter((row) => row.cost_type === group)
       .map((row) => costRecordRowToStateItem(row));
+    // Nháp lương là dữ liệu dẫn xuất từ bảng chuẩn. Sau invalidate, không để
+    // bản sao JSONB đã cũ làm sống lại dòng attendance_draft không còn trong DB.
+    if (group === "salary" && Array.isArray(state[group])) {
+      const draftIds = new Set(tableItems.filter((item) => item.source === "attendance_draft").map((item) => String(item.id || "")));
+      state[group] = state[group].filter((item) => item.source !== "attendance_draft" || draftIds.has(String(item.id || "")));
+    }
     if (!Array.isArray(state[group]) || !state[group].length) {
       state[group] = tableItems;
     } else {
@@ -12857,21 +12863,40 @@ function normalizeSalarySettings(payload = {}) {
   };
 }
 
-async function getProjectSalarySettings(projectId) {
-  const result = await pool.query(
+// Đọc cấu hình lương đang lưu mà KHÔNG tạo dòng mặc định: dùng cho so sánh trước
+// khi ghi, để một lượt lưu không đổi không materialize cấu hình.
+async function readProjectSalarySettings(projectId, db = pool) {
+  const result = await db.query("SELECT * FROM project_salary_settings WHERE project_id = $1", [projectId]);
+  return {
+    exists: Boolean(result.rows[0]),
+    settings: normalizeSalarySettings(result.rows[0] || {}),
+  };
+}
+
+async function getProjectSalarySettings(projectId, db = pool) {
+  const result = await db.query(
     `INSERT INTO project_salary_settings (project_id)
      VALUES ($1)
      ON CONFLICT (project_id) DO NOTHING`,
     [projectId],
   );
   void result;
-  const row = await pool.query("SELECT * FROM project_salary_settings WHERE project_id = $1", [projectId]);
+  const row = await db.query("SELECT * FROM project_salary_settings WHERE project_id = $1", [projectId]);
   return normalizeSalarySettings(row.rows[0] || {});
 }
 
-async function updateProjectSalarySettings(projectId, payload = {}, actor = null) {
+async function updateProjectSalarySettings(projectId, payload = {}, actor = null, db = pool) {
+  // Chuẩn hoá TRƯỚC khi so sánh: trường thiếu/số âm rơi về mặc định y như bản ghi cũ
+  // nên không sinh "thay đổi" giả; metadata (updated_by/updated_at) không tham gia.
   const settings = normalizeSalarySettings(payload);
-  const result = await pool.query(
+  const current = await readProjectSalarySettings(projectId, db);
+  const unchanged = current.settings.attendanceBonusDay === settings.attendanceBonusDay
+    && current.settings.attendanceBonusMinHours === settings.attendanceBonusMinHours;
+  // Không đổi thì không UPDATE, không đụng updated_at và KHÔNG huỷ bảng lương nháp.
+  // Trường hợp chưa có dòng cấu hình nhưng giá trị trùng mặc định cũng bỏ qua ghi:
+  // getProjectSalarySettings vẫn trả đúng mặc định.
+  if (unchanged) return current.settings;
+  const result = await db.query(
     `INSERT INTO project_salary_settings (
        project_id, attendance_bonus_day, attendance_bonus_min_hours, updated_by, updated_at
      )
@@ -12884,7 +12909,7 @@ async function updateProjectSalarySettings(projectId, payload = {}, actor = null
      RETURNING *`,
     [projectId, settings.attendanceBonusDay, settings.attendanceBonusMinHours, actor?.id || ""],
   );
-  await invalidateAllAttendanceDraftPayroll(projectId);
+  await invalidateAllAttendanceDraftPayroll(projectId, db);
   return normalizeSalarySettings(result.rows[0] || settings);
 }
 
@@ -13724,17 +13749,43 @@ async function preserveProtectedDerivedCostRecords(projectId, state = {}) {
 }
 
 async function syncCostStateTables(projectId, state = {}, actor = null, db = pool) {
-  if (state.salaryConfig && (isCostAdmin(actor) || (await getProjectAccess(projectId, actor)).role === "manager")) await updateProjectSalarySettings(projectId, state.salaryConfig, actor);
+  if (state.salaryConfig && (isCostAdmin(actor) || (await getProjectAccess(projectId, actor)).role === "manager")) await updateProjectSalarySettings(projectId, state.salaryConfig, actor, db);
   const groups = ["salary", "equipment", "leader", "payments"];
   for (const costType of groups) {
     if (!Array.isArray(state[costType])) continue;
+    const incomingRows = state[costType]
+      .filter((item) => !isStoreImmutableCostSource(item.source))
+      .map((item) => ({ item, id: String(item.id || `${costType}-${randomUUID()}`) }));
+    const incomingIds = [...new Set(incomingRows.map((row) => row.id))];
+    // id là khoá chính phẳng: nếu id trùng bản ghi của dự án/loại chi phí khác thì
+    // ON CONFLICT sẽ sửa nhầm phạm vi khác. Chặn trước khi xoá/ghi và trả 409 để
+    // client tải lại, thay vì âm thầm tạo dữ liệu chéo dự án.
+    if (incomingIds.length) {
+      const collisions = await db.query(
+        `SELECT id FROM project_cost_records
+          WHERE id = ANY($1::text[])
+            AND (project_id <> $2 OR cost_type <> $3)
+          LIMIT 1`,
+        [incomingIds, projectId, costType],
+      );
+      if (collisions.rowCount) {
+        const error = new Error("Mã chi phí đã thuộc dự án hoặc loại chi phí khác; vui lòng tải lại dữ liệu trước khi lưu.");
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+    // Chỉ xoá bản ghi THỰC SỰ vắng mặt trong payload; bản ghi còn trong payload
+    // được upsert nên giữ nguyên created_at/created_by. Mảng rỗng = người dùng xoá
+    // hết nhóm (ANY('{}') là false nên NOT(...) là true, như hành vi cũ).
     await db.query(
-      "DELETE FROM project_cost_records WHERE project_id = $1 AND cost_type = $2 AND NOT (COALESCE(payload->>'source', 'manual') = ANY($3::text[]))",
-      [projectId, costType, STORE_IMMUTABLE_COST_SOURCES],
+      `DELETE FROM project_cost_records
+        WHERE project_id = $1
+          AND cost_type = $2
+          AND NOT (COALESCE(payload->>'source', 'manual') = ANY($3::text[]))
+          AND NOT (id = ANY($4::text[]))`,
+      [projectId, costType, STORE_IMMUTABLE_COST_SOURCES, incomingIds],
     );
-    for (const item of state[costType]) {
-      if (isStoreImmutableCostSource(item.source)) continue;
-      const id = String(item.id || `${costType}-${randomUUID()}`);
+    for (const { item, id } of incomingRows) {
       await db.query(
         `INSERT INTO project_cost_records (
            id, project_id, cost_type, month, title, description, status, amount, payload, created_by, updated_at
@@ -13747,7 +13798,25 @@ async function syncCostStateTables(projectId, state = {}, actor = null, db = poo
              status = EXCLUDED.status,
              amount = EXCLUDED.amount,
              payload = EXCLUDED.payload,
-             updated_at = NOW()`,
+             updated_at = NOW()
+         WHERE project_cost_records.project_id = EXCLUDED.project_id
+           AND project_cost_records.cost_type = EXCLUDED.cost_type
+           AND NOT (COALESCE(project_cost_records.payload->>'source', '') = ANY($11::text[]))
+           AND (
+             project_cost_records.month,
+             project_cost_records.title,
+             project_cost_records.description,
+             project_cost_records.status,
+             project_cost_records.amount,
+             project_cost_records.payload - 'createdAt' - 'updatedAt'
+           ) IS DISTINCT FROM (
+             EXCLUDED.month,
+             EXCLUDED.title,
+             EXCLUDED.description,
+             EXCLUDED.status,
+             EXCLUDED.amount,
+             EXCLUDED.payload - 'createdAt' - 'updatedAt'
+           )`,
         [
           id,
           projectId,
@@ -13759,6 +13828,7 @@ async function syncCostStateTables(projectId, state = {}, actor = null, db = poo
           getCostRecordAmount(item),
           JSON.stringify({ ...item, id }),
           actor?.id || "",
+          STORE_IMMUTABLE_COST_SOURCES,
         ],
       );
     }
@@ -16577,15 +16647,15 @@ async function invalidateAttendanceDraftPayroll(projectId, workDates = []) {
   );
 }
 
-async function invalidateAllAttendanceDraftPayroll(projectId) {
-  await pool.query(
+async function invalidateAllAttendanceDraftPayroll(projectId, db = pool) {
+  await db.query(
     `DELETE FROM project_cost_records
       WHERE project_id = $1
         AND cost_type = 'salary'
         AND payload->>'source' = 'attendance_draft'`,
     [projectId],
   );
-  await pool.query(
+  await db.query(
     "DELETE FROM salary_periods WHERE project_id = $1 AND source = 'attendance_draft'",
     [projectId],
   );

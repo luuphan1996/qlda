@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-04: Duyệt vá luồng Chi phí cũ trước khi deploy thêm nhanh ngày
+- Người dùng trả lời “duyệt” cho ba điểm: mở/xem không tự ghi cache lên backend; chỉ làm mới lương nháp khi cấu hình thực sự đổi; lưu chi phí giữ người/ngày tạo, chỉ xóa dòng bị bỏ.
+- Không đổi công thức tiền, quyền, quy trình duyệt, schema hoặc dependency. Luồng cấu hình/lương nháp phải rollback cùng transaction nếu lưu chi phí lỗi.
+- Kiểm trên DB thử hiện hữu; ghi dùng fixture và dọn, không kiểm ghi production. PR #29 đã merge main10829e2, production vẫn8d39bae; bản vá cần PR riêng, không tự merge hoặc gia hạn chốt production.
+
 ## Thêm nhanh công tác phí từ chấm công — duyệt xuất bản
 - Người dùng duyệt chọn nhanh ngày có check-in đúng người/dự án, chọn mức và xác nhận trước khi thêm; không mặc định chấm công là được hưởng công tác phí, không tự lưu/gửi duyệt, giữ nhập tay.
 - Sau test40280 người dùng nói “ổn rồi push nhé”: được push/mở PR, không được merge/deploy. Giữ PR nháp vì đối soát fingerprint sau cleanup còn thất bại; không dùng việc chấp nhận UI để kết luận toàn bộ kiểm thử đạt.

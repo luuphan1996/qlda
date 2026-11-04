@@ -1,9 +1,14 @@
 # Kế hoạch
 
+## Vá Chi phí tự ghi khi mở — 04/11/2026
+- Người dùng duyệt ba điểm: mở chỉ đọc server; cấu hình thật sự đổi mới làm mới lương nháp; upsert giữ ngày/người tạo và chỉ xóa dòng thực sự bị bỏ.
+- Đã tích hợp frontend/backend vào `fix/cost-read-no-write` từ main PR #29 (`10829e2`), source cuối `9625f4d`. Architect chạy lại240 assertion thật trên40280:23ghi/85thêmngày/55Cấu hình/24API+53UIphiếu bị từ chối; toàn row/metadata sáu bảng không đổi trong ca chỉ xem/thêm vào form. Cú pháp/typecheck/diff-check đạt.
+- Review độc lập không có blocker trong ba điểm. Architect tái hiện/vá thêm nháp lương hiển thị lại từ JSONB cũ, đúng phạm vi làm mới lương nháp; ca đọc lại đã đạt. Accepted cho40280; đang xuất bản PR vá, chờ người dùng merge, chưa deploy. Production vẫn sạch ở `8d39bae`. Biên bản `contexte/chi-phi-khong-tu-ghi.md`.
+
 ## Thêm nhanh công tác phí theo chấm công
 - Người dùng duyệt phương án, đã test40280 và xác nhận “ổn rồi push nhé”. API suggest theo mã NV/dự án + UI chọn tháng/mức/ngày, ghép khoảng liên tục, cảnh báo trùng/thiếu giờ ra; không tự tạo phiếu hoặc gửi duyệt.
-- 84 assertion API/browser đạt trước finally, nhưng lệnh tổng thể exit1 do đối soát fingerprint sau cleanup chưa khớp. Đã thấy PUT cost-store từ loadCostStore cũ, chưa chốt nguyên nhân/trường đổi; không tuyên bố nghiệm thu đầy đủ. Typecheck/cú pháp/diff-check exit0.
-- Xuất bản nhánh `feature/them-nhanh-cong-tac-phi` với PR nháp, chưa merge/deploy; chi tiết/ledger `contexte/them-nhanh-cong-tac-phi.md`.
+- Trước bản vá:84 assertion API/browser đạt trước finally nhưng lệnh exit1 do fingerprint sau cleanup khác; đã khoanh luồng loadCostStore tự PUT. Sau vá `9ad82e7`:85 kiểm đầy đủ exit0, sáu bảng cả metadata không đổi; biên bản `contexte/chi-phi-khong-tu-ghi.md`.
+- PR #29 đã merge main `10829e2`, chưa deploy production. Bản vá nền trên nhánh riêng `fix/cost-read-no-write`, đang chờ review/xuất bản PR bổ sung.
 
 ## Sửa công tác phí bị từ chối — 04/11/2026
 - Người dùng: phiếu công tác phí bị từ chối chỉ có nút Xóa. Chốt: người lập, PM dự án, Admin dự án/BLĐ được Sửa; sửa xong gửi lại từ bước PM. Admin/BLĐ vẫn giữ Xóa.

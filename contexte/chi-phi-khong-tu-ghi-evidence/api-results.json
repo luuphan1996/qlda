@@ -1,0 +1,342 @@
+[
+  {
+    "label": "Không ghi đè chấm công đã có",
+    "pass": true
+  },
+  {
+    "label": "owner được lấy gợi ý đúng người",
+    "pass": true
+  },
+  {
+    "label": "owner chỉ có ngày5,6,8 không vắng7",
+    "pass": true
+  },
+  {
+    "label": "owner cảnh báo chưa chấm ra",
+    "pass": true
+  },
+  {
+    "label": "owner cảnh báo phiếu nháp trùng ngày6",
+    "pass": true
+  },
+  {
+    "label": "owner không trả dữ liệu cá nhân không cần",
+    "pass": true
+  },
+  {
+    "label": "pa được lấy gợi ý đúng người",
+    "pass": true
+  },
+  {
+    "label": "pa chỉ có ngày5,6,8 không vắng7",
+    "pass": true
+  },
+  {
+    "label": "pa cảnh báo chưa chấm ra",
+    "pass": true
+  },
+  {
+    "label": "pa cảnh báo phiếu nháp trùng ngày6",
+    "pass": true
+  },
+  {
+    "label": "pa không trả dữ liệu cá nhân không cần",
+    "pass": true
+  },
+  {
+    "label": "bld được lấy gợi ý đúng người",
+    "pass": true
+  },
+  {
+    "label": "bld chỉ có ngày5,6,8 không vắng7",
+    "pass": true
+  },
+  {
+    "label": "bld cảnh báo chưa chấm ra",
+    "pass": true
+  },
+  {
+    "label": "bld cảnh báo phiếu nháp trùng ngày6",
+    "pass": true
+  },
+  {
+    "label": "bld không trả dữ liệu cá nhân không cần",
+    "pass": true
+  },
+  {
+    "label": "pm được lấy gợi ý đúng người",
+    "pass": true
+  },
+  {
+    "label": "pm chỉ có ngày5,6,8 không vắng7",
+    "pass": true
+  },
+  {
+    "label": "pm cảnh báo chưa chấm ra",
+    "pass": true
+  },
+  {
+    "label": "pm cảnh báo phiếu nháp trùng ngày6",
+    "pass": true
+  },
+  {
+    "label": "pm không trả dữ liệu cá nhân không cần",
+    "pass": true
+  },
+  {
+    "label": "Không tự báo trùng phiếu đang sửa",
+    "pass": true
+  },
+  {
+    "label": "Nhận mã NV trong ngoặc",
+    "pass": true
+  },
+  {
+    "label": "Không ghép tên thuần thiếu mã",
+    "pass": true
+  },
+  {
+    "label": "Leader không được xem chấm công người khác",
+    "pass": true
+  },
+  {
+    "label": "Leader ngoài dự án bị chặn",
+    "pass": true
+  },
+  {
+    "label": "Admin hệ thống không có quyền nghiệp vụ",
+    "pass": true
+  },
+  {
+    "label": "Ẩn danh401",
+    "pass": true
+  },
+  {
+    "label": "Validate ngày/tham số leaderId=NV061&from=2026-02-30&to=2026-03-01",
+    "pass": true
+  },
+  {
+    "label": "Validate ngày/tham số leaderId=NV061&from=2026-10-01&to=2026-11-02",
+    "pass": true
+  },
+  {
+    "label": "Validate ngày/tham số from=2026-10-01&to=2026-10-31",
+    "pass": true
+  },
+  {
+    "label": "Nguồn chưa đồng bộ: không coi là ngày vắng",
+    "pass": true
+  },
+  {
+    "label": "Form chọn đúng mã nhân viên pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Phải chọn mức trước khi tải pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Gợi ý từ API thật pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Không gợi ý ngày vắng7 pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Ngày đã có phiếu khác không chọn sẵn pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Có cảnh báo thiếu giờ ra/trùng pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Ghép5–6 và8, không bù7 pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Đúng3 ngày ×150000 pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Thêm ngày không đóng form pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Bấm thêm lần2 không trùng pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Đổi tháng xóa chọn cũ pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Không JS error pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Không tự lưu/gửi duyệt pa-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Form chọn đúng mã nhân viên owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Phải chọn mức trước khi tải owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Gợi ý từ API thật owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Không gợi ý ngày vắng7 owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Ngày đã có phiếu khác không chọn sẵn owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Có cảnh báo thiếu giờ ra/trùng owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Ghép5–6 và8, không bù7 owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Đúng3 ngày ×150000 owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Thêm ngày không đóng form owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Bấm thêm lần2 không trùng owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Đổi tháng xóa chọn cũ owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Không JS error owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Không tự lưu/gửi duyệt owner-new-390",
+    "pass": true
+  },
+  {
+    "label": "Form chọn đúng mã nhân viên pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Phải chọn mức trước khi tải pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Gợi ý từ API thật pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Không gợi ý ngày vắng7 pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Ngày đã có phiếu khác không chọn sẵn pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Có cảnh báo thiếu giờ ra/trùng pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Ghép5–6 và8, không bù7 pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Đúng3 ngày ×150000 pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Thêm ngày không đóng form pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Bấm thêm lần2 không trùng pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Đổi tháng xóa chọn cũ pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Không JS error pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Không tự lưu/gửi duyệt pm-classic-1280",
+    "pass": true
+  },
+  {
+    "label": "Form chọn đúng mã nhân viên bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Phải chọn mức trước khi tải bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Gợi ý từ API thật bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Không gợi ý ngày vắng7 bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Ngày đã có phiếu khác không chọn sẵn bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Có cảnh báo thiếu giờ ra/trùng bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Ghép5–6 và8, không bù7 bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Đúng3 ngày ×150000 bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Thêm ngày không đóng form bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Bấm thêm lần2 không trùng bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Đổi tháng xóa chọn cũ bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Không JS error bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Không tự lưu/gửi duyệt bld-new-1280",
+    "pass": true
+  },
+  {
+    "label": "Giữ nguyên toàn bộ dữ liệu và metadata sáu bảng sau dọn fixture",
+    "pass": true
+  }
+]

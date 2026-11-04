@@ -17214,67 +17214,48 @@ async function saveSalaryConfig() {
 
 async function loadCostStore(projectId = selectedProjectId, { includeRequests = true } = {}) {
   if (!projectId) return;
-  const localStore = readCostStore(projectId);
-  try {
-    const [remote, travelRequests, paymentRequests] = await Promise.all([
-      requestJson(`${API_BASE_URL}/${projectId}/cost-store`),
-      includeRequests ? requestJson(`${API_BASE_URL}/${projectId}/travel-cost-requests`) : Promise.resolve(null),
-      includeRequests ? requestJson(`${API_BASE_URL}/${projectId}/payment-requests`) : Promise.resolve(null),
-    ]);
-    assertActiveProjectLoad(projectId);
-    // Server là nguồn chuẩn. Nếu bản cục bộ có dòng mới hơn (theo updatedAt) mà
-    // server chưa có, tự động hợp nhất và đẩy thẳng lên server — không hỏi lại
-    // người dùng và không giữ bản cục bộ làm nguồn hiển thị.
-    const serverStore = normalizeCostStore({ ...(remote.state || {}), projectId });
-    // Cache cũ không có dấu nguồn hoặc mang ID dự án khác tuyệt đối không được
-    // hợp nhất. Server là nguồn chuẩn; bỏ cache không xác định giúp tự làm sạch
-    // các trình duyệt từng bị lẫn dữ liệu giữa hai dự án.
-    const trustedLocalStore = localStore.projectId === projectId
-      ? localStore
-      : normalizeCostStore({ projectId });
-    const remoteStore = projectStartupGate ? serverStore : mergeCostStores(trustedLocalStore, serverStore);
-    remoteStore.projectId = projectId;
-    localStorage.removeItem(getCostRecoveryKey(projectId));
-    // Đẩy bản hợp nhất lên server chỉ khi actor có quyền ghi cost-store (PM/Admin/BLĐ).
-    // Leader chỉ được tạo thanh toán/công tác phí qua route riêng (đã làm ở trên),
-    // không có quyền PUT cost-store — trước đây cứ có lệch là gọi thẳng, khiến
-    // Leader vừa tạo thanh toán thành công lại thấy lỗi quyền ở bước đồng bộ này.
-    if (JSON.stringify(remoteStore) !== JSON.stringify(serverStore) && isCurrentUserProjectManager()) {
-      await persistCostStoreToServer(remoteStore, projectId);
-    }
-    // Người dùng có thể đổi dự án trong lúc chờ bước hợp nhất ở trên. Không được
-    // commit dữ liệu của dự án cũ vào cache/UI của dự án vừa mở.
-    assertActiveProjectLoad(projectId);
-    if (Array.isArray(travelRequests)) remoteStore.leader = travelRequests.map((record) => ({
-      ...(record.payload || {}),
-      id: record.id,
-      month: record.month || record.payload?.month || "",
-      title: record.title || record.payload?.title || "",
-      status: record.status || record.payload?.status || "draft",
-      amount: Number(record.amount || 0),
-      createdAt: record.createdAt || record.payload?.createdAt,
-      updatedAt: record.updatedAt || record.payload?.updatedAt,
-      projectId: record.projectId || projectId,
-    }));
-    if (Array.isArray(paymentRequests)) remoteStore.payments = paymentRequests.map((record) => ({
-      ...(record.payload || {}),
-      id: record.id,
-      month: record.month || record.payload?.month || "",
-      title: record.title || record.payload?.title || "",
-      status: record.status || record.payload?.status || "draft",
-      amount: Number(record.amount || 0),
-      createdAt: record.createdAt || record.payload?.createdAt,
-      updatedAt: record.updatedAt || record.payload?.updatedAt,
-      projectId: record.projectId || projectId,
-    }));
-    costStoreSyncing = true;
-    await writeCostStore(remoteStore, { sync: false, projectId });
-    assertActiveProjectLoad(projectId);
-    loadedCostStoreProjectId = projectId;
-    return remoteStore;
-  } finally {
-    costStoreSyncing = false;
-  }
+  const [remote, travelRequests, paymentRequests] = await Promise.all([
+    requestJson(`${API_BASE_URL}/${projectId}/cost-store`),
+    includeRequests ? requestJson(`${API_BASE_URL}/${projectId}/travel-cost-requests`) : Promise.resolve(null),
+    includeRequests ? requestJson(`${API_BASE_URL}/${projectId}/payment-requests`) : Promise.resolve(null),
+  ]);
+  assertActiveProjectLoad(projectId);
+  // Server là nguồn chuẩn. Mở tab Chi phí chỉ ĐỌC: không hợp nhất bản đệm cục bộ
+  // (dễ mang dữ liệu cũ/khác dự án) và không tự PUT cost-store. Mọi thay đổi chỉ
+  // lên server khi người dùng bấm Lưu.
+  const remoteStore = normalizeCostStore({ ...(remote.state || {}), projectId });
+  remoteStore.projectId = projectId;
+  // Người dùng có thể đổi dự án trong lúc chờ request. Không được commit dữ liệu
+  // của dự án cũ vào cache/UI của dự án vừa mở.
+  assertActiveProjectLoad(projectId);
+  if (Array.isArray(travelRequests)) remoteStore.leader = travelRequests.map((record) => ({
+    ...(record.payload || {}),
+    id: record.id,
+    month: record.month || record.payload?.month || "",
+    title: record.title || record.payload?.title || "",
+    status: record.status || record.payload?.status || "draft",
+    amount: Number(record.amount || 0),
+    createdAt: record.createdAt || record.payload?.createdAt,
+    updatedAt: record.updatedAt || record.payload?.updatedAt,
+    projectId: record.projectId || projectId,
+  }));
+  if (Array.isArray(paymentRequests)) remoteStore.payments = paymentRequests.map((record) => ({
+    ...(record.payload || {}),
+    id: record.id,
+    month: record.month || record.payload?.month || "",
+    title: record.title || record.payload?.title || "",
+    status: record.status || record.payload?.status || "draft",
+    amount: Number(record.amount || 0),
+    createdAt: record.createdAt || record.payload?.createdAt,
+    updatedAt: record.updatedAt || record.payload?.updatedAt,
+    projectId: record.projectId || projectId,
+  }));
+  // Chỉ cập nhật bản đệm cục bộ để render (không sync). Không xoá bản nháp khôi
+  // phục: có thể còn thay đổi chưa lưu của người dùng.
+  await writeCostStore(remoteStore, { sync: false, projectId });
+  assertActiveProjectLoad(projectId);
+  loadedCostStoreProjectId = projectId;
+  return remoteStore;
 }
 
 async function loadActiveCostTabData(projectId = selectedProjectId) {
