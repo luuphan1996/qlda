@@ -1,5 +1,8 @@
 # Kế hoạch
 
+## Xuất Excel chấm công TKDA cho Admin dự án/BLĐ — 04/11/2026
+- ✅ accepted_for_preview 40280; nhánh `feature/xuat-cham-cong-admin`, chưa push/production. Nguồn giờ/địa điểm in-out là API chấm công ngoài (không có trong DB). Kiểm 31 API + 110 UI + 55 hồi quy Cấu hình gọn trên preview gộp `ca0d2bf`. Chi tiết `contexte/xuat-cham-cong-admin.md`.
+
 ## Chứng từ thanh toán không bắt buộc — 02/11/2026
 - ✅ Accepted trên stack40480/DB37832, base `ea8c432`; user đã duyệt phạm vi và yêu cầu push nhánh `fix/thanh-toan-file-tuy-chon`, chưa duyệt deploy.
 - Worker backend `58eee8e` → `48f7dbd`, UI/hướng dẫn `88dfe7c` → `5295c86`; Architect review/tích hợp, sửa thêm bảo toàn lifecycle missing/lost sau khi tái hiện FAIL ở luồng sync cũ.
