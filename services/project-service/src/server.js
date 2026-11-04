@@ -12794,6 +12794,12 @@ async function hydrateCostStateFromTables(projectId, state) {
     const tableItems = records.rows
       .filter((row) => row.cost_type === group)
       .map((row) => costRecordRowToStateItem(row));
+    // Nháp lương là dữ liệu dẫn xuất từ bảng chuẩn. Sau invalidate, không để
+    // bản sao JSONB đã cũ làm sống lại dòng attendance_draft không còn trong DB.
+    if (group === "salary" && Array.isArray(state[group])) {
+      const draftIds = new Set(tableItems.filter((item) => item.source === "attendance_draft").map((item) => String(item.id || "")));
+      state[group] = state[group].filter((item) => item.source !== "attendance_draft" || draftIds.has(String(item.id || "")));
+    }
     if (!Array.isArray(state[group]) || !state[group].length) {
       state[group] = tableItems;
     } else {
