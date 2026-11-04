@@ -12314,6 +12314,187 @@ async function fetchCheckinAttendance(project, searchParams = new URLSearchParam
   }
 }
 
+// ===== Xuất Excel chấm công phòng TKDA =====
+// Giờ vào/ra và địa điểm in-out KHÔNG nằm trong DB của project-service, chỉ có ở
+// API chấm công ngoài. Endpoint export vì vậy đọc thẳng API rồi lọc theo phòng,
+// không đồng bộ hay lưu lại dữ liệu cá nhân.
+const ATTENDANCE_EXPORT_DEPARTMENT_KEYS = new Set([
+  "triển khai dự án số hóa",
+  "triển khai dự án số hoá",
+  "tkda",
+]);
+const ATTENDANCE_EXPORT_MAX_DAYS = 31;
+const ATTENDANCE_EXPORT_PAGE_SIZE = 500;
+const ATTENDANCE_EXPORT_MAX_PAGES = 60;
+const ATTENDANCE_EXPORT_COLUMNS = ["Ngày", "Họ tên", "Dự án chấm", "Địa điểm in", "Địa điểm out", "Giờ in", "Giờ out"];
+
+function normalizeDepartmentKey(value = "") {
+  return String(value || "")
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("vi");
+}
+
+function isTkdaDepartment(value = "") {
+  return ATTENDANCE_EXPORT_DEPARTMENT_KEYS.has(normalizeDepartmentKey(value));
+}
+
+function parseIsoDateOnly(value = "") {
+  const match = String(value || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date;
+}
+
+function attendanceExportRangeError(from = "", to = "") {
+  if (!from || !to) return "Thiếu tham số from và to (định dạng YYYY-MM-DD).";
+  const fromDate = parseIsoDateOnly(from);
+  const toDate = parseIsoDateOnly(to);
+  if (!fromDate || !toDate) return "Ngày không hợp lệ: from và to phải đúng định dạng YYYY-MM-DD.";
+  if (fromDate > toDate) return "Ngày bắt đầu (from) phải nhỏ hơn hoặc bằng ngày kết thúc (to).";
+  const days = Math.round((toDate.getTime() - fromDate.getTime()) / 86400000) + 1;
+  if (days > ATTENDANCE_EXPORT_MAX_DAYS) {
+    return `Khoảng ngày tối đa ${ATTENDANCE_EXPORT_MAX_DAYS} ngày (đang chọn ${days} ngày). Vui lòng thu hẹp khoảng ngày.`;
+  }
+  return "";
+}
+
+/**
+ * Lấy toàn bộ dòng chấm công trong khoảng ngày, phân trang tuần tự tới khi hết.
+ * Giữ nguyên hành vi của fetchCheckinAttendance (dùng cho màn chấm công dự án),
+ * chỉ thêm vòng lặp trang và mã dự án tuỳ chọn.
+ */
+async function fetchCheckinAttendanceRange({ from, to, projectCode = "" } = {}) {
+  if (!checkinApiKey) {
+    const error = new Error("Chưa cấu hình CHECKIN_API_KEY cho project-service nên không lấy được dữ liệu chấm công.");
+    error.statusCode = 503;
+    throw error;
+  }
+  const rows = [];
+  for (let page = 1; page <= ATTENDANCE_EXPORT_MAX_PAGES; page += 1) {
+    const query = new URLSearchParams({
+      from,
+      to,
+      page: String(page),
+      limit: String(ATTENDANCE_EXPORT_PAGE_SIZE),
+    });
+    if (projectCode) query.set("projectCode", projectCode);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      let response;
+      try {
+        response = await fetch(`${checkinApiUrl}?${query.toString()}`, {
+          headers: { "X-API-Key": checkinApiKey },
+          signal: controller.signal,
+        });
+      } catch (error) {
+        const detail = error?.name === "AbortError" ? "quá thời gian chờ 15 giây" : (error?.cause?.code || error?.message || "không kết nối được");
+        const upstreamError = new Error(`Không kết nối được API chấm công (${detail}). Vui lòng thử lại hoặc báo quản trị kiểm tra CHECKIN_API_URL.`);
+        upstreamError.statusCode = 502;
+        throw upstreamError;
+      }
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const upstreamError = new Error(body.error || body.message || `API chấm công trả lỗi ${response.status}`);
+        upstreamError.statusCode = 502;
+        throw upstreamError;
+      }
+      const sourceRows = Array.isArray(body.data) ? body.data.map(normalizeApiAttendanceRow) : [];
+      rows.push(...sourceRows);
+      const pagination = body.pagination || body.paging || {};
+      const totalPages = Number(pagination.totalPages ?? pagination.total_pages ?? 0);
+      const total = Number(pagination.total ?? 0);
+      if (totalPages > 0 && page >= totalPages) return rows;
+      if (!(totalPages > 0) && total > 0 && rows.length >= total) return rows;
+      if (sourceRows.length < ATTENDANCE_EXPORT_PAGE_SIZE) return rows;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  const error = new Error(
+    `Dữ liệu chấm công vượt ${ATTENDANCE_EXPORT_MAX_PAGES * ATTENDANCE_EXPORT_PAGE_SIZE} dòng. Vui lòng thu hẹp khoảng ngày hoặc chọn một dự án.`,
+  );
+  error.statusCode = 400;
+  throw error;
+}
+
+async function sendAttendanceCheckinExport(res, searchParams, actor, req) {
+  if (!isCostAdmin(actor)) {
+    sendJson(res, 403, { error: "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xuất Excel chấm công phòng TKDA." });
+    return;
+  }
+
+  const from = cleanText(searchParams.get("from"));
+  const to = cleanText(searchParams.get("to"));
+  const rangeError = attendanceExportRangeError(from, to);
+  if (rangeError) {
+    sendJson(res, 400, { error: rangeError });
+    return;
+  }
+
+  const requestedProjectId = cleanText(searchParams.get("projectId"));
+  let project = null;
+  if (requestedProjectId) {
+    if (!isUuid(requestedProjectId)) {
+      sendJson(res, 400, { error: "projectId không hợp lệ." });
+      return;
+    }
+    project = await getProjectRow(requestedProjectId);
+    if (!project) {
+      sendJson(res, 404, { error: "Không tìm thấy dự án" });
+      return;
+    }
+    if (!cleanText(project.project_code)) {
+      sendJson(res, 400, { error: "Dự án chưa có mã dự án nên không lọc được dữ liệu chấm công." });
+      return;
+    }
+  }
+  const projectCode = project ? cleanText(project.project_code) : "";
+
+  const apiRows = await fetchCheckinAttendanceRange({ from, to, projectCode });
+  const exportRows = apiRows
+    .filter((row) => isTkdaDepartment(row.department))
+    .sort((left, right) => {
+      if (left.date !== right.date) return left.date < right.date ? -1 : 1;
+      const byName = left.fullName.localeCompare(right.fullName, "vi");
+      if (byName !== 0) return byName;
+      return String(left.checkIn || "").localeCompare(String(right.checkIn || ""), "vi");
+    })
+    .map((row) => [
+      formatDdMmYyyy(row.date),
+      row.fullName,
+      row.project.name || row.project.code,
+      row.resolvedAddress,
+      row.resolvedAddress,
+      row.checkIn,
+      row.checkOut,
+    ]);
+
+  const safeProjectCode = projectCode.replace(/[^\w.-]+/g, "_");
+  const filename = `cham-cong-tkda_${from}_${to}${safeProjectCode ? `_${safeProjectCode}` : ""}.xlsx`;
+  res.setHeader("X-Export-Row-Count", String(exportRows.length));
+  await sendWorkbookXlsx(res, filename, [{
+    name: "Chấm công",
+    rows: [ATTENDANCE_EXPORT_COLUMNS, ...exportRows],
+    cols: [{ wch: 12 }, { wch: 28 }, { wch: 26 }, { wch: 38 }, { wch: 38 }, { wch: 10 }, { wch: 10 }],
+    layout: "table",
+  }]);
+  await logAudit({
+    actor,
+    action: "export",
+    entityType: "attendance_checkin",
+    projectId: project ? project.id : null,
+    details: { from, to, projectId: requestedProjectId || "", rowCount: exportRows.length },
+    req,
+  });
+}
+
 function summarizeCheckinStaff(rows = []) {
   const byCode = new Map();
   rows.forEach((row) => {
@@ -20258,6 +20439,14 @@ async function handleRequest(req, res) {
       const actor = await getSessionUser(getBearerToken(req));
       const withSummary = ["1", "true"].includes(String(url.searchParams.get("summary") || "").toLowerCase());
       sendJson(res, 200, await listProjects(actor, { skipSummary: !withSummary }));
+      return;
+    }
+
+    // Xuất Excel chấm công phòng TKDA: giờ/địa điểm in-out chỉ có ở API chấm
+    // công ngoài nên route đọc thẳng API (không đọc DB), lọc theo phòng rồi trả
+    // file .xlsx. Đặt TRƯỚC route '/projects/:id' để "exports" không bị hiểu là id.
+    if (parts[0] === "projects" && parts[1] === "exports" && parts[2] === "attendance-checkin" && !parts[3] && req.method === "GET") {
+      await sendAttendanceCheckinExport(res, url.searchParams, actor, req);
       return;
     }
 
