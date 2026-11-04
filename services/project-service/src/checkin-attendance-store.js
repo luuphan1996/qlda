@@ -159,7 +159,8 @@ const UPSERT_COLUMNS = [
 
 const UPSERT_SET = `${UPSERT_COLUMNS.map((column) => `${column} = EXCLUDED.${column}`).join(", ")}, synced_at = NOW()`;
 
-const RUN_COLUMNS = "id, trigger, status, started_at, finished_at, rows_upserted, rows_deleted, error, date_from, date_to";
+// date_from/date_to trả chuỗi để pg không đổi DATE thành Date (lệch múi giờ khi JSON hóa).
+const RUN_COLUMNS = "id, trigger, status, started_at, finished_at, rows_upserted, rows_deleted, error, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to";
 
 function toText(value) {
   return String(value == null ? "" : value);
@@ -489,6 +490,20 @@ function createCheckinStore({
             unique.set(naturalKey(row), row);
           }
           dayRows = [...unique.values()];
+
+          // An toàn dữ liệu: API trả 0 dòng cho ngày mà DB đang có dữ liệu thì nhiều khả
+          // năng là lỗi tạm của nguồn (vẫn HTTP 200). Giữ nguyên dữ liệu cũ, đánh dấu
+          // ngày lỗi để màn xuất cảnh báo và có thể đồng bộ lại sau.
+          if (!dayRows.some((row) => row.workDate === date)) {
+            const existing = await client.query(
+              "SELECT count(*)::int AS n FROM attendance_checkin_daily WHERE work_date = $1",
+              [date],
+            );
+            const existingCount = Number(existing?.rows?.[0]?.n) || 0;
+            if (existingCount > 0) {
+              throw new Error(`API chấm công trả 0 dòng cho ngày ${date} trong khi đã lưu ${existingCount} dòng; giữ dữ liệu cũ, cần đồng bộ lại.`);
+            }
+          }
 
           let deleted = 0;
           await client.query("BEGIN");
