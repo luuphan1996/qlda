@@ -4162,6 +4162,7 @@ let selectedHcnsProjectRequest = null;
 let paymentApprovalTargetId = "";
 let paymentApprovalTargetKind = "payment";
 let paymentEditId = "";
+let leaderCostEditId = "";
 let costStoreSyncing = false;
 let loadedCostStoreProjectId = "";
 const ESTIMATE_CATEGORIES = [
@@ -17670,6 +17671,27 @@ function canCreatorReviseRejectedItem(item = {}) {
   return isReturnedFromPm(item) && canCreatePaymentCost() && ownsBusinessCostRequest(item);
 }
 
+// Phiếu công tác phí bị từ chối (PM hoặc Admin/BLĐ từ chối) được mở lại để sửa
+// cho người lập, PM dự án và Admin dự án/BLĐ. Nháp/chờ duyệt/đã duyệt giữ nguyên
+// hành vi cũ (nháp đi qua luồng tạo/sửa cũ, đã duyệt là bất biến).
+function canEditLeaderCostItem(item = {}) {
+  if (!item || item.status !== "rejected") return false;
+  if (isPaymentAdmin() || isPaymentPm()) return true;
+  return canCreateLeaderCost() && canViewPaymentItem(item, "leader") && ownsBusinessCostRequest(item);
+}
+
+// Cờ editedAfterReject do server ghi sau mỗi lần PATCH phiếu bị từ chối. Bản ghi
+// trong cost-store của web-admin được trải phẳng từ payload, nhưng vẫn đọc thêm
+// item.payload để không phụ thuộc vào cách đóng gói của từng endpoint.
+function isLeaderCostEditedAfterReject(item = {}) {
+  return item?.editedAfterReject === true || item?.payload?.editedAfterReject === true;
+}
+
+function getLeaderCostItemStatusLabel(item = {}) {
+  if (item?.status === "rejected" && isLeaderCostEditedAfterReject(item)) return "Đã sửa, chờ gửi lại";
+  return getLeaderCostStatusLabel(item?.status);
+}
+
 function getLeaderCostStatusLabel(status = "") {
   return getPaymentStatusLabel(status);
 }
@@ -17697,6 +17719,9 @@ function canRejectLeaderCostItem(item = {}) {
 
 function canSubmitLeaderCostItem(item = {}) {
   if (!item || item.status === "approved") return false;
+  // Phiếu đã sửa sau từ chối: người có quyền sửa được gửi lại từ bước PM, kể cả
+  // khi họ chỉ bấm "Lưu" trước đó.
+  if (item.status === "rejected" && isLeaderCostEditedAfterReject(item) && canEditLeaderCostItem(item)) return true;
   if (isPaymentPm()) return item.status === "draft";
   return canCreateLeaderCost() && canViewPaymentItem(item) && (item.status === "draft" || canCreatorReviseRejectedItem(item));
 }
@@ -18164,13 +18189,14 @@ function renderLeaderCosts() {
   }
   list.innerHTML = items.map((item, index) => {
     const amount = getLeaderCostAmount(item);
-    const statusLabel = getLeaderCostStatusLabel(item.status);
+    const statusLabel = getLeaderCostItemStatusLabel(item);
     const statusClass = getLeaderCostStatusClass(item.status);
     const dayCount = getLeaderCostDays(item);
     const range = getLeaderCostRange(item);
     const lineCount = Array.isArray(item.lines) ? item.lines.length : 1;
     const canApprove = canApproveLeaderCostItem(item);
     const canDelete = canDeleteCostRequest(item);
+    const canEdit = canEditLeaderCostItem(item);
     const canAdminApprove = canAdminApproveLeaderCost(item);
     const approveTitle = canAdminApprove ? "Admin dự án/BLĐ duyệt cuối và gán dự toán" : "PM duyệt";
     const approveButton = canApprove
@@ -18197,6 +18223,7 @@ function renderLeaderCosts() {
             ${canSubmitLeaderCostItem(item) ? `<button class="icon-button" data-cost-action="submit-leader" data-id="${item.id}" title="Gửi duyệt">↗</button>` : ""}
             ${approveButton}
             ${canRejectLeaderCostItem(item) ? `<button class="icon-button danger" data-cost-action="reject-leader" data-id="${item.id}" title="Từ chối">×</button>` : ""}
+            ${canEdit ? `<button class="icon-button" data-cost-action="edit-leader" data-id="${item.id}" title="Sửa phiếu bị từ chối">✎</button>` : ""}
             ${canDelete ? `<button class="icon-button danger" data-cost-action="delete-leader" data-id="${item.id}" title="Xóa phiếu ${item.status === "approved" ? "đã duyệt" : "bị từ chối"}">🗑</button>` : ""}
           </div>
         </td>
@@ -20023,23 +20050,120 @@ function addLeaderExcludedDate() {
   if (input) input.value = "";
 }
 
-async function openLeaderCostModal() {
+// UI riêng cho luồng sửa phiếu bị từ chối (hộp lý do + nút "Lưu") được tạo bằng
+// DOM API để index.html chỉ cần bump phiên bản app.js.
+function ensureLeaderCostEditorUi() {
+  const form = document.querySelector("#leaderCostForm");
+  if (!form) return;
+  const submitBtn = form.querySelector("button[type='submit']");
+  if (submitBtn && !submitBtn.id) submitBtn.id = "submitLeaderCostBtn";
+  const body = form.querySelector(".leader-cost-modal-body");
+  if (body && !form.querySelector("#leaderCostRejectNote")) {
+    const note = document.createElement("div");
+    note.id = "leaderCostRejectNote";
+    note.className = "modal-field leader-cost-wide is-hidden";
+    const label = document.createElement("strong");
+    label.textContent = "Lý do từ chối";
+    const text = document.createElement("p");
+    text.id = "leaderCostRejectNoteText";
+    text.className = "modal-hint";
+    note.append(label, text);
+    body.prepend(note);
+  }
+  const foot = form.querySelector(".app-modal-foot");
+  if (foot && submitBtn && !foot.querySelector("#saveLeaderCostOnlyBtn")) {
+    const saveOnly = document.createElement("button");
+    saveOnly.type = "button";
+    saveOnly.id = "saveLeaderCostOnlyBtn";
+    saveOnly.className = "ghost-button is-hidden";
+    saveOnly.textContent = "Lưu";
+    saveOnly.addEventListener("click", () => {
+      handleLeaderCostSubmit({ preventDefault() {} }, { submitAfterSave: false });
+    });
+    foot.insertBefore(saveOnly, submitBtn);
+  }
+}
+
+function setLeaderCostModalMode(editing = false) {
+  const form = document.querySelector("#leaderCostForm");
+  if (!form) return;
+  ensureLeaderCostEditorUi();
+  const title = document.querySelector("#leaderCostModal h4");
+  if (title) title.textContent = editing ? "Sửa công tác phí" : "Tạo yêu cầu công tác phí";
+  const card = document.querySelector("#leaderCostModal .app-modal-card");
+  if (card) card.setAttribute("aria-label", editing ? "Sửa công tác phí" : "Tạo yêu cầu công tác phí");
+  const statusField = form.querySelector("#leaderCostStatus")?.closest(".modal-field");
+  if (statusField) statusField.classList.toggle("is-hidden", editing);
+  form.querySelector("#leaderCostRejectNote")?.classList.toggle("is-hidden", !editing);
+  form.querySelector("#saveLeaderCostOnlyBtn")?.classList.toggle("is-hidden", !editing);
+  const submitBtn = form.querySelector("#submitLeaderCostBtn");
+  if (submitBtn) submitBtn.textContent = editing ? "Lưu & gửi duyệt" : "Tạo phiếu";
+}
+
+function fillLeaderCostForm(item = {}) {
+  const select = document.querySelector("#leaderCostName");
+  if (select) {
+    const leaderValue = String(item.leaderId || "").trim();
+    if (leaderValue && ![...select.options].some((option) => option.value === leaderValue)) {
+      const option = new Option(item.leaderName || leaderValue, leaderValue);
+      option.dataset.name = item.leaderName || leaderValue;
+      select.append(option);
+    }
+    if (leaderValue && [...select.options].some((option) => option.value === leaderValue)) select.value = leaderValue;
+  }
+  const note = document.querySelector("#leaderCostNote");
+  if (note) note.value = item.note || "";
+  const body = document.querySelector("#leaderCostLineRows");
+  if (body) {
+    body.innerHTML = "";
+    const lines = Array.isArray(item.lines) && item.lines.length ? item.lines : [{}];
+    lines.forEach((line) => addLeaderCostLine(line));
+  }
+  // Lý do từ chối là dữ liệu người dùng nhập: chỉ gán qua textContent.
+  const reasonText = document.querySelector("#leaderCostRejectNoteText");
+  if (reasonText) {
+    const reason = String(item.rejectReason || item.payload?.rejectReason || "").trim();
+    const by = String(item.rejectedByName || item.payload?.rejectedByName || "").trim();
+    reasonText.textContent = `Lý do từ chối: ${reason || "Không có ghi chú"}${by ? ` (bởi ${by})` : ""}`;
+  }
+}
+
+async function openLeaderCostModal(id = "") {
   const modal = document.querySelector("#leaderCostModal");
   if (!modal) return;
-  if (!canCreateLeaderCost()) {
+  const editId = String(id || "");
+  const editItem = editId ? readCostStore().leader.find((entry) => String(entry.id) === editId) : null;
+  if (editId && !editItem) {
+    Toast.error("Không tìm thấy phiếu công tác phí cần sửa.");
+    return;
+  }
+  if (editItem && !canEditLeaderCostItem(editItem)) {
+    alert("Chỉ người lập, PM dự án hoặc Admin dự án/BLĐ được sửa phiếu công tác phí bị từ chối.");
+    return;
+  }
+  if (!editItem && !canCreateLeaderCost()) {
     alert("Bạn không có quyền tạo công tác phí.");
     return;
   }
+  ensureLeaderCostEditorUi();
   if (selectedProjectId && !projectStaff.length) await loadProjectStaff(selectedProjectId).catch(() => {});
+  leaderCostEditId = editItem ? editId : "";
   populateLeaderCostLeaderOptions();
-  resetLeaderCostLines();
-  renderExcludedDateChips([]);
+  if (editItem) {
+    fillLeaderCostForm(editItem);
+  } else {
+    document.querySelector("#leaderCostForm")?.reset();
+    resetLeaderCostLines();
+    renderExcludedDateChips([]);
+  }
+  setLeaderCostModalMode(Boolean(editItem));
   modal.classList.remove("is-hidden");
   Anim.modalIn(modal.querySelector(".app-modal-card"));
   setTimeout(() => document.querySelector("#leaderCostName")?.focus(), 80);
 }
 
 function closeLeaderCostModal() {
+  leaderCostEditId = "";
   document.querySelector("#leaderCostModal")?.classList.add("is-hidden");
 }
 
@@ -20739,7 +20863,7 @@ async function openCostDetail(kind, id, lineIndex = 0) {
     const item = store.leader.find((entry) => entry.id === id);
     if (!item) return;
     const amount = getLeaderCostAmount(item);
-    const statusLabel = getLeaderCostStatusLabel(item.status);
+    const statusLabel = getLeaderCostItemStatusLabel(item);
     const range = getLeaderCostRange(item);
     const lines = range.lines.map((line) => ({
       description: getLeaderLineDescription(line, true),
@@ -20950,40 +21074,73 @@ async function approvePaymentFromDetail() {
   }
 }
 
-async function handleLeaderCostSubmit(event) {
-  event.preventDefault();
-  const lines = collectLeaderCostLines();
-  if (!lines.length) throw new Error("Vui lòng nhập ít nhất một dòng công tác phí hợp lệ.");
-  const range = getLeaderCostRange({ lines });
-  const leaderSelect = document.querySelector("#leaderCostName");
-  const selectedLeaderOption = leaderSelect?.selectedOptions?.[0];
-  const requestedStatus = document.querySelector("#leaderCostStatus")?.value || "draft";
-  const item = {
-    month: getSelectedCostMonth(),
-    fromDate: range.fromDate,
-    toDate: range.toDate,
-    lines,
-    leaderId: leaderSelect?.value || "",
-    leaderName: selectedLeaderOption?.dataset.name || selectedLeaderOption?.textContent || "",
-    note: document.querySelector("#leaderCostNote")?.value.trim() || "",
-    status: "draft",
-  };
-  const saved = await requestJson(`${API_BASE_URL}/${selectedProjectId}/travel-cost-requests`, {
-    method: "POST",
-    body: JSON.stringify(item),
-  });
-  if (requestedStatus !== "draft") {
-    await requestJson(`${API_BASE_URL}/${selectedProjectId}/travel-cost-requests/${encodeURIComponent(saved.id)}/submit`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
+async function handleLeaderCostSubmit(event, options = {}) {
+  event?.preventDefault?.();
+  const editingId = leaderCostEditId;
+  const saveOnlyBtn = document.querySelector("#saveLeaderCostOnlyBtn");
+  const submitBtn = document.querySelector("#submitLeaderCostBtn") || event?.target?.querySelector?.("button[type='submit']");
+  const actionButton = options.submitAfterSave === false ? saveOnlyBtn : (event?.submitter || submitBtn);
+  if (actionButton?.disabled) return;
+  if (actionButton) {
+    actionButton.disabled = true;
+    actionButton.classList.add("is-loading");
   }
-  await loadCostStore(selectedProjectId);
-  event.target.reset();
-  resetLeaderCostLines();
-  closeLeaderCostModal();
-  renderCostModule();
-  Toast.success(requestedStatus === "draft" ? "Đã lưu nháp công tác phí trên hệ thống." : "Đã gửi công tác phí để duyệt.");
+  try {
+    const lines = collectLeaderCostLines();
+    if (!lines.length) throw new Error("Vui lòng nhập ít nhất một dòng công tác phí hợp lệ.");
+    const range = getLeaderCostRange({ lines });
+    const leaderSelect = document.querySelector("#leaderCostName");
+    const selectedLeaderOption = leaderSelect?.selectedOptions?.[0];
+    // Khi sửa: "Lưu" giữ phiếu ở rejected đã đánh dấu editedAfterReject, còn nút
+    // submit chính là "Lưu & gửi duyệt" nên luôn gửi lại ngay sau khi PATCH.
+    const requestedStatus = editingId
+      ? (options.submitAfterSave === false ? "draft" : "pending")
+      : (document.querySelector("#leaderCostStatus")?.value || "draft");
+    const item = {
+      month: getSelectedCostMonth(),
+      fromDate: range.fromDate,
+      toDate: range.toDate,
+      lines,
+      leaderId: leaderSelect?.value || "",
+      leaderName: selectedLeaderOption?.dataset.name || selectedLeaderOption?.textContent || "",
+      note: document.querySelector("#leaderCostNote")?.value.trim() || "",
+      status: "draft",
+    };
+    const saved = await requestJson(
+      editingId
+        ? `${API_BASE_URL}/${selectedProjectId}/travel-cost-requests/${encodeURIComponent(editingId)}`
+        : `${API_BASE_URL}/${selectedProjectId}/travel-cost-requests`,
+      {
+        method: editingId ? "PATCH" : "POST",
+        body: JSON.stringify(item),
+      },
+    );
+    if (requestedStatus !== "draft") {
+      await requestJson(`${API_BASE_URL}/${selectedProjectId}/travel-cost-requests/${encodeURIComponent(saved?.id || editingId)}/submit`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    }
+    await loadCostStore(selectedProjectId);
+    event?.target?.reset?.();
+    resetLeaderCostLines();
+    closeLeaderCostModal();
+    renderCostModule();
+    if (editingId) {
+      Toast.success(requestedStatus === "draft"
+        ? "Đã lưu công tác phí. Bấm Gửi duyệt khi sẵn sàng gửi lại PM."
+        : "Đã lưu và gửi lại công tác phí cho PM duyệt.");
+    } else {
+      Toast.success(requestedStatus === "draft" ? "Đã lưu nháp công tác phí trên hệ thống." : "Đã gửi công tác phí để duyệt.");
+    }
+  } catch (error) {
+    Toast.error(error.message);
+  } finally {
+    if (actionButton) {
+      actionButton.disabled = false;
+      actionButton.classList.remove("is-loading");
+    }
+  }
 }
 
 async function handlePaymentCostSubmit(event) {
@@ -29489,7 +29646,9 @@ document.querySelectorAll(".cost-tab").forEach((tab) => {
     }
   });
 });
-document.querySelector("#openLeaderCostModalBtn")?.addEventListener("click", openLeaderCostModal);
+document.querySelector("#openLeaderCostModalBtn")?.addEventListener("click", () => {
+  openLeaderCostModal();
+});
 document.querySelector("#closeLeaderCostModalBtn")?.addEventListener("click", closeLeaderCostModal);
 document.querySelector("#cancelLeaderCostModalBtn")?.addEventListener("click", closeLeaderCostModal);
 document.querySelector("#addLeaderCostLineBtn")?.addEventListener("click", () => addLeaderCostLine());
@@ -29830,6 +29989,16 @@ detailPayrollPanel?.addEventListener("click", async (event) => {
       return;
     }
     openPaymentApprovalModal(id, "leader");
+    return;
+  }
+  if (button.dataset.costAction === "edit-leader") {
+    const item = store.leader.find((entry) => String(entry.id) === String(id));
+    if (!item) return;
+    if (!canEditLeaderCostItem(item)) {
+      alert("Chỉ người lập, PM dự án hoặc Admin dự án/BLĐ được sửa phiếu công tác phí bị từ chối.");
+      return;
+    }
+    await openLeaderCostModal(item.id);
     return;
   }
   if (button.dataset.costAction === "submit-leader") {
