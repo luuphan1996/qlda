@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-04: Lưu chấm công vào DB hằng ngày thay vì xuất trực tiếp từ API
+- Production báo 524 khi xuất (API chấm công ngoài chậm, Cloudflare cắt ~100 giây). Người dùng: lưu mỗi ngày, cuối tháng chỉ xuất.
+- Chốt: lưu toàn bộ nhân sự API trả về (xuất vẫn lọc TKDA), không lưu email/phone; đồng bộ 12:00 + 23:30, nạp bù từ 01/10/2026 (env `CHECKIN_SYNC_BACKFILL_FROM`).
+- Ngày lỗi hoặc API trả 0 dòng thì giữ dữ liệu cũ, đánh dấu để đồng bộ lại; không tự xóa dữ liệu theo phản hồi bất thường.
+
 ## 2026-11-04: Xuất Excel chấm công TKDA cho Admin dự án/BLĐ
 - Người dùng yêu cầu xuất Excel 7 cột (Ngày, Họ tên, Dự án chấm, địa điểm in/out, giờ in/out), chỉ phòng triển khai dự án. Người dùng chốt: 1a (hai cột địa điểm cùng `resolvedAddress` vì API chỉ có một địa chỉ), phòng = TKDA / “Triển khai Dự án Số hóa”, quyền = Admin dự án + BLĐ (không Admin hệ thống).
 - Giờ/địa điểm in-out không có trong DB nên đọc trực tiếp API chấm công ngoài lúc xuất; không lưu dữ liệu cá nhân, không migration. Tối đa 31 ngày mỗi lần; upstream lỗi trả lỗi, không trả file rỗng giả.
