@@ -19629,8 +19629,21 @@ body::before,
 .attendance-export-status { color: var(--v3-accent-ink, var(--primary-dark)); background: var(--v3-accent-soft, var(--primary-light)); }
 .attendance-export-error.is-hidden,
 .attendance-export-status.is-hidden { display: none; }
+.attendance-export-sync { display: grid; gap: 10px; }
+.attendance-export-sync-status,
+.attendance-export-sync-warning { margin: 0; font-size: 0.85rem; line-height: 1.45; }
+.attendance-export-sync-status { color: var(--v3-muted, var(--muted)); }
+.attendance-export-sync-status.is-error { color: var(--v3-late-ink, var(--danger)); }
+.attendance-export-sync-warning { color: var(--v3-late-ink, var(--danger)); }
+.attendance-export-sync-actions { display: flex; }
+.attendance-export-sync-btn { display: inline-flex; align-items: center; gap: 6px; }
+.attendance-export-sync-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.attendance-export-sync-status.is-hidden,
+.attendance-export-sync-warning.is-hidden,
+.attendance-export-sync-btn.is-hidden { display: none; }
 @media (max-width: 720px) {
   .attendance-export-shell { padding: 16px; border-radius: 14px; }
   .attendance-export-fields { grid-template-columns: 1fr; }
   .attendance-export-actions .primary-button { width: 100%; justify-content: center; }
+  .attendance-export-sync-actions .attendance-export-sync-btn { width: 100%; justify-content: center; }
 }

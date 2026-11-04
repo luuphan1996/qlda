@@ -1,5 +1,8 @@
 # Bản đồ dự án QLDA
 
+## Lưu chấm công hằng ngày
+- `platforms/migrations/026_attendance_checkin_daily.sql`; `services/project-service/src/checkin-attendance-store.js` (đồng bộ/kho/lịch); `server.js` route `/projects/exports/attendance-checkin[/sync-status|/sync]` + khởi động; UI `#attendanceSyncStatus/#attendanceSyncBtn`; nghiệm thu `contexte/luu-cham-cong-hang-ngay.md`.
+
 ## Xuất chấm công TKDA
 - `server.js` `sendAttendanceCheckinExport`/`fetchCheckinAttendanceRange`, route `GET /projects/exports/attendance-checkin`; `app.js` `bootstrapAttendanceExportUi`/`submitAttendanceExport`, route `#/attendance-export`; nghiệm thu `contexte/xuat-cham-cong-admin.md`.
 

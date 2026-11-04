@@ -1,5 +1,8 @@
 # Kế hoạch
 
+## Lưu chấm công hằng ngày vào DB — 04/11/2026
+- ✅ accepted_for_preview 40280, nhánh `feature/luu-cham-cong-hang-ngay`, chưa push/production. Lý do: xuất trực tiếp từ API ngoài bị Cloudflare 524. Migration 026, job 12:00/23:30 + bù khi khởi động (từ 01/10/2026), xuất đọc DB (221 ms/31 ngày), nút Đồng bộ lại. Kiểm 48 API + 130 UI + 55 hồi quy + 12 đơn vị. Chi tiết `contexte/luu-cham-cong-hang-ngay.md`.
+
 ## Xuất Excel chấm công TKDA cho Admin dự án/BLĐ — 04/11/2026
 - ✅ Đã deploy production `fca2dc7` (PR #24) ngày 04/11/2026 qua `deploy-git.sh`, chỉ restart project-service, không migration; health/HTTPS/asset hash/401 đã kiểm. Chưa thử xuất với API chấm công thật. Nguồn giờ/địa điểm in-out là API chấm công ngoài (không có trong DB). Kiểm 31 API + 110 UI + 55 hồi quy Cấu hình gọn trên preview gộp `ca0d2bf`. Chi tiết `contexte/xuat-cham-cong-admin.md`.
 

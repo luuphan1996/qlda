@@ -5,6 +5,13 @@ const { isCompanyEmployee } = require("./hcns-accounts");
 const { getProjectStartup, setupResourceAllowed } = require("./project-startup");
 const { createHcnsProjectSync, fetchAllPages } = require("./hcns-project-sync");
 const { scheduleDailyHcnsSync } = require("./hcns-project-schedule");
+const {
+  createCheckinStore,
+  scheduleCheckinSync,
+  dateRange,
+  addDays,
+  vnToday,
+} = require("./checkin-attendance-store");
 const projectNotificationPolicy = require("./project-notification-policy");
 const http = require("http");
 const fs = require("fs");
@@ -11885,9 +11892,31 @@ function normalizeApiAttendanceRow(row = {}) {
   };
 }
 
+// Kho dữ liệu chấm công đã đồng bộ về DB (bảng attendance_checkin_daily).
+// Xuất Excel và các màn trạng thái đọc từ đây thay vì gọi API ngoài mỗi lần,
+// nhờ vậy vẫn xuất được khi API chấm công chậm/không cấu hình key.
+const checkinStore = createCheckinStore({
+  pool,
+  apiUrl: checkinApiUrl,
+  apiKey: checkinApiKey,
+  normalizeRow: normalizeApiAttendanceRow,
+});
+const CHECKIN_SYNC_BACKFILL_FROM = process.env.CHECKIN_SYNC_BACKFILL_FROM || "2026-10-01";
+
+// Một dòng JSON tóm tắt mỗi lần đồng bộ — KHÔNG chứa họ tên/địa chỉ cá nhân.
+function logCheckinSyncResult(trigger, result = {}) {
+  const days = Array.isArray(result.days) ? result.days : [];
+  console.log("checkin-sync", JSON.stringify({
+    trigger,
+    status: result.status || "skipped",
+    days: days.length,
+    rowsUpserted: Number(result.rowsUpserted || 0),
+    rowsDeleted: Number(result.rowsDeleted || 0),
+    failedDays: days.filter((day) => day.status !== "ok").length,
+  }));
+}
+
 /**
- * Lấy công của Leader từ API chấm công và gán vào đầu việc "Leader".
- *
  * Leader thường không được chấm công vào dự án như cộng tác viên: người ta chấm
  * cho anh em làm sản lượng, còn Leader thì "coi như đương nhiên có mặt". Hệ quả
  * là dòng Leader trong dự toán luôn hiện 0 công, trông như chưa chạy, trong khi
@@ -12324,8 +12353,6 @@ const ATTENDANCE_EXPORT_DEPARTMENT_KEYS = new Set([
   "tkda",
 ]);
 const ATTENDANCE_EXPORT_MAX_DAYS = 31;
-const ATTENDANCE_EXPORT_PAGE_SIZE = 500;
-const ATTENDANCE_EXPORT_MAX_PAGES = 60;
 const ATTENDANCE_EXPORT_COLUMNS = ["Ngày", "Họ tên", "Dự án chấm", "Địa điểm in", "Địa điểm out", "Giờ in", "Giờ out"];
 
 function normalizeDepartmentKey(value = "") {
@@ -12364,66 +12391,6 @@ function attendanceExportRangeError(from = "", to = "") {
   return "";
 }
 
-/**
- * Lấy toàn bộ dòng chấm công trong khoảng ngày, phân trang tuần tự tới khi hết.
- * Giữ nguyên hành vi của fetchCheckinAttendance (dùng cho màn chấm công dự án),
- * chỉ thêm vòng lặp trang và mã dự án tuỳ chọn.
- */
-async function fetchCheckinAttendanceRange({ from, to, projectCode = "" } = {}) {
-  if (!checkinApiKey) {
-    const error = new Error("Chưa cấu hình CHECKIN_API_KEY cho project-service nên không lấy được dữ liệu chấm công.");
-    error.statusCode = 503;
-    throw error;
-  }
-  const rows = [];
-  for (let page = 1; page <= ATTENDANCE_EXPORT_MAX_PAGES; page += 1) {
-    const query = new URLSearchParams({
-      from,
-      to,
-      page: String(page),
-      limit: String(ATTENDANCE_EXPORT_PAGE_SIZE),
-    });
-    if (projectCode) query.set("projectCode", projectCode);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    try {
-      let response;
-      try {
-        response = await fetch(`${checkinApiUrl}?${query.toString()}`, {
-          headers: { "X-API-Key": checkinApiKey },
-          signal: controller.signal,
-        });
-      } catch (error) {
-        const detail = error?.name === "AbortError" ? "quá thời gian chờ 15 giây" : (error?.cause?.code || error?.message || "không kết nối được");
-        const upstreamError = new Error(`Không kết nối được API chấm công (${detail}). Vui lòng thử lại hoặc báo quản trị kiểm tra CHECKIN_API_URL.`);
-        upstreamError.statusCode = 502;
-        throw upstreamError;
-      }
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const upstreamError = new Error(body.error || body.message || `API chấm công trả lỗi ${response.status}`);
-        upstreamError.statusCode = 502;
-        throw upstreamError;
-      }
-      const sourceRows = Array.isArray(body.data) ? body.data.map(normalizeApiAttendanceRow) : [];
-      rows.push(...sourceRows);
-      const pagination = body.pagination || body.paging || {};
-      const totalPages = Number(pagination.totalPages ?? pagination.total_pages ?? 0);
-      const total = Number(pagination.total ?? 0);
-      if (totalPages > 0 && page >= totalPages) return rows;
-      if (!(totalPages > 0) && total > 0 && rows.length >= total) return rows;
-      if (sourceRows.length < ATTENDANCE_EXPORT_PAGE_SIZE) return rows;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-  const error = new Error(
-    `Dữ liệu chấm công vượt ${ATTENDANCE_EXPORT_MAX_PAGES * ATTENDANCE_EXPORT_PAGE_SIZE} dòng. Vui lòng thu hẹp khoảng ngày hoặc chọn một dự án.`,
-  );
-  error.statusCode = 400;
-  throw error;
-}
-
 async function sendAttendanceCheckinExport(res, searchParams, actor, req) {
   if (!isCostAdmin(actor)) {
     sendJson(res, 403, { error: "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xuất Excel chấm công phòng TKDA." });
@@ -12457,8 +12424,10 @@ async function sendAttendanceCheckinExport(res, searchParams, actor, req) {
   }
   const projectCode = project ? cleanText(project.project_code) : "";
 
-  const apiRows = await fetchCheckinAttendanceRange({ from, to, projectCode });
-  const exportRows = apiRows
+  const rows = await checkinStore.listRows({ from, to, projectCode });
+  const missingDays = await checkinStore.missingDates({ from, to });
+  res.setHeader("X-Export-Missing-Days", String(missingDays.length));
+  const exportRows = rows
     .filter((row) => isTkdaDepartment(row.department))
     .sort((left, right) => {
       if (left.date !== right.date) return left.date < right.date ? -1 : 1;
@@ -12491,6 +12460,75 @@ async function sendAttendanceCheckinExport(res, searchParams, actor, req) {
     entityType: "attendance_checkin",
     projectId: project ? project.id : null,
     details: { from, to, projectId: requestedProjectId || "", rowCount: exportRows.length },
+    req,
+  });
+}
+
+// Trạng thái kho chấm công cho màn xuất Excel: lần đồng bộ gần nhất, đã đồng bộ
+// tới ngày nào và còn thiếu ngày nào trong khoảng đang xem.
+async function sendAttendanceCheckinSyncStatus(res, searchParams, actor) {
+  if (!isCostAdmin(actor)) {
+    sendJson(res, 403, { error: "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được xem trạng thái đồng bộ chấm công phòng TKDA." });
+    return;
+  }
+  const from = cleanText(searchParams.get("from"));
+  const to = cleanText(searchParams.get("to"));
+  if (from || to) {
+    const rangeError = attendanceExportRangeError(from, to);
+    if (rangeError) {
+      sendJson(res, 400, { error: rangeError });
+      return;
+    }
+  }
+  const status = await checkinStore.getStatus({ from, to });
+  sendJson(res, 200, { ...status, apiConfigured: Boolean(checkinApiKey) });
+}
+
+// Kích hoạt đồng bộ thủ công: trả 202 ngay, việc tải dữ liệu chạy nền để
+// request không giữ kết nối lâu và không sập tiến trình khi API ngoài lỗi.
+async function sendAttendanceCheckinSyncStart(req, res, actor) {
+  if (!isCostAdmin(actor)) {
+    sendJson(res, 403, { error: "Chỉ Admin dự án hoặc Ban lãnh đạo phòng được đồng bộ chấm công phòng TKDA." });
+    return;
+  }
+  if (!checkinApiKey) {
+    sendJson(res, 503, { error: "Chưa cấu hình CHECKIN_API_KEY cho project-service nên không đồng bộ được dữ liệu chấm công." });
+    return;
+  }
+  let payload = {};
+  try {
+    payload = await readJson(req);
+  } catch (error) {
+    sendJson(res, error?.statusCode || 400, { error: error?.message || "Body JSON không hợp lệ." });
+    return;
+  }
+  const from = cleanText(payload?.from);
+  const to = cleanText(payload?.to);
+  const rangeError = attendanceExportRangeError(from, to);
+  if (rangeError) {
+    sendJson(res, 400, { error: rangeError });
+    return;
+  }
+  if (to > vnToday()) {
+    sendJson(res, 400, { error: "Ngày kết thúc (to) không được sau hôm nay." });
+    return;
+  }
+  if (checkinStore.isRunning() || (await checkinStore.getStatus({})).running) {
+    sendJson(res, 409, { error: "Đang có lần đồng bộ chấm công khác chạy. Vui lòng thử lại sau." });
+    return;
+  }
+
+  const dates = dateRange(from, to);
+  sendJson(res, 202, { accepted: true, dates: dates.length });
+  checkinStore.syncDates(dates, { trigger: "manual", actorId: actor?.id || "" })
+    .then((result) => logCheckinSyncResult("manual", result))
+    .catch((error) => console.error("checkin-sync manual failed:", error?.message || error));
+  await logAudit({
+    actor,
+    action: "sync",
+    entityType: "attendance_checkin",
+    projectId: null,
+    details: { from, to },
     req,
   });
 }
@@ -20442,9 +20480,18 @@ async function handleRequest(req, res) {
       return;
     }
 
-    // Xuất Excel chấm công phòng TKDA: giờ/địa điểm in-out chỉ có ở API chấm
-    // công ngoài nên route đọc thẳng API (không đọc DB), lọc theo phòng rồi trả
-    // file .xlsx. Đặt TRƯỚC route '/projects/:id' để "exports" không bị hiểu là id.
+    // Xuất Excel chấm công phòng TKDA: đọc từ kho attendance_checkin_daily (đã
+    // đồng bộ theo ngày) thay vì gọi API chấm công ngoài mỗi lần xuất, nên vẫn
+    // xuất được khi API ngoài lỗi hoặc chưa cấu hình key. Đặt TRƯỚC route
+    // '/projects/:id' để "exports" không bị hiểu là id.
+    if (parts[0] === "projects" && parts[1] === "exports" && parts[2] === "attendance-checkin" && parts[3] === "sync-status" && !parts[4] && req.method === "GET") {
+      await sendAttendanceCheckinSyncStatus(res, url.searchParams, actor);
+      return;
+    }
+    if (parts[0] === "projects" && parts[1] === "exports" && parts[2] === "attendance-checkin" && parts[3] === "sync" && !parts[4] && req.method === "POST") {
+      await sendAttendanceCheckinSyncStart(req, res, actor);
+      return;
+    }
     if (parts[0] === "projects" && parts[1] === "exports" && parts[2] === "attendance-checkin" && !parts[3] && req.method === "GET") {
       await sendAttendanceCheckinExport(res, url.searchParams, actor, req);
       return;
@@ -21807,6 +21854,30 @@ initDatabaseWithRetry()
     });
     if (checkinApiKey) {
       scheduleDailyHcnsSync(runHcnsAutoProjects);
+      // Kho chấm công: dọn run treo, bù ngày còn thiếu sau 60s (không chặn
+      // listen) và đồng bộ hằng ngày 12:00/23:30 giờ VN.
+      checkinStore.markInterruptedRuns()
+        .catch((error) => console.error("checkin-sync mark-interrupted failed:", error?.message || error));
+      setTimeout(() => {
+        checkinStore.catchUp({ backfillFrom: CHECKIN_SYNC_BACKFILL_FROM })
+          .then((result) => logCheckinSyncResult("startup", result))
+          .catch((error) => console.error("checkin-sync catch-up failed:", error?.message || error));
+      }, 60000);
+      scheduleCheckinSync({
+        times: ["12:00", "23:30"],
+        run: async () => {
+          try {
+            const result = await checkinStore.syncDates(
+              dateRange(addDays(vnToday(), -3), vnToday()),
+              { trigger: "schedule" },
+            );
+            logCheckinSyncResult("schedule", result);
+          } catch (error) {
+            console.error("checkin-sync schedule failed:", error?.message || error);
+          }
+        },
+        logger: console,
+      });
     }
     // Quét deadline + danh hiệu khảo sát: chạy sau 20s khởi động rồi lặp mỗi 6 giờ.
     setTimeout(() => {
