@@ -1,5 +1,9 @@
 # Kế hoạch
 
+## OT ca tối dự án FTHUDN2026 — 05/11/2026
+- Nhánh `fix/ot-ca-toi-thudn` từ `7bd0861`: `app.js` miễn chốt OT-sau-8h cho mã `FTHUDN2026`, giữ 12h/ngày; cache `app.js?v=20261105-ot-ca-toi-v1`.
+- Kiểm: node --check, diff-check, 11/11 ca trên hàm thật (FTHUDN2026 đạt, FTUDN/dự án khác vẫn chặn, 12h vẫn chặn); stack thử 41180 phục vụ đúng file (hash khớp). Chưa kiểm click trình duyệt có đăng nhập. Chưa push/deploy.
+
 ## Vá Chi phí tự ghi khi mở — 04/11/2026
 - Người dùng duyệt ba điểm: mở chỉ đọc server; cấu hình thật sự đổi mới làm mới lương nháp; upsert giữ ngày/người tạo và chỉ xóa dòng thực sự bị bỏ.
 - Đã tích hợp frontend/backend vào `fix/cost-read-no-write` từ main PR #29 (`10829e2`), source cuối `9625f4d`. Architect chạy lại240 assertion thật trên40280:23ghi/85thêmngày/55Cấu hình/24API+53UIphiếu bị từ chối; toàn row/metadata sáu bảng không đổi trong ca chỉ xem/thêm vào form. Cú pháp/typecheck/diff-check đạt.
