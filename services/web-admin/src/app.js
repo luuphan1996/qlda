@@ -23979,7 +23979,17 @@ function renderAttendancePreviewErrorContent(payload = {}, groupId = "") {
   `;
 }
 
+// Dự án có ca tối: OT được nhập dù chưa đủ 8h công thường trong ngày (vẫn giữ giới hạn 12h/ngày).
+// So theo mã dự án, không theo tên. Người dùng chốt 05/11/2026.
+const ATTENDANCE_OT_WITHOUT_NORMAL_HOURS_PROJECT_CODES = new Set(["FTHUDN2026"]);
+
+function allowsOtWithoutNormalHours(project = getSelectedProject()) {
+  const code = String(project?.projectCode || "").trim().toUpperCase();
+  return Boolean(code) && ATTENDANCE_OT_WITHOUT_NORMAL_HOURS_PROJECT_CODES.has(code);
+}
+
 function validateAttendancePreviewRows(payloads = [], existingRows = []) {
+  const skipOtNormalHoursRule = allowsOtWithoutNormalHours();
   const previewTotals = new Map();
   const existingTotals = new Map();
   const previewNormalTotals = new Map();
@@ -24020,7 +24030,7 @@ function validateAttendancePreviewRows(payloads = [], existingRows = []) {
     if (totalHours > 12) errors.push(`Tổng giờ ngày vượt 12h (${formatNumber(totalHours)}h)`);
     const normalHours = (existingNormalTotals.get(totalKey) || 0) + (previewNormalTotals.get(totalKey) || 0);
     const isSundayEntry = payload.workDate ? parseDate(payload.workDate).getDay() === 0 : false;
-    if (type.includes("OT") && !isSundayEntry && normalHours < 8) errors.push(`OT chỉ tính từ giờ thứ 9 sau đủ 8h thường (${formatNumber(normalHours)}h)`);
+    if (type.includes("OT") && !isSundayEntry && !skipOtNormalHoursRule && normalHours < 8) errors.push(`OT chỉ tính từ giờ thứ 9 sau đủ 8h thường (${formatNumber(normalHours)}h)`);
     if (!Number.isFinite(quantity) || quantity < 0) errors.push("Khối lượng không hợp lệ");
     if (task && productivity > 0 && quantity <= 0) {
       errors.push("Công việc có năng suất bắt buộc nhập khối lượng");

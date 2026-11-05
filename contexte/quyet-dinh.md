@@ -1,5 +1,9 @@
 # Nhật ký quyết định
 
+## 2026-11-05: Dự án FTHUDN2026 cho nhập OT ca tối không cần đủ 8h thường
+- Người dùng xác nhận: chỉ dự án mã `FTHUDN2026` (Thành Uỷ Đồng Nai, không phải `FTUDN`), bỏ chốt “OT chỉ tính từ giờ thứ 9 sau đủ 8h thường”; giữ giới hạn 12h/ngày; giờ ca tối tính theo hệ số OT (`CC.OT`/`NS.OT`).
+- Chốt chỉ nằm ở bước xem trước trên giao diện; backend/lương không đổi. So theo mã dự án, không theo tên. Không sửa công đã duyệt.
+
 ## 2026-11-04: Duyệt vá luồng Chi phí cũ trước khi deploy thêm nhanh ngày
 - Người dùng trả lời “duyệt” cho ba điểm: mở/xem không tự ghi cache lên backend; chỉ làm mới lương nháp khi cấu hình thực sự đổi; lưu chi phí giữ người/ngày tạo, chỉ xóa dòng bị bỏ.
 - Không đổi công thức tiền, quyền, quy trình duyệt, schema hoặc dependency. Luồng cấu hình/lương nháp phải rollback cùng transaction nếu lưu chi phí lỗi.
