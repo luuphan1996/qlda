@@ -119,8 +119,12 @@ async function resolveExistingAttachmentPath(row = {}, probeState = {}) {
   if (markerIndex >= 0) {
     const candidate = path.resolve(storageRoot, normalized.slice(markerIndex + 1));
     const uploadsRoot = path.resolve(storageRoot, "uploads");
-    if (candidate !== storedPath && candidate.startsWith(`${uploadsRoot}${path.sep}`)
-      && await isReadableFileWithin(candidate, 3000) === true) return candidate;
+    if (candidate.startsWith(`${uploadsRoot}${path.sep}`)) {
+      // Kho hiện tại luôn được dò, kể cả khi đường dẫn gốc đã nằm sẵn trong đó;
+      // cờ quá hạn chỉ áp cho đường dẫn gốc ở kho khác (NAS).
+      if (await isReadableFileWithin(candidate, 3000) === true) return candidate;
+      if (candidate === path.resolve(storedPath)) return null;
+    }
   }
   if (!storedPath || probeState.storedPathTimedOut) return null;
   const result = await isReadableFileWithin(storedPath, 3000);
