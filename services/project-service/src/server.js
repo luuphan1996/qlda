@@ -98,6 +98,35 @@ function resolveAttachmentStoragePath(row = {}) {
   const uploadsRoot = path.resolve(storageRoot, "uploads");
   return candidate.startsWith(`${uploadsRoot}${path.sep}`) ? candidate : storedPath;
 }
+
+// Kiểm tra file tồn tại không đồng bộ, quá hạn coi như không có (NAS treo).
+function isReadableFileWithin(filePath, timeoutMs) {
+  if (!filePath) return Promise.resolve(false);
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), timeoutMs); });
+  const probe = fs.promises.stat(filePath).then((stat) => stat.isFile()).catch(() => false);
+  return Promise.race([probe, timeout]).finally(() => clearTimeout(timer));
+}
+
+// Như resolveAttachmentStoragePath nhưng chỉ trả đường dẫn có file thật, null nếu
+// không có. Ưu tiên bản trong FILE_STORAGE_ROOT/uploads (local); đường dẫn gốc
+// (có thể trên NAS) chỉ dò khi cần, và sau lần quá hạn đầu tiên thì bỏ qua để
+// không dồn tác vụ treo vào threadpool.
+async function resolveExistingAttachmentPath(row = {}, probeState = {}) {
+  const storedPath = String(row.storage_path || "");
+  const normalized = storedPath.replace(/\\/g, "/");
+  const markerIndex = normalized.indexOf("/uploads/");
+  if (markerIndex >= 0) {
+    const candidate = path.resolve(storageRoot, normalized.slice(markerIndex + 1));
+    const uploadsRoot = path.resolve(storageRoot, "uploads");
+    if (candidate !== storedPath && candidate.startsWith(`${uploadsRoot}${path.sep}`)
+      && await isReadableFileWithin(candidate, 3000) === true) return candidate;
+  }
+  if (!storedPath || probeState.storedPathTimedOut) return null;
+  const result = await isReadableFileWithin(storedPath, 3000);
+  if (result === "timeout") { probeState.storedPathTimedOut = true; return null; }
+  return result === true ? storedPath : null;
+}
 const {
   listProjectRegister,
   upsertProjectRegisterItem,
@@ -18353,51 +18382,88 @@ async function buildPaymentExportZip(res, projectId, throughMonth, actor) {
   const workbookBuffer = await buildPaymentExportWorkbook(project, throughMonth, months, rows, estimateRowsResult.rows);
 
   const evidenceIds = new Set();
-  rows.forEach((line) => line.evidence.forEach((file) => { if (file?.id) evidenceIds.add(file.id); }));
+  rows.forEach((line) => line.evidence.forEach((file) => { if (file?.id) evidenceIds.add(String(file.id)); }));
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const attachmentsById = new Map();
-  if (evidenceIds.size) {
-    const attachmentsResult = await pool.query("SELECT * FROM file_attachments WHERE id = ANY($1::uuid[])", [[...evidenceIds]]);
-    attachmentsResult.rows.forEach((row) => attachmentsById.set(row.id, row));
+  const validEvidenceIds = [...evidenceIds].filter((id) => uuidPattern.test(id));
+  if (validEvidenceIds.length) {
+    const attachmentsResult = await pool.query("SELECT * FROM file_attachments WHERE id = ANY($1::uuid[])", [validEvidenceIds]);
+    attachmentsResult.rows.forEach((row) => attachmentsById.set(String(row.id), row));
   }
-  const unavailableEvidenceIds = [...evidenceIds].filter((id) => {
+  // Chứng từ không bắt buộc (contexte/thanh-toan-file-tuy-chon.md): file thiếu/mất
+  // không chặn xuất hồ sơ. Chỉ đóng gói file còn đọc được, liệt kê phần thiếu trong
+  // chung-tu-thieu.csv. Dò file bất đồng bộ có giới hạn thời gian để NAS treo không
+  // khoá event loop.
+  const pathProbe = { storedPathTimedOut: false };
+  const availablePathById = new Map();
+  const missingReasonById = new Map();
+  for (const id of evidenceIds) {
     const attachment = attachmentsById.get(id);
-    return !attachment || !fs.existsSync(resolveAttachmentStoragePath(attachment));
-  });
-  if (unavailableEvidenceIds.length) {
-    const error = new Error(`Không thể xuất hồ sơ: thiếu ${unavailableEvidenceIds.length} chứng từ vật lý.`);
-    error.statusCode = 409;
-    error.details = { unavailableEvidenceIds };
-    throw error;
+    if (!attachment) { missingReasonById.set(id, "Không có bản ghi file đính kèm"); continue; }
+    const filePath = await resolveExistingAttachmentPath(attachment, pathProbe);
+    if (filePath) availablePathById.set(id, filePath);
+    else missingReasonById.set(id, "Không tìm thấy file vật lý");
   }
 
   const archiver = require("archiver");
   const archive = archiver("zip", { zlib: { level: 9 } });
   const filename = `doi-chieu-chi-phi-toan-ky-${safeFileName(project.project_code || project.name || projectId)}-den-${throughMonth}.zip`;
+  const missingEvidence = [];
+  rows.forEach((line) => {
+    line.evidence.forEach((file) => {
+      const id = file?.id ? String(file.id) : "";
+      if (!id || !missingReasonById.has(id)) return;
+      missingEvidence.push({
+        month: line.month,
+        group: line.group,
+        recipient: line.recipientName || line.recipientCode || "",
+        description: line.description || line.note || "",
+        fileName: attachmentsById.get(id)?.original_name || file.name || "",
+        id,
+        reason: missingReasonById.get(id),
+      });
+    });
+  });
+  if (missingEvidence.length) {
+    console.warn(`[project-service] payment-export-zip ${projectId} đến ${throughMonth}: thiếu ${missingReasonById.size} chứng từ, vẫn xuất phần còn lại`);
+  }
+
   res.writeHead(200, {
     "content-type": "application/zip",
     "content-disposition": attachmentDisposition(filename),
+    "x-missing-evidence-count": String(missingReasonById.size),
   });
   archive.on("error", (error) => { console.warn(`[project-service] payment-export-zip archive error: ${error.message}`); res.destroy(error); });
   archive.pipe(res);
   archive.append(workbookBuffer, { name: `doi-chieu-chi-phi-toan-ky-den-${throughMonth}.xlsx` });
+  if (missingEvidence.length) {
+    const csvCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const csvLines = [
+      ["Tháng", "Nhóm", "Người nhận", "Nội dung", "Tên file", "Mã file", "Lý do"],
+      ...missingEvidence.map((item) => [item.month, item.group, item.recipient, item.description, item.fileName, item.id, item.reason]),
+    ].map((cells) => cells.map(csvCell).join(","));
+    archive.append(`\ufeff${csvLines.join("\r\n")}\r\n`, { name: "chung-tu-thieu.csv" });
+  }
 
   const usedNames = new Set();
   rows.forEach((line) => {
     line.evidence.forEach((file) => {
-      const attachment = attachmentsById.get(file?.id);
-      if (!attachment) return;
+      const id = file?.id ? String(file.id) : "";
+      const attachment = attachmentsById.get(id);
+      const filePath = availablePathById.get(id);
+      if (!attachment || !filePath) return;
       const ext = path.extname(attachment.original_name || "") || "";
       const baseName = safeFileName(toFileNameAscii(`${abbreviateFullName(line.recipientName) || line.recipientCode || "NV"}_${line.description || line.note || "hoa-don"}`));
       let zipName = `${baseName}${ext}`;
       let suffix = 1;
       while (usedNames.has(zipName)) { zipName = `${baseName}_${suffix}${ext}`; suffix += 1; }
       usedNames.add(zipName);
-      archive.file(resolveAttachmentStoragePath(attachment), { name: `hoa-don/${line.month}/${zipName}` });
+      archive.file(filePath, { name: `hoa-don/${line.month}/${zipName}` });
     });
   });
 
   await archive.finalize();
-  await logAudit({ actor, action: "export", entityType: "payment_export_zip", projectId, details: { throughMonth, fromMonth: firstMonth, monthCount: months.length, lineCount: rows.length } });
+  await logAudit({ actor, action: "export", entityType: "payment_export_zip", projectId, details: { throughMonth, fromMonth: firstMonth, monthCount: months.length, lineCount: rows.length, missingEvidenceCount: missingReasonById.size } });
 }
 
 async function buildTaskExportBuffer(project, tasks, users, milestones) {
