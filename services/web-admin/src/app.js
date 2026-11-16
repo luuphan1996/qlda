@@ -15303,7 +15303,7 @@ async function openHandbookDocument(url, trigger = null, title = "Tài liệu") 
     if (!response.ok) {
       throw new Error(response.status === 401 || response.status === 403
         ? "Bạn không có quyền xem tài liệu này."
-        : `Không mở được tài liệu (${response.status}).`);
+        : await readAttachmentErrorMessage(response, `Không mở được tài liệu (${response.status}).`));
     }
     const blob = await response.blob();
     objectUrl = URL.createObjectURL(blob);
@@ -20778,6 +20778,14 @@ function revokeTrackedEvidenceBlobs() {
   evidenceBlobRegistry.clear();
 }
 
+async function readAttachmentErrorMessage(response, fallback) {
+  try {
+    const data = await response.clone().json();
+    if (data?.error) return String(data.error);
+  } catch (_) { /* không phải JSON */ }
+  return fallback;
+}
+
 async function getEvidencePreviewUrl(file = {}) {
   if (file.dataUrl) {
     const blobUrl = dataUrlToBlobUrl(file.dataUrl);
@@ -20787,7 +20795,7 @@ async function getEvidencePreviewUrl(file = {}) {
   const response = await fetch(file.url, {
     headers: session?.token ? { authorization: `Bearer ${session.token}` } : {},
   });
-  if (!response.ok) throw new Error("Không tải được chứng từ.");
+  if (!response.ok) throw new Error(await readAttachmentErrorMessage(response, "Không tải được chứng từ."));
   const blob = await response.blob();
   return URL.createObjectURL(blob);
 }
