@@ -1,5 +1,11 @@
 # Nhật ký quyết định
 
+## 2026-11-16: Tạm ngưng dùng NAS cho vận hành
+- **Nội dung:** NAS `192.168.1.21` mất kết nối. Người dùng chốt: tạm thời không dùng NAS; NAS chỉ dùng làm đích backup khi kết nối lại.
+  - project-service chỉ đọc file đính kèm trong `FILE_STORAGE_ROOT` (hiện `/home/fsi/QLDA-local-data`), không stat/đọc đường dẫn NAS. File chỉ có trên NAS báo rõ "đang lưu ở NAS cũ", không làm treo server.
+  - File cũ chỉ có trên NAS cần chép về `FILE_STORAGE_ROOT/uploads/<cùng đường dẫn tương đối>` mới xem được; không sửa `storage_path` trong DB.
+- **Mã:** `services/project-service/src/server.js` (`resolveAttachmentStoragePath`, `sendAttachment`, xuất ZIP thanh toán).
+
 ## 2026-11-05: Dự án FTHUDN2026 cho nhập OT ca tối không cần đủ 8h thường
 - Người dùng xác nhận: chỉ dự án mã `FTHUDN2026` (Thành Uỷ Đồng Nai, không phải `FTUDN`), bỏ chốt “OT chỉ tính từ giờ thứ 9 sau đủ 8h thường”; giữ giới hạn 12h/ngày; giờ ca tối tính theo hệ số OT (`CC.OT`/`NS.OT`).
 - Chốt chỉ nằm ở bước xem trước trên giao diện; backend/lương không đổi. So theo mã dự án, không theo tên. Không sửa công đã duyệt.

@@ -87,17 +87,31 @@ const projectMembership = createProjectMembership({ pool });
 // Bản ghi từ máy chủ cũ lưu đường dẫn tuyệt đối. Khi chuyển/khôi phục CSDL sang
 // máy mới, lấy lại phần tương đối từ `uploads/` để file tiếp tục được phục vụ từ
 // FILE_STORAGE_ROOT hiện tại. Chỉ chấp nhận đường dẫn nằm trong thư mục uploads.
+//
+// Quyết định 16/11/2026: tạm không dùng NAS cho vận hành (NAS chỉ là đích backup
+// khi kết nối lại). Vì vậy chỉ trả đường dẫn NẰM TRONG FILE_STORAGE_ROOT; đường
+// dẫn ở kho khác (NAS) không bao giờ được stat/đọc, để mount treo không khoá server.
+// Trả "" nếu không ánh xạ được vào kho hiện tại.
 function resolveAttachmentStoragePath(row = {}) {
   const storedPath = String(row.storage_path || "");
-  if (storedPath && fs.existsSync(storedPath)) return storedPath;
+  if (!storedPath) return "";
+  const rootPrefix = `${path.resolve(storageRoot)}${path.sep}`;
+  if (path.isAbsolute(storedPath) && path.resolve(storedPath).startsWith(rootPrefix)) return path.resolve(storedPath);
   const normalized = storedPath.replace(/\\/g, "/");
-  const marker = "/uploads/";
-  const markerIndex = normalized.indexOf(marker);
-  if (markerIndex < 0) return storedPath;
+  const markerIndex = normalized.indexOf("/uploads/");
+  if (markerIndex < 0) return "";
   const candidate = path.resolve(storageRoot, normalized.slice(markerIndex + 1));
   const uploadsRoot = path.resolve(storageRoot, "uploads");
-  return candidate.startsWith(`${uploadsRoot}${path.sep}`) ? candidate : storedPath;
+  return candidate.startsWith(`${uploadsRoot}${path.sep}`) ? candidate : "";
 }
+
+// File gốc lưu ở kho khác kho hiện tại (thường là NAS cũ).
+function isAttachmentFromOtherStorage(row = {}) {
+  const storedPath = String(row.storage_path || "");
+  return Boolean(storedPath) && !path.resolve(storedPath).startsWith(`${path.resolve(storageRoot)}${path.sep}`);
+}
+
+const ATTACHMENT_NOT_ON_SERVER_MESSAGE = "File này đang lưu ở NAS cũ, hệ thống tạm ngưng dùng NAS nên chưa mở được. Vui lòng báo Admin để chép file về máy chủ.";
 
 // Kiểm tra file tồn tại không đồng bộ, quá hạn coi như không có (NAS treo).
 function isReadableFileWithin(filePath, timeoutMs) {
@@ -108,28 +122,11 @@ function isReadableFileWithin(filePath, timeoutMs) {
   return Promise.race([probe, timeout]).finally(() => clearTimeout(timer));
 }
 
-// Như resolveAttachmentStoragePath nhưng chỉ trả đường dẫn có file thật, null nếu
-// không có. Ưu tiên bản trong FILE_STORAGE_ROOT/uploads (local); đường dẫn gốc
-// (có thể trên NAS) chỉ dò khi cần, và sau lần quá hạn đầu tiên thì bỏ qua để
-// không dồn tác vụ treo vào threadpool.
-async function resolveExistingAttachmentPath(row = {}, probeState = {}) {
-  const storedPath = String(row.storage_path || "");
-  const normalized = storedPath.replace(/\\/g, "/");
-  const markerIndex = normalized.indexOf("/uploads/");
-  if (markerIndex >= 0) {
-    const candidate = path.resolve(storageRoot, normalized.slice(markerIndex + 1));
-    const uploadsRoot = path.resolve(storageRoot, "uploads");
-    if (candidate.startsWith(`${uploadsRoot}${path.sep}`)) {
-      // Kho hiện tại luôn được dò, kể cả khi đường dẫn gốc đã nằm sẵn trong đó;
-      // cờ quá hạn chỉ áp cho đường dẫn gốc ở kho khác (NAS).
-      if (await isReadableFileWithin(candidate, 3000) === true) return candidate;
-      if (candidate === path.resolve(storedPath)) return null;
-    }
-  }
-  if (!storedPath || probeState.storedPathTimedOut) return null;
-  const result = await isReadableFileWithin(storedPath, 3000);
-  if (result === "timeout") { probeState.storedPathTimedOut = true; return null; }
-  return result === true ? storedPath : null;
+// Như resolveAttachmentStoragePath nhưng chỉ trả đường dẫn có file thật trong kho
+// hiện tại, null nếu không có.
+async function resolveExistingAttachmentPath(row = {}) {
+  const filePath = resolveAttachmentStoragePath(row);
+  return filePath && await isReadableFileWithin(filePath, 3000) === true ? filePath : null;
 }
 const {
   listProjectRegister,
@@ -14552,7 +14549,7 @@ async function saveAttachment(payload = {}, actor = null) {
       [projectId, sha256, buffer.length],
     );
     const existingFile = duplicate.rows[0];
-    if (existingFile && fs.existsSync(resolveAttachmentStoragePath(existingFile))) {
+    if (existingFile && await resolveExistingAttachmentPath(existingFile)) {
       try { fs.unlinkSync(absolutePath); } catch (_) { /* best effort */ }
       return {
         id: existingFile.id,
@@ -14643,19 +14640,19 @@ const INLINE_VIEWABLE_MIME_TYPES = new Set([
 ]);
 
 async function sendAttachment(res, row, { inline = false } = {}) {
-  const resolvedPath = resolveAttachmentStoragePath(row);
-  if (!row || !resolvedPath || !fs.existsSync(resolvedPath)) {
-    sendJson(res, 404, { error: "Không tìm thấy file đính kèm" });
+  const resolvedPath = row ? await resolveExistingAttachmentPath(row) : null;
+  if (!row || !resolvedPath) {
+    sendJson(res, 404, { error: row && isAttachmentFromOtherStorage(row) ? ATTACHMENT_NOT_ON_SERVER_MESSAGE : "Không tìm thấy file đính kèm" });
     return;
   }
   if (row.sha256) {
-    const actualHash = createHash("sha256").update(fs.readFileSync(resolvedPath)).digest("hex");
+    const actualHash = createHash("sha256").update(await fs.promises.readFile(resolvedPath)).digest("hex");
     if (!timingSafeEqual(Buffer.from(actualHash, "hex"), Buffer.from(row.sha256, "hex"))) {
       sendJson(res, 409, { error: "Chứng từ không đạt kiểm tra toàn vẹn SHA-256. Vui lòng liên hệ Admin." });
       return;
     }
   }
-  const stat = fs.statSync(resolvedPath);
+  const stat = await fs.promises.stat(resolvedPath);
   const mimeType = row.mime_type || "application/octet-stream";
   const canInline = inline && INLINE_VIEWABLE_MIME_TYPES.has(String(mimeType).toLowerCase());
   res.writeHead(200, {
@@ -18398,15 +18395,14 @@ async function buildPaymentExportZip(res, projectId, throughMonth, actor) {
   // không chặn xuất hồ sơ. Chỉ đóng gói file còn đọc được, liệt kê phần thiếu trong
   // chung-tu-thieu.csv. Dò file bất đồng bộ có giới hạn thời gian để NAS treo không
   // khoá event loop.
-  const pathProbe = { storedPathTimedOut: false };
   const availablePathById = new Map();
   const missingReasonById = new Map();
   for (const id of evidenceIds) {
     const attachment = attachmentsById.get(id);
     if (!attachment) { missingReasonById.set(id, "Không có bản ghi file đính kèm"); continue; }
-    const filePath = await resolveExistingAttachmentPath(attachment, pathProbe);
+    const filePath = await resolveExistingAttachmentPath(attachment);
     if (filePath) availablePathById.set(id, filePath);
-    else missingReasonById.set(id, "Không tìm thấy file vật lý");
+    else missingReasonById.set(id, isAttachmentFromOtherStorage(attachment) ? "File ở NAS cũ, chưa chép về máy chủ" : "Không tìm thấy file vật lý");
   }
 
   const archiver = require("archiver");
