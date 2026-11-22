@@ -23605,6 +23605,10 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
       applyAllApiHours(overlay, meta, payloads);
       return;
     }
+    if (event.target.closest("[data-preview-jump-error]")) {
+      jumpToFirstAttendancePreviewError(overlay);
+      return;
+    }
     if (!event.target.closest("[data-confirm-attendance-preview]")) return;
     await confirmAttendancePasteImport(overlay, payloads, meta);
   });
@@ -24136,6 +24140,47 @@ function applyAttendancePreviewErrors(overlay, payloads = []) {
   return invalidCount;
 }
 
+// Nêu lý do nút "Đồng ý nhập công" bị khóa: số dòng lỗi, dòng lỗi đầu tiên và
+// nút nhảy tới đó. Chỉ dùng textContent vì họ tên/mã NV là dữ liệu người dùng.
+function updateAttendancePreviewBlocker(overlay, validated = [], button = null, invalidCount = 0) {
+  const existing = overlay.querySelector("[data-attendance-preview-blocker]");
+  if (!invalidCount || !button) {
+    existing?.remove();
+    button?.removeAttribute("aria-describedby");
+    return;
+  }
+  const firstInvalid = validated.find((item) => item.previewErrors?.length) || {};
+  const personLabel = String(firstInvalid.fullName || firstInvalid.employeeCode || "dòng lỗi đầu").trim() || "dòng lỗi đầu";
+  const firstError = String(firstInvalid.previewErrors?.[0] || "Dữ liệu chưa hợp lệ").trim();
+  let blocker = existing;
+  if (!blocker) {
+    blocker = document.createElement("p");
+    blocker.className = "form-error";
+    blocker.id = "attendancePreviewBlocker";
+    blocker.dataset.attendancePreviewBlocker = "";
+    button.parentElement?.insertBefore(blocker, button);
+  } else if (blocker.nextElementSibling !== button) {
+    button.parentElement?.insertBefore(blocker, button);
+  }
+  const text = document.createElement("span");
+  text.textContent = `Còn ${invalidCount} dòng cần sửa trước khi nhập: ${personLabel} – ${firstError} `;
+  const jump = document.createElement("button");
+  jump.type = "button";
+  jump.className = "ghost-button";
+  jump.dataset.previewJumpError = "";
+  jump.textContent = "Tới dòng lỗi đầu";
+  blocker.replaceChildren(text, jump);
+  button.setAttribute("aria-describedby", blocker.id);
+}
+
+function jumpToFirstAttendancePreviewError(overlay) {
+  const row = overlay.querySelector(".attendance-preview-error-row");
+  if (!row) return;
+  row.scrollIntoView({ block: "center" });
+  const input = row.querySelector("input, select, textarea");
+  input?.focus?.();
+}
+
 function refreshAttendancePreviewState(overlay, meta = {}, basePayloads = []) {
   const payloads = filterDailyAttendanceRows(getAttendancePreviewPayloads(overlay, basePayloads));
   const existingRowsForValidation = meta.overwrite ? [] : (meta.existingRows || []);
@@ -24150,6 +24195,7 @@ function refreshAttendancePreviewState(overlay, meta = {}, basePayloads = []) {
   }
   const button = overlay.querySelector("[data-confirm-attendance-preview]");
   if (button) button.disabled = invalidCount > 0;
+  updateAttendancePreviewBlocker(overlay, validated, button, invalidCount);
 }
 
 // Đổ giờ API vào cột Thời gian của một nhân sự. Nếu người đó có nhiều dòng công
