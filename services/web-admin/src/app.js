@@ -384,14 +384,16 @@ function showSkeletonCards(container, count = 4) {
 // ===== CONFIRM DIALOG (replaces window.confirm) =====
 function confirmDialog(message, confirmLabel = 'Xác nhận', cancelLabel = 'Hủy') {
   return new Promise((resolve) => {
+    const previousFocus = document.activeElement;
+    const messageId = `confirm-msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const overlay = document.createElement('div');
     overlay.className = 'confirm-overlay';
     overlay.innerHTML = `
-      <div class="confirm-box">
-        <p></p>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-describedby="${messageId}">
+        <p id="${messageId}"></p>
         <div class="confirm-actions">
-          <button class="ghost-button" data-confirm="cancel">${cancelLabel}</button>
-          <button class="primary-button danger-button" data-confirm="ok">${confirmLabel}</button>
+          <button type="button" class="ghost-button" data-confirm="cancel">${escapeHtml(cancelLabel)}</button>
+          <button type="button" class="primary-button danger-button" data-confirm="ok">${escapeHtml(confirmLabel)}</button>
         </div>
       </div>`;
     overlay.querySelector('p').textContent = message;
@@ -400,12 +402,24 @@ function confirmDialog(message, confirmLabel = 'Xác nhận', cancelLabel = 'H�
     function close(result) {
       overlay.remove();
       document.removeEventListener('keydown', onKey);
+      if (previousFocus && typeof previousFocus.focus === 'function' && document.contains(previousFocus)) {
+        previousFocus.focus();
+      }
       resolve(result);
     }
 
     function onKey(e) {
-      if (e.key === 'Escape') close(false);
-      if (e.key === 'Enter') close(true);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close(false);
+        return;
+      }
+      // Enter trên nút đang focus đã tự kích hoạt click của nút đó; chỉ xác nhận
+      // khi focus đang ở đúng nút đồng ý, tránh Enter vô tình phá dữ liệu.
+      if (e.key === 'Enter' && document.activeElement === overlay.querySelector('[data-confirm="ok"]')) {
+        e.preventDefault();
+        close(true);
+      }
     }
 
     document.addEventListener('keydown', onKey);
@@ -415,7 +429,7 @@ function confirmDialog(message, confirmLabel = 'Xác nhận', cancelLabel = 'H�
       close(btn ? btn.dataset.confirm === 'ok' : false);
     });
 
-    overlay.querySelector('[data-confirm="ok"]').focus();
+    overlay.querySelector('[data-confirm="cancel"]').focus();
   });
 }
 
@@ -2020,7 +2034,12 @@ function openAttendanceExportView() {
   fillAttendanceExportProjects();
   // Trang có thể mở thẳng link khi danh mục dự án chưa nạp: dùng loader sẵn có.
   if (!projects.length && session?.token) {
-    loadProjects({ background: true }).then(fillAttendanceExportProjects).catch(() => {});
+    loadProjects({ background: true })
+      .then(fillAttendanceExportProjects)
+      .catch((error) => {
+        setAttendanceExportError("Không tải được danh sách dự án. Vui lòng tải lại trang rồi thử lại.");
+        Toast.error(`Không tải được danh sách dự án: ${error.message}`);
+      });
   }
   refreshAttendanceSyncStatus();
 }
@@ -5050,6 +5069,34 @@ const jsonRequestCache = new Map();
 const inflightJsonRequests = new Map();
 const inflightMutationRequests = new Map();
 
+// Câu tiếng Việt thay cho "API lỗi <status>: <statusText>" khi máy chủ không trả
+// message/error riêng. Luôn kèm mã lỗi để người dùng/CSKH còn đối chiếu log.
+function humanizeHttpError(status) {
+  const code = Number(status) || 0;
+  let message = "Không thực hiện được yêu cầu";
+  if (code === 400) message = "Dữ liệu gửi lên chưa hợp lệ";
+  else if (code === 401) message = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại";
+  else if (code === 403) message = "Bạn không có quyền thực hiện thao tác này";
+  else if (code === 404) message = "Không tìm thấy dữ liệu yêu cầu";
+  else if (code === 409) message = "Dữ liệu đã thay đổi hoặc bị khóa, vui lòng tải lại";
+  else if (code === 413) message = "Tệp hoặc dữ liệu quá lớn";
+  else if (code === 429) message = "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút";
+  else if (code >= 500) message = "Máy chủ đang gặp lỗi, vui lòng thử lại sau";
+  return `${message} (mã ${code})`;
+}
+
+// fetch chỉ ném TypeError khi mất mạng/CORS. Đổi thành câu tiếng Việt nhưng giữ
+// lỗi gốc ở error.cause để còn debug; AbortError phải giữ nguyên trạng.
+function normalizeNetworkError(error) {
+  if (error?.name === "AbortError") return error;
+  const isNetworkError = error instanceof TypeError || error?.name === "TypeError";
+  if (!isNetworkError) return error;
+  const networkError = new Error("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+  networkError.cause = error;
+  console.warn("[ui-data] network-error", { message: error?.message || String(error) });
+  return networkError;
+}
+
 function waitForRequestRetry(delayMs, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -5074,8 +5121,9 @@ async function fetchWithGetRetry(url, init, method, requestId) {
       if (!retryableStatus || attempt === attempts) return response;
       console.warn("[ui-data] retry-api", { requestId, method, url, status: response.status, attempt });
     } catch (error) {
-      lastError = error;
-      if (error?.name === "AbortError" || attempt === attempts) throw error;
+      lastError = normalizeNetworkError(error);
+      if (error?.name === "AbortError") throw error;
+      if (attempt === attempts) throw lastError;
       console.warn("[ui-data] retry-network", { requestId, method, url, attempt, message: error?.message || String(error) });
     }
     await waitForRequestRetry(180 * attempt, init.signal);
@@ -5131,7 +5179,7 @@ async function requestJson(url, options = {}) {
     : { error: await response.text() };
 
   if (!response.ok) {
-    const fallbackMessage = `API lỗi ${response.status}: ${response.statusText || "Không rõ nguyên nhân"}`;
+    const fallbackMessage = humanizeHttpError(response.status);
     const error = new Error(contentType.includes("application/json") ? data.message || data.error || fallbackMessage : fallbackMessage);
     error.code = data.code || "REQUEST_ERROR";
     error.fieldErrors = data.fieldErrors || {};
@@ -7157,14 +7205,22 @@ function openSalaryProfileModal(profileId = "") {
   });
 }
 
-async function deleteSalaryProfile(profileId = "") {
+async function deleteSalaryProfile(profileId = "", button = null) {
   const profile = projectSalaryProfiles.find((item) => item.id === profileId);
   if (!profile || !selectedProjectId) return;
   if (!confirm(`Xóa profile lương "${profile.name}"?`)) return;
-  await requestJson(`${API_BASE_URL}/${selectedProjectId}/salary-profiles/${profileId}`, { method: "DELETE" });
-  projectSalaryProfiles = projectSalaryProfiles.filter((item) => item.id !== profileId);
-  renderSalaryProfiles();
-  Toast.success("Đã xóa profile lương");
+  if (button) button.disabled = true;
+  try {
+    await requestJson(`${API_BASE_URL}/${selectedProjectId}/salary-profiles/${profileId}`, { method: "DELETE" });
+    projectSalaryProfiles = projectSalaryProfiles.filter((item) => item.id !== profileId);
+    renderSalaryProfiles();
+    Toast.success("Đã xóa profile lương");
+  } catch (error) {
+    Toast.error(error.message);
+  } finally {
+    // renderSalaryProfiles() thay lại danh sách nên nút cũ có thể đã bị gỡ khỏi DOM.
+    if (button && button.isConnected) button.disabled = false;
+  }
 }
 
 async function loadAssetRoomData({ force = false, background = false } = {}) {
@@ -7746,6 +7802,14 @@ function isCompletedProject(projectOrId) {
   return Boolean(source) && getProjectStatus(source) === "completed";
 }
 
+function isUnplannedProject(project = {}) {
+  const start = String(project.startDate || "").slice(0, 10);
+  const end = String(project.endDate || "").slice(0, 10);
+  const placeholderDates = !start || !end || start === end;
+  const hasManager = Boolean(String(project.manager || "").trim() || project.managerUserId);
+  return placeholderDates || !hasManager;
+}
+
 function getProjectSignal(project) {
   const status = getProjectStatus(project);
   const today = todayAtMidnight();
@@ -7755,6 +7819,13 @@ function getProjectSignal(project) {
 
   if (status === "completed") {
     return { key: "completed", label: "Hoàn thành", severity: 5, daysLeft };
+  }
+
+  // Quyết định 24/10/2026: dự án chỉ có ngày giữ chỗ (bắt đầu = kết thúc) hoặc
+  // chưa có PM là "Chưa lập kế hoạch" — không tính quá hạn/cần chú ý. Dùng lại
+  // key "planned" để giữ nguyên style và bộ đếm hiện có.
+  if (isUnplannedProject(project)) {
+    return { key: "planned", label: "Chưa lập kế hoạch", severity: 4, daysLeft, unplanned: true };
   }
 
   if (daysLeft < 0) {
@@ -7979,7 +8050,8 @@ function renderCommandCenter(attentionProjects = []) {
   const metrics = root.querySelector("#commandCenterMetrics");
   const focus = root.querySelector("#commandCenterFocus");
   const totalProjects = projects.length;
-  const activeProjects = projects.filter((project) => getProjectSignal(project).key === "active").length;
+  // "Đang thực hiện" = dự án đang chạy, kể cả đang chậm/sắp hạn (trước đây chỉ đếm đúng hạn).
+  const activeProjects = projects.filter((project) => ["active", "due-soon", "overdue"].includes(getProjectSignal(project).key)).length;
   const dueSoonProjects = projects.filter((project) => getProjectSignal(project).key === "due-soon").length;
   const overdueProjects = projects.filter((project) => getProjectSignal(project).key === "overdue").length;
   const operationTotal = Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0);
@@ -7990,7 +8062,11 @@ function renderCommandCenter(attentionProjects = []) {
   const overdueOps = Number(operationsToday?.totals?.queues?.overdue || 0);
   const blockedOps = Number(operationsToday?.totals?.queues?.blocked || 0);
   const attentionTotal = attentionProjects.length + overdueOps + blockedOps;
-  const avg = totalProjects ? Math.round(projects.reduce((sum, project) => sum + getProgress(project), 0) / totalProjects) : 0;
+  // Tiến độ TB chỉ tính dự án chưa hoàn thành và đã có số liệu tiến độ; dự án
+  // chưa có dữ liệu không được kéo trung bình về 0.
+  const progressSample = projects.filter((project) => !isCompletedProject(project)
+    && (projectProgressCache.has(project.id) || (project.progress !== undefined && project.progress !== null && project.progress !== "")));
+  const avg = progressSample.length ? Math.round(progressSample.reduce((sum, project) => sum + getProgress(project), 0) / progressSample.length) : 0;
   const focusProjects = attentionProjects.length ? attentionProjects : [...projects].filter((project) => !isCompletedProject(project)).sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).slice(0, 3);
 
   if (title) {
@@ -8008,7 +8084,7 @@ function renderCommandCenter(attentionProjects = []) {
       ["Việc hôm nay", operationTotal, operationTotal ? "Cần phân luồng" : "Ổn định"],
       ["Dự án cần chú ý", attentionProjects.length, attentionProjects.length ? "Theo dõi sát" : "Không có cảnh báo"],
       ["Đang thực hiện", activeProjects, `${totalProjects} tổng dự án`],
-      ["Tiến độ TB", `${avg}%`, avg ? "Theo WBS/sản lượng" : "Chưa có sản lượng"],
+      ["Tiến độ TB", progressSample.length ? `${avg}%` : "—", progressSample.length ? `TB ${progressSample.length} dự án đang chạy có số liệu` : "Chưa có sản lượng"],
     ];
     metrics.innerHTML = metricItems.map(([label, value, hint]) => `
       <article class="command-metric">
@@ -10627,12 +10703,12 @@ function showCurrentProgressForm() {
       return `
         <label class="current-progress-row">
           <span>
-            <strong>${task.workContent || task.workType}</strong>
+            <strong>${escapeHtml(task.workContent || task.workType)}</strong>
             <small>Kế hoạch ${formatNumber(planned)}${unit} · Lũy kế đã ghi nhận ${formatNumber(done)}${unit} · Tỉ trọng ${formatPercent(task.weight)}</small>
           </span>
           <span class="current-progress-input-wrap">
             <b>Lũy kế hiện tại</b>
-            <input type="number" min="0" step="0.01" value="${Number(done.toFixed(2))}" data-progress-task-id="${task.id}" data-current-done="${done}" aria-label="Nhập số lũy kế hiện tại">
+            <input type="number" min="0" step="0.01" value="${Number(done.toFixed(2))}" data-progress-task-id="${escapeHtml(task.id)}" data-current-done="${done}" aria-label="Nhập số lũy kế hiện tại">
           </span>
           <em>Đạt ${formatProgressPercent(percent)}</em>
         </label>
@@ -17028,7 +17104,7 @@ function applyAuditFilters() {
     return;
   }
   auditLogFilters = next;
-  loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+  loadAuditLogs(selectedProjectId, { offset: 0 }).catch((error) => Toast.error(`Không tải được nhật ký: ${error.message}`));
 }
 
 function resetAuditFilters() {
@@ -17037,7 +17113,7 @@ function resetAuditFilters() {
     field.value = "";
   });
   renderAuditFilters();
-  loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+  loadAuditLogs(selectedProjectId, { offset: 0 }).catch((error) => Toast.error(`Không tải được nhật ký: ${error.message}`));
 }
 
 function getCostStoreKey(projectId = selectedProjectId) {
@@ -22594,9 +22670,9 @@ function renderUserRoleOptions() {
   // Chỉ chào những vai người đang đăng nhập thật sự cấp được — bày ra rồi ăn 403
   // lúc bấm Lưu thì tệ hơn là không bày.
   const grantableRoles = roles.filter((role) => canManageUserRole(role.key));
-  userRole.innerHTML = grantableRoles.map((role) => `<option value="${role.key}">${role.name}</option>`).join("");
+  userRole.innerHTML = grantableRoles.map((role) => `<option value="${escapeHtml(role.key)}">${escapeHtml(role.name)}</option>`).join("");
   userRoleFilter.innerHTML = `<option value="all">Tất cả</option>${grantableRoles
-    .map((role) => `<option value="${role.key}">${role.name}</option>`)
+    .map((role) => `<option value="${escapeHtml(role.key)}">${escapeHtml(role.name)}</option>`)
     .join("")}`;
 
   if (grantableRoles.some((role) => role.key === currentRole)) userRole.value = currentRole;
@@ -22622,7 +22698,7 @@ function renderUserStats() {
         const count = Object.prototype.hasOwnProperty.call(activeByRole, role.key)
           ? Number(activeByRole[role.key] || 0)
           : activeUsers.filter((user) => user.roleKey === role.key).length;
-        return `<span class="role-pill ${getRoleClass(role.key)}"><strong>${count}</strong>${role.name}</span>`;
+        return `<span class="role-pill ${getRoleClass(role.key)}"><strong>${count}</strong>${escapeHtml(role.name)}</span>`;
       })
       .join("");
   }
@@ -23549,6 +23625,10 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
       applyAllApiHours(overlay, meta, payloads);
       return;
     }
+    if (event.target.closest("[data-preview-jump-error]")) {
+      jumpToFirstAttendancePreviewError(overlay);
+      return;
+    }
     if (!event.target.closest("[data-confirm-attendance-preview]")) return;
     await confirmAttendancePasteImport(overlay, payloads, meta);
   });
@@ -24080,6 +24160,47 @@ function applyAttendancePreviewErrors(overlay, payloads = []) {
   return invalidCount;
 }
 
+// Nêu lý do nút "Đồng ý nhập công" bị khóa: số dòng lỗi, dòng lỗi đầu tiên và
+// nút nhảy tới đó. Chỉ dùng textContent vì họ tên/mã NV là dữ liệu người dùng.
+function updateAttendancePreviewBlocker(overlay, validated = [], button = null, invalidCount = 0) {
+  const existing = overlay.querySelector("[data-attendance-preview-blocker]");
+  if (!invalidCount || !button) {
+    existing?.remove();
+    button?.removeAttribute("aria-describedby");
+    return;
+  }
+  const firstInvalid = validated.find((item) => item.previewErrors?.length) || {};
+  const personLabel = String(firstInvalid.fullName || firstInvalid.employeeCode || "dòng lỗi đầu").trim() || "dòng lỗi đầu";
+  const firstError = String(firstInvalid.previewErrors?.[0] || "Dữ liệu chưa hợp lệ").trim();
+  let blocker = existing;
+  if (!blocker) {
+    blocker = document.createElement("p");
+    blocker.className = "form-error";
+    blocker.id = "attendancePreviewBlocker";
+    blocker.dataset.attendancePreviewBlocker = "";
+    button.parentElement?.insertBefore(blocker, button);
+  } else if (blocker.nextElementSibling !== button) {
+    button.parentElement?.insertBefore(blocker, button);
+  }
+  const text = document.createElement("span");
+  text.textContent = `Còn ${invalidCount} dòng cần sửa trước khi nhập: ${personLabel} – ${firstError} `;
+  const jump = document.createElement("button");
+  jump.type = "button";
+  jump.className = "ghost-button";
+  jump.dataset.previewJumpError = "";
+  jump.textContent = "Tới dòng lỗi đầu";
+  blocker.replaceChildren(text, jump);
+  button.setAttribute("aria-describedby", blocker.id);
+}
+
+function jumpToFirstAttendancePreviewError(overlay) {
+  const row = overlay.querySelector(".attendance-preview-error-row");
+  if (!row) return;
+  row.scrollIntoView({ block: "center" });
+  const input = row.querySelector("input, select, textarea");
+  input?.focus?.();
+}
+
 function refreshAttendancePreviewState(overlay, meta = {}, basePayloads = []) {
   const payloads = filterDailyAttendanceRows(getAttendancePreviewPayloads(overlay, basePayloads));
   const existingRowsForValidation = meta.overwrite ? [] : (meta.existingRows || []);
@@ -24094,6 +24215,7 @@ function refreshAttendancePreviewState(overlay, meta = {}, basePayloads = []) {
   }
   const button = overlay.querySelector("[data-confirm-attendance-preview]");
   if (button) button.disabled = invalidCount > 0;
+  updateAttendancePreviewBlocker(overlay, validated, button, invalidCount);
 }
 
 // Đổ giờ API vào cột Thời gian của một nhân sự. Nếu người đó có nhiều dòng công
@@ -24667,12 +24789,27 @@ function openAttendanceDayDetail(dateValue = "") {
       if (!ids.length) return;
       const reason = await requestDangerReason(`Xóa ${ids.length} dòng chấm công đã chọn?`, "xóa chấm công", `Xóa ${ids.length} dòng theo rà soát ngày ${formatDate(dateValue)}`);
       if (!reason) return;
-      await Promise.all(ids.map((id) => deleteAttendanceEntry(id, reason)));
-      Toast.success(`Đã xóa ${ids.length} dòng chấm công`);
-      overlay.remove();
+      const results = await Promise.allSettled(ids.map((id) => deleteAttendanceEntry(id, reason)));
+      const failed = results.filter((item) => item.status === "rejected");
+      const deletedCount = results.length - failed.length;
+      if (deletedCount > 0) Toast.success(`Đã xóa ${deletedCount}/${ids.length} dòng chấm công`);
+      if (failed.length) {
+        const firstMessage = failed[0].reason?.message || "Lỗi không xác định";
+        Toast.error(`${failed.length} dòng chưa xóa được: ${firstMessage}`);
+        console.warn("[attendance] bulk-delete-partial", {
+          total: ids.length,
+          deleted: deletedCount,
+          failed: failed.map((item) => item.reason?.status || item.reason?.message || "unknown"),
+        });
+      }
+      // Luôn tải lại dữ liệu chấm công để bảng phản ánh các dòng đã xóa thành công.
       await loadAttendance();
-      if (attendanceEntries.some((entry) => entry.workDate === dateValue)) {
-        openAttendanceDayDetail(dateValue);
+      // Chỉ đóng overlay khi xóa sạch; còn lỗi thì giữ lại để người dùng chọn lại dòng và thử tiếp.
+      if (!failed.length) {
+        overlay.remove();
+        if (attendanceEntries.some((entry) => entry.workDate === dateValue)) {
+          openAttendanceDayDetail(dateValue);
+        }
       }
       return;
     }
@@ -24767,38 +24904,57 @@ function openTracklistModal() {
       return;
     }
     if (!event.target.closest("[data-view-tracklist]")) return;
-    await renderTracklistResult(overlay);
+    try {
+      await renderTracklistResult(overlay);
+    } catch (err) {
+      showTracklistError(overlay, err);
+    }
   });
   overlay.querySelector("#tracklistPass")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      renderTracklistResult(overlay).catch(() => {});
+      renderTracklistResult(overlay).catch((err) => showTracklistError(overlay, err));
     }
   });
 }
 
+function showTracklistError(overlay, err) {
+  const message = `Không xem được bảng công tháng: ${err?.message || "Lỗi không xác định"}`;
+  const box = overlay?.querySelector?.("#tracklistError");
+  if (box) box.textContent = message;
+  Toast.error(message);
+}
+
 async function renderTracklistResult(overlay) {
   const project = getSelectedProject();
-  const error = overlay.querySelector("#tracklistError");
+  const errorBox = overlay.querySelector("#tracklistError");
   const host = overlay.querySelector("#tracklistResult");
   const monthValue = overlay.querySelector("#tracklistMonth")?.value || formatInputMonth(new Date());
   const employeeText = overlay.querySelector("#tracklistEmployee")?.value.trim() || "";
   const pass = overlay.querySelector("#tracklistPass")?.value.trim() || "";
-  if (error) error.textContent = "";
+  if (errorBox) errorBox.textContent = "";
   const phoneKey = normalizeTracklistPhone(employeeText);
   if (phoneKey.length < 9) {
-    if (error) error.textContent = "Vui lòng nhập số điện thoại (đủ 10 số) của nhân sự.";
+    if (errorBox) errorBox.textContent = "Vui lòng nhập số điện thoại (đủ 10 số) của nhân sự.";
     return;
   }
   if (!getProjectTracklistPass(project).has(normalize(pass))) {
-    if (error) error.textContent = "Pass dự án không đúng.";
+    if (errorBox) errorBox.textContent = "Pass dự án không đúng.";
     return;
   }
   const range = getMonthDateRange(monthValue);
-  const rows = await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance?fromDate=${range.fromDate}&toDate=${range.toDate}`);
+  let rows;
+  try {
+    rows = await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance?fromDate=${range.fromDate}&toDate=${range.toDate}`);
+  } catch (err) {
+    const message = `Không tải được dữ liệu công tháng: ${err?.message || "Lỗi không xác định"}`;
+    if (errorBox) errorBox.textContent = message;
+    Toast.error(message);
+    return;
+  }
   const staff = projectStaff.find((item) => normalizeTracklistPhone(item.phone) === phoneKey);
   if (!staff) {
-    if (error) error.textContent = "Số điện thoại không khớp nhân sự nào của dự án này. Cập nhật SĐT ở tab Nhân sự trước.";
+    if (errorBox) errorBox.textContent = "Số điện thoại không khớp nhân sự nào của dự án này. Cập nhật SĐT ở tab Nhân sự trước.";
     return;
   }
   const filtered = rows
@@ -26151,7 +26307,7 @@ function renderAssetProjectOptions() {
   const transferFromSelect = document.querySelector("#transferFromProjectSelect");
   const externalProjectSelect = document.querySelector("#externalEquipmentProject");
   const projectOptions = projects
-    .map((project) => `<option value="${project.id}">${project.projectCode ? `${project.projectCode} - ` : ""}${project.name}</option>`)
+    .map((project) => `<option value="${escapeHtml(project.id)}">${project.projectCode ? `${escapeHtml(project.projectCode)} - ` : ""}${escapeHtml(project.name)}</option>`)
     .join("");
   if (select) {
     const currentValue = select.value;
@@ -26477,10 +26633,10 @@ function renderAssetOutboundScannedList() {
     const holder = asset.currentProjectName || asset.location || (asset.currentHolderType === "WAREHOUSE" ? "Kho tài sản phòng" : asset.currentHolderType || "Chưa rõ vị trí");
     return `
       <span class="scan-chip">
-        <strong>${asset.deviceQr}</strong>
-        ${asset.name}
-        <small>${knownUiLabel(assetStatusLabels, asset.status)} · ${holder}</small>
-        <button type="button" data-remove-outbound-qr="${asset.id}" title="Bỏ QR">×</button>
+        <strong>${escapeHtml(asset.deviceQr)}</strong>
+        ${escapeHtml(asset.name)}
+        <small>${escapeHtml(knownUiLabel(assetStatusLabels, asset.status))} · ${escapeHtml(holder)}</small>
+        <button type="button" data-remove-outbound-qr="${escapeHtml(asset.id)}" title="Bỏ QR">×</button>
       </span>
     `;
   }).join("");
@@ -26591,7 +26747,7 @@ function renderAssetOverviewFilters() {
   const deviceTypes = [...new Set(sourceAssets.map((asset) => asset.deviceType).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "vi"));
   typeSelect.innerHTML = `<option value="">Tất cả loại máy</option>${deviceTypes
-    .map((type) => `<option value="${type}">${type}</option>`)
+    .map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`)
     .join("")}`;
 
   const statuses = [...new Set(sourceAssets.map((asset) => asset.status).filter(Boolean))];
@@ -26602,7 +26758,7 @@ function renderAssetOverviewFilters() {
   const projectIds = new Set(sourceAssets.map((asset) => asset.currentProjectId).filter(Boolean));
   projectSelect.innerHTML = `<option value="">Tất cả dự án</option>${projects
     .filter((project) => projectIds.has(project.id))
-    .map((project) => `<option value="${project.id}">${project.projectCode ? `${project.projectCode} - ` : ""}${project.name}</option>`)
+    .map((project) => `<option value="${escapeHtml(project.id)}">${project.projectCode ? `${escapeHtml(project.projectCode)} - ` : ""}${escapeHtml(project.name)}</option>`)
     .join("")}`;
 
   typeSelect.value = assetOverviewFilters.deviceType;
@@ -26913,7 +27069,7 @@ function renderAssetRoomOverview() {
         <div class="asset-project-rank">
           ${topProjects.length ? topProjects.map((item) => `
             <div>
-              <strong>${item.code ? `${item.code} - ` : ""}${item.name}</strong>
+              <strong>${item.code ? `${escapeHtml(item.code)} - ` : ""}${escapeHtml(item.name)}</strong>
               <span>${item.total} thiết bị${item.issues ? `, ${item.issues} cần xử lý` : ""}</span>
             </div>
           `).join("") : `<p class="asset-subline">Chưa có dự án đang giữ thiết bị.</p>`}
@@ -27567,18 +27723,18 @@ function renderAssetInventoryTable() {
   rows.forEach((asset) => {
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td data-label="QR/Mã"><strong>${asset.deviceQr}</strong><span class="asset-subline">${asset.assetCode}</span></td>
-      <td data-label="Tên thiết bị"><strong>${asset.name}</strong><span class="asset-subline">${asset.deviceType || "Chưa phân loại"} - ${asset.serial || "Không serial"}</span><span class="mobile-asset-serial">Serial: ${asset.serial || "Không có serial"}</span></td>
-      <td data-label="Trạng thái"><span class="status-badge ${getAssetStatusClass(asset.status)}">${knownUiLabel(assetStatusLabels, asset.status)}</span></td>
-      <td data-label="Dự án/Vị trí"><strong>${getCompanyAssetHolderLabel(asset)}</strong><span class="asset-subline">${asset.location || "Chưa cập nhật vị trí"}</span></td>
+      <td data-label="QR/Mã"><strong>${escapeHtml(asset.deviceQr)}</strong><span class="asset-subline">${escapeHtml(asset.assetCode)}</span></td>
+      <td data-label="Tên thiết bị"><strong>${escapeHtml(asset.name)}</strong><span class="asset-subline">${escapeHtml(asset.deviceType || "Chưa phân loại")} - ${escapeHtml(asset.serial || "Không serial")}</span><span class="mobile-asset-serial">Serial: ${escapeHtml(asset.serial || "Không có serial")}</span></td>
+      <td data-label="Trạng thái"><span class="status-badge ${getAssetStatusClass(asset.status)}">${escapeHtml(knownUiLabel(assetStatusLabels, asset.status))}</span></td>
+      <td data-label="Dự án/Vị trí"><strong>${escapeHtml(getCompanyAssetHolderLabel(asset))}</strong><span class="asset-subline">${escapeHtml(asset.location || "Chưa cập nhật vị trí")}</span></td>
       <td data-label="Bảo hành">${asset.warrantyUntil ? formatDate(asset.warrantyUntil) : "Chưa có"}<span class="asset-subline">${getEquipmentWarning(asset)}</span></td>
       <td data-label="Thao tác">
         <div class="row-actions asset-action-menu">
-          <button type="button" data-asset-action="edit" data-id="${asset.id}">${iconSvg("edit")}<span>Sửa tài sản</span></button>
-          <button type="button" data-asset-action="history" data-id="${asset.id}">${iconSvg("history")}<span>Lịch sử</span></button>
-          <button type="button" data-asset-action="print-qr" data-id="${asset.id}">${iconSvg("qr")}<span>In mã QR</span></button>
-          ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button type="button" data-asset-action="resolve-maintenance" data-id="${asset.id}">${iconSvg("done")}<span>Đã xử lý bảo trì</span></button>` : ""}
-          <button class="danger" type="button" data-asset-action="damage" data-id="${asset.id}">${iconSvg("warning")}<span>Báo hỏng</span></button>
+          <button type="button" data-asset-action="edit" data-id="${escapeHtml(asset.id)}">${iconSvg("edit")}<span>Sửa tài sản</span></button>
+          <button type="button" data-asset-action="history" data-id="${escapeHtml(asset.id)}">${iconSvg("history")}<span>Lịch sử</span></button>
+          <button type="button" data-asset-action="print-qr" data-id="${escapeHtml(asset.id)}">${iconSvg("qr")}<span>In mã QR</span></button>
+          ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button type="button" data-asset-action="resolve-maintenance" data-id="${escapeHtml(asset.id)}">${iconSvg("done")}<span>Đã xử lý bảo trì</span></button>` : ""}
+          <button class="danger" type="button" data-asset-action="damage" data-id="${escapeHtml(asset.id)}">${iconSvg("warning")}<span>Báo hỏng</span></button>
         </div>
       </td>
     `;
@@ -27614,7 +27770,7 @@ function renderAssetInventoryFilterOptions() {
     .sort((a, b) => a.localeCompare(b, "vi"));
   const hasUnclassified = facetTypes.includes("__unclassified") || sourceAssets.some((asset) => !asset.deviceType);
   typeSelect.innerHTML = `<option value="">Tất cả loại máy</option>${types
-    .map((type) => `<option value="${type}">${type}</option>`)
+    .map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`)
     .join("")}${hasUnclassified ? '<option value="__unclassified">Chưa phân loại</option>' : ""}`;
 
   const facetStatuses = Array.isArray(facets.statuses) ? facets.statuses : [];
@@ -27674,19 +27830,19 @@ function renderRoomExternalTable() {
     const warning = getEquipmentWarning(item, "EXTERNAL");
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td data-label="Mã tạm"><strong>${item.temporaryCode}</strong><span class="asset-subline">${knownUiLabel(externalStatusLabels, item.status)}</span></td>
-      <td data-label="Dự án">${item.projectName || "Chưa rõ dự án"}</td>
+      <td data-label="Mã tạm"><strong>${escapeHtml(item.temporaryCode)}</strong><span class="asset-subline">${escapeHtml(knownUiLabel(externalStatusLabels, item.status))}</span></td>
+      <td data-label="Dự án">${escapeHtml(item.projectName || "Chưa rõ dự án")}</td>
       <td data-label="Thiết bị/Số lượng">
-        <span class="desktop-external-equipment"><strong>${item.name}</strong><span class="asset-subline">${item.batchName || "Chưa đặt tên lô"} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận"}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></span>
+        <span class="desktop-external-equipment"><strong>${escapeHtml(item.name)}</strong><span class="asset-subline">${escapeHtml(item.batchName || "Chưa đặt tên lô")} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${escapeHtml(externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận")}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></span>
         <details class="mobile-external-details">
           <summary>${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`} — xem chi tiết</summary>
-          <div><strong>${item.name}</strong><span>${item.batchName || "Chưa đặt tên lô"}</span><span>Tình trạng: ${externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận"}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></div>
+          <div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.batchName || "Chưa đặt tên lô")}</span><span>Tình trạng: ${escapeHtml(externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận")}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></div>
         </details>
       </td>
-      <td data-label="Nguồn/Đơn vị">${externalSourceLabels[item.sourceType] || item.sourceType}<span class="asset-subline">${item.providerName || "Chưa có đơn vị"}${item.imageUrl ? ` · <button class="evidence-link" type="button" data-room-external-image="${item.id}">Xem ảnh HĐ</button>` : ""}</span></td>
+      <td data-label="Nguồn/Đơn vị">${escapeHtml(externalSourceLabels[item.sourceType] || item.sourceType)}<span class="asset-subline">${escapeHtml(item.providerName || "Chưa có đơn vị")}${item.imageUrl ? ` · <button class="evidence-link" type="button" data-room-external-image="${escapeHtml(item.id)}">Xem ảnh HĐ</button>` : ""}</span></td>
       <td data-label="Thời gian">${formatDate(item.startDate)} - ${item.expectedReturnDate ? formatDate(item.expectedReturnDate) : "Chưa chốt"}<span class="asset-subline">Tính tiền từ ${formatDate(item.billingEffectiveStartDate || item.billingStartDate)} đến ${formatDate(item.billingEndDate)}</span></td>
       <td data-label="Chi phí đến hiện tại"><strong>${formatMoney(item.dailyCost)} đ/ngày × ${item.effectiveQuantity ?? item.quantity ?? 1}</strong><span class="asset-subline">${item.billableDays || 0} ngày tính tiền · Thành tiền ${formatMoney(item.accruedCost)} đ${item.brokenQuantity ? ` · Chỉ tính ${item.effectiveQuantity}/${item.quantity} máy hoạt động` : ""}</span></td>
-      <td data-label="Cảnh báo"><span class="status-badge ${warning === "Ổn định" ? "asset-status-available" : "asset-status-repair"}">${warning}</span></td>
+      <td data-label="Cảnh báo"><span class="status-badge ${warning === "Ổn định" ? "asset-status-available" : "asset-status-repair"}">${escapeHtml(warning)}</span></td>
     `;
     body.appendChild(row);
   });
@@ -27709,9 +27865,9 @@ function renderRecommendationList(container, recommendations) {
       <div class="recommendation-item asset-rec-${severity.toLowerCase()}">
         <span>${index + 1}</span>
         <p>
-          <strong>${categoryLabel}</strong>
-          <small>Mức độ: ${severityLabel} · Hành động: ${actionLabel}</small>
-          <br>${item.evidence}<br>${item.recommendation}
+          <strong>${escapeHtml(categoryLabel)}</strong>
+          <small>Mức độ: ${escapeHtml(severityLabel)} · Hành động: ${escapeHtml(actionLabel)}</small>
+          <br>${escapeHtml(item.evidence)}<br>${escapeHtml(item.recommendation)}
         </p>
       </div>
     `;
@@ -28066,9 +28222,9 @@ function renderProjectEquipmentActionPanel() {
   }
   panel.innerHTML = cards.map((card) => `
     <article class="equipment-action-card action-${card.tone}">
-      <span>${card.title}</span>
-      <strong>${card.value}</strong>
-      <p>${card.text}</p>
+      <span>${escapeHtml(card.title)}</span>
+      <strong>${escapeHtml(card.value)}</strong>
+      <p>${escapeHtml(card.text)}</p>
     </article>
   `).join("");
 }
@@ -28090,8 +28246,8 @@ function renderProjectPendingShipments() {
         <div>
           <span class="status-badge asset-status-transit">${shipment.shipmentCode}</span>
           <strong>${items.length} thiết bị chờ nhận</strong>
-          <p>Từ ${shipment.fromHolderType || "Kho"} sang ${shipment.projectName || "dự án"} - Người nhận: ${receiver} - ${shipment.note || "Không ghi chú"}</p>
-          <ul>${items.map((item) => `<li>${item.deviceQr} - ${item.assetName || item.assetCode}</li>`).join("")}</ul>
+          <p>Từ ${escapeHtml(shipment.fromHolderType || "Kho")} sang ${escapeHtml(shipment.projectName || "dự án")} - Người nhận: ${escapeHtml(receiver)} - ${escapeHtml(shipment.note || "Không ghi chú")}</p>
+          <ul>${items.map((item) => `<li>${escapeHtml(item.deviceQr)} - ${escapeHtml(item.assetName || item.assetCode)}</li>`).join("")}</ul>
         </div>
         <button class="primary-button" type="button" data-shipment-action="receive" data-id="${shipment.id}">Nhận phiếu</button>
       </article>
@@ -28123,10 +28279,10 @@ function renderProjectPendingShipmentsV2() {
       <article class="pending-shipment-card receive-shipment-card">
         <header class="receive-card-header">
           <div class="receive-card-head">
-            <span class="status-badge asset-status-transit">${shipment.shipmentCode}</span>
+            <span class="status-badge asset-status-transit">${escapeHtml(shipment.shipmentCode)}</span>
             <h4>${pendingItems.length} thiết bị chờ nhận</h4>
-            <p>${source} → ${target}${shipment.note ? ` · ${shipment.note}` : ""}</p>
-            <p>Người nhận chỉ định: <strong>${receiver}</strong></p>
+            <p>${escapeHtml(source)} → ${escapeHtml(target)}${shipment.note ? ` · ${escapeHtml(shipment.note)}` : ""}</p>
+            <p>Người nhận chỉ định: <strong>${escapeHtml(receiver)}</strong></p>
           </div>
           <div class="receive-card-progress">
             <strong>${effectiveReceivedCount}/${items.length}</strong>
@@ -28157,7 +28313,7 @@ function renderProjectPendingShipmentsV2() {
               <div>
                 <select data-receive-manual-select="${shipment.id}" aria-label="Chọn thiết bị nhận thủ công">
                   <option value="">Chọn thiết bị chưa ghi nhận</option>
-                  ${pendingItems.map((item) => `<option value="${item.deviceQr}" ${scanned.has(item.deviceQr) ? "disabled" : ""}>${item.deviceQr} - ${item.assetName || item.assetCode}</option>`).join("")}
+                  ${pendingItems.map((item) => `<option value="${escapeHtml(item.deviceQr)}" ${scanned.has(item.deviceQr) ? "disabled" : ""}>${escapeHtml(item.deviceQr)} - ${escapeHtml(item.assetName || item.assetCode)}</option>`).join("")}
                 </select>
                 <button class="small-button" type="button" data-shipment-action="add-receive-selected" data-id="${shipment.id}">Thêm</button>
               </div>
@@ -28235,14 +28391,14 @@ function renderProjectCompanyAssets() {
         : "Chưa cập nhật";
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td><strong>${asset.name}</strong><span class="asset-subline">${asset.deviceQr}</span><span class="asset-subline">${asset.assetCode}</span></td>
-      <td><span class="status-badge ${getAssetStatusClass(asset.status)}">${knownUiLabel(assetStatusLabels, asset.status)}</span></td>
-      <td>${locationLabel}<span class="asset-subline">${asset.deviceType || "Chưa phân loại"} · ${asset.serial || "Không serial"}</span></td>
+      <td><strong>${escapeHtml(asset.name)}</strong><span class="asset-subline">${escapeHtml(asset.deviceQr)}</span><span class="asset-subline">${escapeHtml(asset.assetCode)}</span></td>
+      <td><span class="status-badge ${getAssetStatusClass(asset.status)}">${escapeHtml(knownUiLabel(assetStatusLabels, asset.status))}</span></td>
+      <td>${locationLabel}<span class="asset-subline">${escapeHtml(asset.deviceType || "Chưa phân loại")} · ${escapeHtml(asset.serial || "Không serial")}</span></td>
       <td>${getEquipmentWarning(asset)}</td>
       <td><div class="row-actions">
-        <button class="small-button" type="button" data-project-asset-action="history" data-id="${asset.id}">Lịch sử</button>
-        ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button class="small-button" type="button" data-project-asset-action="resolve-maintenance" data-id="${asset.id}">Đã xử lý</button>` : ""}
-        <button class="small-button danger" type="button" data-project-asset-action="damage" data-id="${asset.id}">Báo hỏng</button>
+        <button class="small-button" type="button" data-project-asset-action="history" data-id="${escapeHtml(asset.id)}">Lịch sử</button>
+        ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button class="small-button" type="button" data-project-asset-action="resolve-maintenance" data-id="${escapeHtml(asset.id)}">Đã xử lý</button>` : ""}
+        <button class="small-button danger" type="button" data-project-asset-action="damage" data-id="${escapeHtml(asset.id)}">Báo hỏng</button>
       </div></td>
     `;
     body.appendChild(row);
@@ -28341,16 +28497,16 @@ function renderProjectExternalEquipment() {
   pagedExternalEquipment.forEach((item) => {
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td><strong>${item.temporaryCode}</strong><span class="asset-subline">${knownUiLabel(externalStatusLabels, item.status)}</span></td>
-      <td><strong>${item.name}</strong><span class="asset-subline">${item.batchName || "Chưa đặt tên lô"} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận"}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></td>
-      <td>${externalSourceLabels[item.sourceType] || item.sourceType}<span class="asset-subline">${item.providerName || "Chưa có đơn vị"}</span></td>
-      <td>${formatDate(item.startDate)} - ${item.expectedReturnDate ? formatDate(item.expectedReturnDate) : "Chưa chốt"}<span class="asset-subline">Tính tiền từ ${formatDate(item.billingEffectiveStartDate || item.billingStartDate)} đến ${formatDate(item.billingEndDate)}</span><span class="asset-subline">${getEquipmentWarning(item, "EXTERNAL")}</span></td>
+      <td><strong>${escapeHtml(item.temporaryCode)}</strong><span class="asset-subline">${escapeHtml(knownUiLabel(externalStatusLabels, item.status))}</span></td>
+      <td><strong>${escapeHtml(item.name)}</strong><span class="asset-subline">${escapeHtml(item.batchName || "Chưa đặt tên lô")} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${escapeHtml(externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận")}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></td>
+      <td>${escapeHtml(externalSourceLabels[item.sourceType] || item.sourceType)}<span class="asset-subline">${escapeHtml(item.providerName || "Chưa có đơn vị")}</span></td>
+      <td>${formatDate(item.startDate)} - ${item.expectedReturnDate ? formatDate(item.expectedReturnDate) : "Chưa chốt"}<span class="asset-subline">Tính tiền từ ${formatDate(item.billingEffectiveStartDate || item.billingStartDate)} đến ${formatDate(item.billingEndDate)}</span><span class="asset-subline">${escapeHtml(getEquipmentWarning(item, "EXTERNAL"))}</span></td>
       <td><strong>${formatMoney(item.dailyCost)} đ/ngày × ${item.effectiveQuantity ?? item.quantity ?? 1}</strong><span class="asset-subline">${item.billableDays || 0} ngày · Thành tiền ${formatMoney(item.accruedCost)} đ</span><span class="asset-subline">${item.imageUrl ? "Có ảnh HĐ" : item.documentUrl ? "Đã có hồ sơ" : "Thiếu hồ sơ"}</span></td>
       <td><div class="row-actions">
-        ${item.imageUrl ? `<button class="small-button" type="button" data-external-action="image" data-id="${item.id}">Ảnh HĐ</button>` : ""}
-        <button class="small-button" type="button" data-external-action="edit" data-id="${item.id}">Sửa</button>
-        <button class="small-button" type="button" data-external-action="return" data-id="${item.id}">Trả</button>
-        <button class="small-button" type="button" data-external-action="convert" data-id="${item.id}">Chuyển TS</button>
+        ${item.imageUrl ? `<button class="small-button" type="button" data-external-action="image" data-id="${escapeHtml(item.id)}">Ảnh HĐ</button>` : ""}
+        <button class="small-button" type="button" data-external-action="edit" data-id="${escapeHtml(item.id)}">Sửa</button>
+        <button class="small-button" type="button" data-external-action="return" data-id="${escapeHtml(item.id)}">Trả</button>
+        <button class="small-button" type="button" data-external-action="convert" data-id="${escapeHtml(item.id)}">Chuyển TS</button>
       </div></td>
     `;
     body.appendChild(row);
@@ -30051,7 +30207,7 @@ salaryProfileList?.addEventListener("click", (event) => {
   }
   const deleteBtn = event.target.closest("[data-salary-profile-delete]");
   if (deleteBtn) {
-    deleteSalaryProfile(deleteBtn.dataset.salaryProfileDelete || "").catch((error) => Toast.error(error.message));
+    deleteSalaryProfile(deleteBtn.dataset.salaryProfileDelete || "", deleteBtn);
   }
 });
 viewProjectSalaryBtn?.addEventListener("click", () => {
@@ -32285,7 +32441,7 @@ async function loadNotifList() {
     notifShowAll = false;
     renderNotifList();
   } catch (error) {
-    notifList.innerHTML = `<div class="notif-empty">Không tải được thông báo.<br><small>${error.message}</small></div>`;
+    notifList.innerHTML = `<div class="notif-empty">Không tải được thông báo.<br><small>${escapeHtml(error.message)}</small></div>`;
   }
 }
 function renderNotifList() {
@@ -32757,11 +32913,11 @@ function openComposeModal() {
   composePriority.value = "normal";
   if (composeExpiresIn) composeExpiresIn.value = "7";
 
-  composeProject.innerHTML = projects.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
-  composeRole.innerHTML = roles.map((r) => `<option value="${r.key}">${r.name}</option>`).join("");
+  composeProject.innerHTML = projects.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+  composeRole.innerHTML = roles.map((r) => `<option value="${escapeHtml(r.key)}">${escapeHtml(r.name)}</option>`).join("");
   composeUsers.innerHTML = users
     .filter((x) => x.status === "active")
-    .map((x) => `<option value="${x.id}">${x.fullName} — ${x.title || x.roleKey}</option>`).join("");
+    .map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.fullName)} — ${escapeHtml(x.title || x.roleKey)}</option>`).join("");
 
   const privileged = PRIVILEGED_ROLE_KEYS.includes(u.roleKey);
   Array.from(composeScope.options).forEach((opt) => {
