@@ -10641,12 +10641,12 @@ function showCurrentProgressForm() {
       return `
         <label class="current-progress-row">
           <span>
-            <strong>${task.workContent || task.workType}</strong>
+            <strong>${escapeHtml(task.workContent || task.workType)}</strong>
             <small>Kế hoạch ${formatNumber(planned)}${unit} · Lũy kế đã ghi nhận ${formatNumber(done)}${unit} · Tỉ trọng ${formatPercent(task.weight)}</small>
           </span>
           <span class="current-progress-input-wrap">
             <b>Lũy kế hiện tại</b>
-            <input type="number" min="0" step="0.01" value="${Number(done.toFixed(2))}" data-progress-task-id="${task.id}" data-current-done="${done}" aria-label="Nhập số lũy kế hiện tại">
+            <input type="number" min="0" step="0.01" value="${Number(done.toFixed(2))}" data-progress-task-id="${escapeHtml(task.id)}" data-current-done="${done}" aria-label="Nhập số lũy kế hiện tại">
           </span>
           <em>Đạt ${formatProgressPercent(percent)}</em>
         </label>
@@ -22608,9 +22608,9 @@ function renderUserRoleOptions() {
   // Chỉ chào những vai người đang đăng nhập thật sự cấp được — bày ra rồi ăn 403
   // lúc bấm Lưu thì tệ hơn là không bày.
   const grantableRoles = roles.filter((role) => canManageUserRole(role.key));
-  userRole.innerHTML = grantableRoles.map((role) => `<option value="${role.key}">${role.name}</option>`).join("");
+  userRole.innerHTML = grantableRoles.map((role) => `<option value="${escapeHtml(role.key)}">${escapeHtml(role.name)}</option>`).join("");
   userRoleFilter.innerHTML = `<option value="all">Tất cả</option>${grantableRoles
-    .map((role) => `<option value="${role.key}">${role.name}</option>`)
+    .map((role) => `<option value="${escapeHtml(role.key)}">${escapeHtml(role.name)}</option>`)
     .join("")}`;
 
   if (grantableRoles.some((role) => role.key === currentRole)) userRole.value = currentRole;
@@ -22636,7 +22636,7 @@ function renderUserStats() {
         const count = Object.prototype.hasOwnProperty.call(activeByRole, role.key)
           ? Number(activeByRole[role.key] || 0)
           : activeUsers.filter((user) => user.roleKey === role.key).length;
-        return `<span class="role-pill ${getRoleClass(role.key)}"><strong>${count}</strong>${role.name}</span>`;
+        return `<span class="role-pill ${getRoleClass(role.key)}"><strong>${count}</strong>${escapeHtml(role.name)}</span>`;
       })
       .join("");
   }
@@ -26165,7 +26165,7 @@ function renderAssetProjectOptions() {
   const transferFromSelect = document.querySelector("#transferFromProjectSelect");
   const externalProjectSelect = document.querySelector("#externalEquipmentProject");
   const projectOptions = projects
-    .map((project) => `<option value="${project.id}">${project.projectCode ? `${project.projectCode} - ` : ""}${project.name}</option>`)
+    .map((project) => `<option value="${escapeHtml(project.id)}">${project.projectCode ? `${escapeHtml(project.projectCode)} - ` : ""}${escapeHtml(project.name)}</option>`)
     .join("");
   if (select) {
     const currentValue = select.value;
@@ -26491,10 +26491,10 @@ function renderAssetOutboundScannedList() {
     const holder = asset.currentProjectName || asset.location || (asset.currentHolderType === "WAREHOUSE" ? "Kho tài sản phòng" : asset.currentHolderType || "Chưa rõ vị trí");
     return `
       <span class="scan-chip">
-        <strong>${asset.deviceQr}</strong>
-        ${asset.name}
-        <small>${knownUiLabel(assetStatusLabels, asset.status)} · ${holder}</small>
-        <button type="button" data-remove-outbound-qr="${asset.id}" title="Bỏ QR">×</button>
+        <strong>${escapeHtml(asset.deviceQr)}</strong>
+        ${escapeHtml(asset.name)}
+        <small>${escapeHtml(knownUiLabel(assetStatusLabels, asset.status))} · ${escapeHtml(holder)}</small>
+        <button type="button" data-remove-outbound-qr="${escapeHtml(asset.id)}" title="Bỏ QR">×</button>
       </span>
     `;
   }).join("");
@@ -26605,7 +26605,7 @@ function renderAssetOverviewFilters() {
   const deviceTypes = [...new Set(sourceAssets.map((asset) => asset.deviceType).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "vi"));
   typeSelect.innerHTML = `<option value="">Tất cả loại máy</option>${deviceTypes
-    .map((type) => `<option value="${type}">${type}</option>`)
+    .map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`)
     .join("")}`;
 
   const statuses = [...new Set(sourceAssets.map((asset) => asset.status).filter(Boolean))];
@@ -26616,7 +26616,7 @@ function renderAssetOverviewFilters() {
   const projectIds = new Set(sourceAssets.map((asset) => asset.currentProjectId).filter(Boolean));
   projectSelect.innerHTML = `<option value="">Tất cả dự án</option>${projects
     .filter((project) => projectIds.has(project.id))
-    .map((project) => `<option value="${project.id}">${project.projectCode ? `${project.projectCode} - ` : ""}${project.name}</option>`)
+    .map((project) => `<option value="${escapeHtml(project.id)}">${project.projectCode ? `${escapeHtml(project.projectCode)} - ` : ""}${escapeHtml(project.name)}</option>`)
     .join("")}`;
 
   typeSelect.value = assetOverviewFilters.deviceType;
@@ -26927,7 +26927,7 @@ function renderAssetRoomOverview() {
         <div class="asset-project-rank">
           ${topProjects.length ? topProjects.map((item) => `
             <div>
-              <strong>${item.code ? `${item.code} - ` : ""}${item.name}</strong>
+              <strong>${item.code ? `${escapeHtml(item.code)} - ` : ""}${escapeHtml(item.name)}</strong>
               <span>${item.total} thiết bị${item.issues ? `, ${item.issues} cần xử lý` : ""}</span>
             </div>
           `).join("") : `<p class="asset-subline">Chưa có dự án đang giữ thiết bị.</p>`}
@@ -27581,18 +27581,18 @@ function renderAssetInventoryTable() {
   rows.forEach((asset) => {
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td data-label="QR/Mã"><strong>${asset.deviceQr}</strong><span class="asset-subline">${asset.assetCode}</span></td>
-      <td data-label="Tên thiết bị"><strong>${asset.name}</strong><span class="asset-subline">${asset.deviceType || "Chưa phân loại"} - ${asset.serial || "Không serial"}</span><span class="mobile-asset-serial">Serial: ${asset.serial || "Không có serial"}</span></td>
-      <td data-label="Trạng thái"><span class="status-badge ${getAssetStatusClass(asset.status)}">${knownUiLabel(assetStatusLabels, asset.status)}</span></td>
-      <td data-label="Dự án/Vị trí"><strong>${getCompanyAssetHolderLabel(asset)}</strong><span class="asset-subline">${asset.location || "Chưa cập nhật vị trí"}</span></td>
+      <td data-label="QR/Mã"><strong>${escapeHtml(asset.deviceQr)}</strong><span class="asset-subline">${escapeHtml(asset.assetCode)}</span></td>
+      <td data-label="Tên thiết bị"><strong>${escapeHtml(asset.name)}</strong><span class="asset-subline">${escapeHtml(asset.deviceType || "Chưa phân loại")} - ${escapeHtml(asset.serial || "Không serial")}</span><span class="mobile-asset-serial">Serial: ${escapeHtml(asset.serial || "Không có serial")}</span></td>
+      <td data-label="Trạng thái"><span class="status-badge ${getAssetStatusClass(asset.status)}">${escapeHtml(knownUiLabel(assetStatusLabels, asset.status))}</span></td>
+      <td data-label="Dự án/Vị trí"><strong>${escapeHtml(getCompanyAssetHolderLabel(asset))}</strong><span class="asset-subline">${escapeHtml(asset.location || "Chưa cập nhật vị trí")}</span></td>
       <td data-label="Bảo hành">${asset.warrantyUntil ? formatDate(asset.warrantyUntil) : "Chưa có"}<span class="asset-subline">${getEquipmentWarning(asset)}</span></td>
       <td data-label="Thao tác">
         <div class="row-actions asset-action-menu">
-          <button type="button" data-asset-action="edit" data-id="${asset.id}">${iconSvg("edit")}<span>Sửa tài sản</span></button>
-          <button type="button" data-asset-action="history" data-id="${asset.id}">${iconSvg("history")}<span>Lịch sử</span></button>
-          <button type="button" data-asset-action="print-qr" data-id="${asset.id}">${iconSvg("qr")}<span>In mã QR</span></button>
-          ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button type="button" data-asset-action="resolve-maintenance" data-id="${asset.id}">${iconSvg("done")}<span>Đã xử lý bảo trì</span></button>` : ""}
-          <button class="danger" type="button" data-asset-action="damage" data-id="${asset.id}">${iconSvg("warning")}<span>Báo hỏng</span></button>
+          <button type="button" data-asset-action="edit" data-id="${escapeHtml(asset.id)}">${iconSvg("edit")}<span>Sửa tài sản</span></button>
+          <button type="button" data-asset-action="history" data-id="${escapeHtml(asset.id)}">${iconSvg("history")}<span>Lịch sử</span></button>
+          <button type="button" data-asset-action="print-qr" data-id="${escapeHtml(asset.id)}">${iconSvg("qr")}<span>In mã QR</span></button>
+          ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button type="button" data-asset-action="resolve-maintenance" data-id="${escapeHtml(asset.id)}">${iconSvg("done")}<span>Đã xử lý bảo trì</span></button>` : ""}
+          <button class="danger" type="button" data-asset-action="damage" data-id="${escapeHtml(asset.id)}">${iconSvg("warning")}<span>Báo hỏng</span></button>
         </div>
       </td>
     `;
@@ -27628,7 +27628,7 @@ function renderAssetInventoryFilterOptions() {
     .sort((a, b) => a.localeCompare(b, "vi"));
   const hasUnclassified = facetTypes.includes("__unclassified") || sourceAssets.some((asset) => !asset.deviceType);
   typeSelect.innerHTML = `<option value="">Tất cả loại máy</option>${types
-    .map((type) => `<option value="${type}">${type}</option>`)
+    .map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`)
     .join("")}${hasUnclassified ? '<option value="__unclassified">Chưa phân loại</option>' : ""}`;
 
   const facetStatuses = Array.isArray(facets.statuses) ? facets.statuses : [];
@@ -27688,19 +27688,19 @@ function renderRoomExternalTable() {
     const warning = getEquipmentWarning(item, "EXTERNAL");
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td data-label="Mã tạm"><strong>${item.temporaryCode}</strong><span class="asset-subline">${knownUiLabel(externalStatusLabels, item.status)}</span></td>
-      <td data-label="Dự án">${item.projectName || "Chưa rõ dự án"}</td>
+      <td data-label="Mã tạm"><strong>${escapeHtml(item.temporaryCode)}</strong><span class="asset-subline">${escapeHtml(knownUiLabel(externalStatusLabels, item.status))}</span></td>
+      <td data-label="Dự án">${escapeHtml(item.projectName || "Chưa rõ dự án")}</td>
       <td data-label="Thiết bị/Số lượng">
-        <span class="desktop-external-equipment"><strong>${item.name}</strong><span class="asset-subline">${item.batchName || "Chưa đặt tên lô"} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận"}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></span>
+        <span class="desktop-external-equipment"><strong>${escapeHtml(item.name)}</strong><span class="asset-subline">${escapeHtml(item.batchName || "Chưa đặt tên lô")} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${escapeHtml(externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận")}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></span>
         <details class="mobile-external-details">
           <summary>${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`} — xem chi tiết</summary>
-          <div><strong>${item.name}</strong><span>${item.batchName || "Chưa đặt tên lô"}</span><span>Tình trạng: ${externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận"}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></div>
+          <div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.batchName || "Chưa đặt tên lô")}</span><span>Tình trạng: ${escapeHtml(externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận")}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></div>
         </details>
       </td>
-      <td data-label="Nguồn/Đơn vị">${externalSourceLabels[item.sourceType] || item.sourceType}<span class="asset-subline">${item.providerName || "Chưa có đơn vị"}${item.imageUrl ? ` · <button class="evidence-link" type="button" data-room-external-image="${item.id}">Xem ảnh HĐ</button>` : ""}</span></td>
+      <td data-label="Nguồn/Đơn vị">${escapeHtml(externalSourceLabels[item.sourceType] || item.sourceType)}<span class="asset-subline">${escapeHtml(item.providerName || "Chưa có đơn vị")}${item.imageUrl ? ` · <button class="evidence-link" type="button" data-room-external-image="${escapeHtml(item.id)}">Xem ảnh HĐ</button>` : ""}</span></td>
       <td data-label="Thời gian">${formatDate(item.startDate)} - ${item.expectedReturnDate ? formatDate(item.expectedReturnDate) : "Chưa chốt"}<span class="asset-subline">Tính tiền từ ${formatDate(item.billingEffectiveStartDate || item.billingStartDate)} đến ${formatDate(item.billingEndDate)}</span></td>
       <td data-label="Chi phí đến hiện tại"><strong>${formatMoney(item.dailyCost)} đ/ngày × ${item.effectiveQuantity ?? item.quantity ?? 1}</strong><span class="asset-subline">${item.billableDays || 0} ngày tính tiền · Thành tiền ${formatMoney(item.accruedCost)} đ${item.brokenQuantity ? ` · Chỉ tính ${item.effectiveQuantity}/${item.quantity} máy hoạt động` : ""}</span></td>
-      <td data-label="Cảnh báo"><span class="status-badge ${warning === "Ổn định" ? "asset-status-available" : "asset-status-repair"}">${warning}</span></td>
+      <td data-label="Cảnh báo"><span class="status-badge ${warning === "Ổn định" ? "asset-status-available" : "asset-status-repair"}">${escapeHtml(warning)}</span></td>
     `;
     body.appendChild(row);
   });
@@ -27723,9 +27723,9 @@ function renderRecommendationList(container, recommendations) {
       <div class="recommendation-item asset-rec-${severity.toLowerCase()}">
         <span>${index + 1}</span>
         <p>
-          <strong>${categoryLabel}</strong>
-          <small>Mức độ: ${severityLabel} · Hành động: ${actionLabel}</small>
-          <br>${item.evidence}<br>${item.recommendation}
+          <strong>${escapeHtml(categoryLabel)}</strong>
+          <small>Mức độ: ${escapeHtml(severityLabel)} · Hành động: ${escapeHtml(actionLabel)}</small>
+          <br>${escapeHtml(item.evidence)}<br>${escapeHtml(item.recommendation)}
         </p>
       </div>
     `;
@@ -28080,9 +28080,9 @@ function renderProjectEquipmentActionPanel() {
   }
   panel.innerHTML = cards.map((card) => `
     <article class="equipment-action-card action-${card.tone}">
-      <span>${card.title}</span>
-      <strong>${card.value}</strong>
-      <p>${card.text}</p>
+      <span>${escapeHtml(card.title)}</span>
+      <strong>${escapeHtml(card.value)}</strong>
+      <p>${escapeHtml(card.text)}</p>
     </article>
   `).join("");
 }
@@ -28104,8 +28104,8 @@ function renderProjectPendingShipments() {
         <div>
           <span class="status-badge asset-status-transit">${shipment.shipmentCode}</span>
           <strong>${items.length} thiết bị chờ nhận</strong>
-          <p>Từ ${shipment.fromHolderType || "Kho"} sang ${shipment.projectName || "dự án"} - Người nhận: ${receiver} - ${shipment.note || "Không ghi chú"}</p>
-          <ul>${items.map((item) => `<li>${item.deviceQr} - ${item.assetName || item.assetCode}</li>`).join("")}</ul>
+          <p>Từ ${escapeHtml(shipment.fromHolderType || "Kho")} sang ${escapeHtml(shipment.projectName || "dự án")} - Người nhận: ${escapeHtml(receiver)} - ${escapeHtml(shipment.note || "Không ghi chú")}</p>
+          <ul>${items.map((item) => `<li>${escapeHtml(item.deviceQr)} - ${escapeHtml(item.assetName || item.assetCode)}</li>`).join("")}</ul>
         </div>
         <button class="primary-button" type="button" data-shipment-action="receive" data-id="${shipment.id}">Nhận phiếu</button>
       </article>
@@ -28137,10 +28137,10 @@ function renderProjectPendingShipmentsV2() {
       <article class="pending-shipment-card receive-shipment-card">
         <header class="receive-card-header">
           <div class="receive-card-head">
-            <span class="status-badge asset-status-transit">${shipment.shipmentCode}</span>
+            <span class="status-badge asset-status-transit">${escapeHtml(shipment.shipmentCode)}</span>
             <h4>${pendingItems.length} thiết bị chờ nhận</h4>
-            <p>${source} → ${target}${shipment.note ? ` · ${shipment.note}` : ""}</p>
-            <p>Người nhận chỉ định: <strong>${receiver}</strong></p>
+            <p>${escapeHtml(source)} → ${escapeHtml(target)}${shipment.note ? ` · ${escapeHtml(shipment.note)}` : ""}</p>
+            <p>Người nhận chỉ định: <strong>${escapeHtml(receiver)}</strong></p>
           </div>
           <div class="receive-card-progress">
             <strong>${effectiveReceivedCount}/${items.length}</strong>
@@ -28171,7 +28171,7 @@ function renderProjectPendingShipmentsV2() {
               <div>
                 <select data-receive-manual-select="${shipment.id}" aria-label="Chọn thiết bị nhận thủ công">
                   <option value="">Chọn thiết bị chưa ghi nhận</option>
-                  ${pendingItems.map((item) => `<option value="${item.deviceQr}" ${scanned.has(item.deviceQr) ? "disabled" : ""}>${item.deviceQr} - ${item.assetName || item.assetCode}</option>`).join("")}
+                  ${pendingItems.map((item) => `<option value="${escapeHtml(item.deviceQr)}" ${scanned.has(item.deviceQr) ? "disabled" : ""}>${escapeHtml(item.deviceQr)} - ${escapeHtml(item.assetName || item.assetCode)}</option>`).join("")}
                 </select>
                 <button class="small-button" type="button" data-shipment-action="add-receive-selected" data-id="${shipment.id}">Thêm</button>
               </div>
@@ -28249,14 +28249,14 @@ function renderProjectCompanyAssets() {
         : "Chưa cập nhật";
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td><strong>${asset.name}</strong><span class="asset-subline">${asset.deviceQr}</span><span class="asset-subline">${asset.assetCode}</span></td>
-      <td><span class="status-badge ${getAssetStatusClass(asset.status)}">${knownUiLabel(assetStatusLabels, asset.status)}</span></td>
-      <td>${locationLabel}<span class="asset-subline">${asset.deviceType || "Chưa phân loại"} · ${asset.serial || "Không serial"}</span></td>
+      <td><strong>${escapeHtml(asset.name)}</strong><span class="asset-subline">${escapeHtml(asset.deviceQr)}</span><span class="asset-subline">${escapeHtml(asset.assetCode)}</span></td>
+      <td><span class="status-badge ${getAssetStatusClass(asset.status)}">${escapeHtml(knownUiLabel(assetStatusLabels, asset.status))}</span></td>
+      <td>${locationLabel}<span class="asset-subline">${escapeHtml(asset.deviceType || "Chưa phân loại")} · ${escapeHtml(asset.serial || "Không serial")}</span></td>
       <td>${getEquipmentWarning(asset)}</td>
       <td><div class="row-actions">
-        <button class="small-button" type="button" data-project-asset-action="history" data-id="${asset.id}">Lịch sử</button>
-        ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button class="small-button" type="button" data-project-asset-action="resolve-maintenance" data-id="${asset.id}">Đã xử lý</button>` : ""}
-        <button class="small-button danger" type="button" data-project-asset-action="damage" data-id="${asset.id}">Báo hỏng</button>
+        <button class="small-button" type="button" data-project-asset-action="history" data-id="${escapeHtml(asset.id)}">Lịch sử</button>
+        ${isCostAdminOrDepartmentLead() && ["BROKEN", "REPAIR"].includes(asset.status) ? `<button class="small-button" type="button" data-project-asset-action="resolve-maintenance" data-id="${escapeHtml(asset.id)}">Đã xử lý</button>` : ""}
+        <button class="small-button danger" type="button" data-project-asset-action="damage" data-id="${escapeHtml(asset.id)}">Báo hỏng</button>
       </div></td>
     `;
     body.appendChild(row);
@@ -28355,16 +28355,16 @@ function renderProjectExternalEquipment() {
   pagedExternalEquipment.forEach((item) => {
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td><strong>${item.temporaryCode}</strong><span class="asset-subline">${knownUiLabel(externalStatusLabels, item.status)}</span></td>
-      <td><strong>${item.name}</strong><span class="asset-subline">${item.batchName || "Chưa đặt tên lô"} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận"}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></td>
-      <td>${externalSourceLabels[item.sourceType] || item.sourceType}<span class="asset-subline">${item.providerName || "Chưa có đơn vị"}</span></td>
-      <td>${formatDate(item.startDate)} - ${item.expectedReturnDate ? formatDate(item.expectedReturnDate) : "Chưa chốt"}<span class="asset-subline">Tính tiền từ ${formatDate(item.billingEffectiveStartDate || item.billingStartDate)} đến ${formatDate(item.billingEndDate)}</span><span class="asset-subline">${getEquipmentWarning(item, "EXTERNAL")}</span></td>
+      <td><strong>${escapeHtml(item.temporaryCode)}</strong><span class="asset-subline">${escapeHtml(knownUiLabel(externalStatusLabels, item.status))}</span></td>
+      <td><strong>${escapeHtml(item.name)}</strong><span class="asset-subline">${escapeHtml(item.batchName || "Chưa đặt tên lô")} · ${item.brokenQuantity ? `${item.effectiveQuantity}/${item.quantity || 1} hoạt động` : `${item.quantity || 1} thiết bị`}</span><span class="asset-subline">Tình trạng: ${escapeHtml(externalConditionLabels[item.conditionOnReceive] || item.conditionOnReceive || "Chưa ghi nhận")}${item.brokenQuantity ? ` · ${item.brokenQuantity} máy hỏng/không sử dụng` : ""}</span></td>
+      <td>${escapeHtml(externalSourceLabels[item.sourceType] || item.sourceType)}<span class="asset-subline">${escapeHtml(item.providerName || "Chưa có đơn vị")}</span></td>
+      <td>${formatDate(item.startDate)} - ${item.expectedReturnDate ? formatDate(item.expectedReturnDate) : "Chưa chốt"}<span class="asset-subline">Tính tiền từ ${formatDate(item.billingEffectiveStartDate || item.billingStartDate)} đến ${formatDate(item.billingEndDate)}</span><span class="asset-subline">${escapeHtml(getEquipmentWarning(item, "EXTERNAL"))}</span></td>
       <td><strong>${formatMoney(item.dailyCost)} đ/ngày × ${item.effectiveQuantity ?? item.quantity ?? 1}</strong><span class="asset-subline">${item.billableDays || 0} ngày · Thành tiền ${formatMoney(item.accruedCost)} đ</span><span class="asset-subline">${item.imageUrl ? "Có ảnh HĐ" : item.documentUrl ? "Đã có hồ sơ" : "Thiếu hồ sơ"}</span></td>
       <td><div class="row-actions">
-        ${item.imageUrl ? `<button class="small-button" type="button" data-external-action="image" data-id="${item.id}">Ảnh HĐ</button>` : ""}
-        <button class="small-button" type="button" data-external-action="edit" data-id="${item.id}">Sửa</button>
-        <button class="small-button" type="button" data-external-action="return" data-id="${item.id}">Trả</button>
-        <button class="small-button" type="button" data-external-action="convert" data-id="${item.id}">Chuyển TS</button>
+        ${item.imageUrl ? `<button class="small-button" type="button" data-external-action="image" data-id="${escapeHtml(item.id)}">Ảnh HĐ</button>` : ""}
+        <button class="small-button" type="button" data-external-action="edit" data-id="${escapeHtml(item.id)}">Sửa</button>
+        <button class="small-button" type="button" data-external-action="return" data-id="${escapeHtml(item.id)}">Trả</button>
+        <button class="small-button" type="button" data-external-action="convert" data-id="${escapeHtml(item.id)}">Chuyển TS</button>
       </div></td>
     `;
     body.appendChild(row);
@@ -32299,7 +32299,7 @@ async function loadNotifList() {
     notifShowAll = false;
     renderNotifList();
   } catch (error) {
-    notifList.innerHTML = `<div class="notif-empty">Không tải được thông báo.<br><small>${error.message}</small></div>`;
+    notifList.innerHTML = `<div class="notif-empty">Không tải được thông báo.<br><small>${escapeHtml(error.message)}</small></div>`;
   }
 }
 function renderNotifList() {
@@ -32771,11 +32771,11 @@ function openComposeModal() {
   composePriority.value = "normal";
   if (composeExpiresIn) composeExpiresIn.value = "7";
 
-  composeProject.innerHTML = projects.map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
-  composeRole.innerHTML = roles.map((r) => `<option value="${r.key}">${r.name}</option>`).join("");
+  composeProject.innerHTML = projects.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+  composeRole.innerHTML = roles.map((r) => `<option value="${escapeHtml(r.key)}">${escapeHtml(r.name)}</option>`).join("");
   composeUsers.innerHTML = users
     .filter((x) => x.status === "active")
-    .map((x) => `<option value="${x.id}">${x.fullName} — ${x.title || x.roleKey}</option>`).join("");
+    .map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.fullName)} — ${escapeHtml(x.title || x.roleKey)}</option>`).join("");
 
   const privileged = PRIVILEGED_ROLE_KEYS.includes(u.roleKey);
   Array.from(composeScope.options).forEach((opt) => {
