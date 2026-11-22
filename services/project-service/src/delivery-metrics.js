@@ -145,7 +145,7 @@ function computeMilestoneWeightedProgress(milestones = []) {
  */
 function forecastByStage(tasks = [], productionRows = [], dependencies = [], options = {}) {
   const {
-    today = new Date().toISOString().slice(0, 10),
+    today = dateOnly(new Date()),
     holidaySet = new Set(),
     recentDays = 7,
   } = options;

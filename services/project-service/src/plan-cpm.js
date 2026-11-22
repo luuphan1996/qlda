@@ -80,6 +80,9 @@ function computeCriticalPath(sourceItems = []) {
   const items = (Array.isArray(sourceItems) ? sourceItems : []).map((item, index) => ({
     key: itemKey(item, index),
     no: normalizeItemNo(item.itemNo || item.item_no),
+    rawItemNo: String(item.itemNo || item.item_no || "").trim(),
+    rawStart: String(item.startDate || item.start_date || ""),
+    rawEnd: String(item.endDate || item.end_date || ""),
     start: toDayIndex(item.startDate || item.start_date),
     end: toDayIndex(item.endDate || item.end_date),
     predecessor: predecessorKey(item),
@@ -89,10 +92,49 @@ function computeCriticalPath(sourceItems = []) {
 
   const allNos = items.map((item) => item.no).filter(Boolean);
   const isLeaf = (item) => !allNos.some((no) => isAncestorNo(item.no, no));
-  const nodes = items.filter((item) => isLeaf(item) && item.start !== null && item.end !== null);
+  // Dòng lá có ngày sai bị loại khỏi CPM trước đây một cách âm thầm; ghi lại để
+  // người lập kế hoạch biết vì sao dòng đó không có trên đường găng.
+  const invalidRows = items
+    .filter((item) => isLeaf(item))
+    .map((item) => {
+      const reasons = [];
+      if (item.start === null) {
+        reasons.push(item.rawStart.trim() ? "invalid_start_date" : "missing_start_date");
+      }
+      if (item.end === null) {
+        reasons.push(item.rawEnd.trim() ? "invalid_end_date" : "missing_end_date");
+      }
+      if (!reasons.length && item.end < item.start) reasons.push("end_before_start");
+      if (!reasons.length) return null;
+      const labels = {
+        missing_start_date: "Thiếu ngày bắt đầu",
+        invalid_start_date: "Ngày bắt đầu không đúng định dạng YYYY-MM-DD",
+        missing_end_date: "Thiếu ngày kết thúc",
+        invalid_end_date: "Ngày kết thúc không đúng định dạng YYYY-MM-DD",
+        end_before_start: "Ngày kết thúc trước ngày bắt đầu",
+      };
+      return {
+        key: item.key,
+        itemNo: item.rawItemNo,
+        reasons,
+        message: reasons.map((reason) => labels[reason]).join("; "),
+      };
+    })
+    .filter(Boolean);
+  const nodes = items.filter((item) => (
+    isLeaf(item) && item.start !== null && item.end !== null && item.end >= item.start
+  ));
   const byKey = new Map(nodes.map((node) => [node.key, node]));
   const result = new Map();
-  if (!nodes.length) return { byKey: result, criticalKeys: new Set(), projectFinish: "", hasCycle: false };
+  if (!nodes.length) {
+    return {
+      byKey: result,
+      criticalKeys: new Set(),
+      projectFinish: "",
+      hasCycle: false,
+      invalidRows,
+    };
+  }
 
   // Chỉ giữ quan hệ trỏ tới một dòng lá khác; tiền nhiệm là dòng cha thì bỏ qua.
   nodes.forEach((node) => { if (!byKey.has(node.predecessor)) node.predecessor = ""; });
@@ -113,7 +155,7 @@ function computeCriticalPath(sourceItems = []) {
     });
   }
   if (order.length !== nodes.length) {
-    return { byKey: result, criticalKeys: new Set(), projectFinish: "", hasCycle: true };
+    return { byKey: result, criticalKeys: new Set(), projectFinish: "", hasCycle: true, invalidRows };
   }
 
   // Xuôi: sớm nhất có thể, nhưng không sớm hơn ngày PM đã ấn định.
@@ -171,7 +213,13 @@ function computeCriticalPath(sourceItems = []) {
     if ([...criticalNos].some((no) => isAncestorNo(item.no, no))) criticalKeys.add(item.key);
   });
 
-  return { byKey: result, criticalKeys, projectFinish: fromDayIndex(projectFinish), hasCycle: false };
+  return {
+    byKey: result,
+    criticalKeys,
+    projectFinish: fromDayIndex(projectFinish),
+    hasCycle: false,
+    invalidRows,
+  };
 }
 
 module.exports = { computeCriticalPath, normalizeItemNo, isAncestorNo };
