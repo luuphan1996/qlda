@@ -24681,12 +24681,27 @@ function openAttendanceDayDetail(dateValue = "") {
       if (!ids.length) return;
       const reason = await requestDangerReason(`Xóa ${ids.length} dòng chấm công đã chọn?`, "xóa chấm công", `Xóa ${ids.length} dòng theo rà soát ngày ${formatDate(dateValue)}`);
       if (!reason) return;
-      await Promise.all(ids.map((id) => deleteAttendanceEntry(id, reason)));
-      Toast.success(`Đã xóa ${ids.length} dòng chấm công`);
-      overlay.remove();
+      const results = await Promise.allSettled(ids.map((id) => deleteAttendanceEntry(id, reason)));
+      const failed = results.filter((item) => item.status === "rejected");
+      const deletedCount = results.length - failed.length;
+      if (deletedCount > 0) Toast.success(`Đã xóa ${deletedCount}/${ids.length} dòng chấm công`);
+      if (failed.length) {
+        const firstMessage = failed[0].reason?.message || "Lỗi không xác định";
+        Toast.error(`${failed.length} dòng chưa xóa được: ${firstMessage}`);
+        console.warn("[attendance] bulk-delete-partial", {
+          total: ids.length,
+          deleted: deletedCount,
+          failed: failed.map((item) => item.reason?.status || item.reason?.message || "unknown"),
+        });
+      }
+      // Luôn tải lại dữ liệu chấm công để bảng phản ánh các dòng đã xóa thành công.
       await loadAttendance();
-      if (attendanceEntries.some((entry) => entry.workDate === dateValue)) {
-        openAttendanceDayDetail(dateValue);
+      // Chỉ đóng overlay khi xóa sạch; còn lỗi thì giữ lại để người dùng chọn lại dòng và thử tiếp.
+      if (!failed.length) {
+        overlay.remove();
+        if (attendanceEntries.some((entry) => entry.workDate === dateValue)) {
+          openAttendanceDayDetail(dateValue);
+        }
       }
       return;
     }
