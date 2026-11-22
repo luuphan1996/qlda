@@ -27,7 +27,8 @@ const trustedProxyAddresses = new Set(String(process.env.NATIVE_TRUSTED_PROXY_AD
 // Giới hạn tần suất các endpoint xác thực nhạy cảm (đăng nhập, khôi phục mật
 // khẩu) ngay tại gateway, trước khi chuyển tiếp tới identity-service.
 const GATEWAY_AUTH_RATE_WINDOW_MS = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_WINDOW_MS || 60 * 1000);
-const GATEWAY_AUTH_RATE_MAX = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_MAX || 20);
+// Nhiều nhân sự có thể dùng chung một IP văn phòng (NAT) và đăng nhập cùng lúc đầu ca.
+const GATEWAY_AUTH_RATE_MAX = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_MAX || 60);
 const GATEWAY_AUTH_RATE_MAX_KEYS = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_MAX_KEYS || 10_000);
 
 const contentTypes = {

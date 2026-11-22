@@ -26,7 +26,8 @@ const LOGIN_RATE_LIMIT_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX || 8);
 // thuộc username). Tách khỏi bộ đếm IP:username ở trên để kẻ tấn công đổi IP
 // hoặc đổi username vẫn bị chặn.
 const LOGIN_USER_FAILURE_MAX = Number(process.env.LOGIN_USER_FAILURE_MAX || 10);
-const LOGIN_IP_FAILURE_MAX = Number(process.env.LOGIN_IP_FAILURE_MAX || 30);
+// Cao hơn ngưỡng tài khoản vì cả văn phòng có thể dùng chung một IP (NAT).
+const LOGIN_IP_FAILURE_MAX = Number(process.env.LOGIN_IP_FAILURE_MAX || 50);
 const LOGIN_LOCK_MS = Number(process.env.LOGIN_LOCK_MS || 15 * 60 * 1000);
 const SESSION_CLEANUP_INTERVAL_MS = Number(process.env.SESSION_CLEANUP_INTERVAL_MS || 60 * 60 * 1000);
 const ADMIN_BOOTSTRAP_PASSWORD = String(process.env.ADMIN_PASSWORD || "");
