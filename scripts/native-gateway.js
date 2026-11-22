@@ -24,6 +24,13 @@ const trustedProxyAddresses = new Set(String(process.env.NATIVE_TRUSTED_PROXY_AD
   .map((item) => item.trim().toLowerCase())
   .filter(Boolean));
 
+// Giới hạn tần suất các endpoint xác thực nhạy cảm (đăng nhập, khôi phục mật
+// khẩu) ngay tại gateway, trước khi chuyển tiếp tới identity-service.
+const GATEWAY_AUTH_RATE_WINDOW_MS = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_WINDOW_MS || 60 * 1000);
+// Nhiều nhân sự có thể dùng chung một IP văn phòng (NAT) và đăng nhập cùng lúc đầu ca.
+const GATEWAY_AUTH_RATE_MAX = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_MAX || 60);
+const GATEWAY_AUTH_RATE_MAX_KEYS = Number(process.env.NATIVE_GATEWAY_AUTH_RATE_MAX_KEYS || 10_000);
+
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -151,6 +158,53 @@ function forwardedRequestMeta(req) {
   };
 }
 
+function isAuthRateLimitedRoute(pathname = "", method = "") {
+  if (method !== "POST") return false;
+  return pathname === "/api/identity/login"
+    || pathname === "/api/identity/recovery"
+    || String(pathname).startsWith("/api/identity/recovery/");
+}
+
+// Bộ giới hạn tần suất thuần trong RAM, khoá theo IP client (đã lấy đúng theo
+// logic tin cậy Cloudflare ở forwardedRequestMeta), dễ kiểm thử bằng đồng hồ giả.
+function createGatewayAuthLimiter(options = {}) {
+  const nowFn = typeof options.now === "function" ? options.now : () => Date.now();
+  const windowMs = Number(options.windowMs || GATEWAY_AUTH_RATE_WINDOW_MS);
+  const max = Number(options.max || GATEWAY_AUTH_RATE_MAX);
+  const maxKeys = Number(options.maxKeys || GATEWAY_AUTH_RATE_MAX_KEYS);
+  const buckets = new Map();
+
+  function prune(now = nowFn()) {
+    for (const [key, bucket] of buckets) {
+      if (bucket.resetAt <= now) buckets.delete(key);
+    }
+    // Map giữ thứ tự chèn: xoá key cũ nhất khi vượt trần, tránh phình RAM.
+    while (buckets.size > maxKeys) buckets.delete(buckets.keys().next().value);
+  }
+
+  // Trả null nếu được phép, hoặc số giây Retry-After nếu vượt hạn mức.
+  function hit(key, now = nowFn()) {
+    prune(now);
+    const keyText = String(key || "unknown");
+    let bucket = buckets.get(keyText);
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + windowMs };
+    }
+    bucket.count += 1;
+    // Đưa key vừa chạm xuống cuối Map để bước xoá key cũ nhất không xoá nhầm
+    // bộ đếm đang dùng (tránh né hạn mức bằng cách làm ngập key).
+    buckets.delete(keyText);
+    buckets.set(keyText, bucket);
+    prune(now);
+    if (bucket.count <= max) return null;
+    return Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+  }
+
+  return { hit, prune, size: () => buckets.size };
+}
+
+const gatewayAuthLimiter = createGatewayAuthLimiter();
+
 function proxy(req, res, target, rewritePath) {
   const targetUrl = new URL(rewritePath, target);
   const forwarded = forwardedRequestMeta(req);
@@ -214,6 +268,16 @@ function serveFile(req, res) {
   }
   if (requestUrl.pathname === "/ql-da-local-ca.crt") {
     return servePath(req, res, path.join(certDir, "root-ca.crt"), "ql-da-local-ca.crt");
+  }
+
+  if (isAuthRateLimitedRoute(requestUrl.pathname, req.method)) {
+    const retryAfter = gatewayAuthLimiter.hit(forwardedRequestMeta(req).clientIp);
+    if (retryAfter !== null) {
+      return send(res, 429, JSON.stringify({ error: "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút." }), {
+        "content-type": "application/json; charset=utf-8",
+        "retry-after": String(retryAfter),
+      });
+    }
   }
 
   if (requestUrl.pathname === "/api/project-health") {
@@ -334,3 +398,6 @@ if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
 } else {
   console.warn("[native-gateway] HTTPS disabled: certificate files not found");
 }
+
+// Dọn bộ đếm giới hạn tần suất định kỳ, kể cả khi không có request nào.
+setInterval(() => gatewayAuthLimiter.prune(), 60_000).unref();
