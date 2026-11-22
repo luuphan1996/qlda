@@ -120,8 +120,11 @@ function buildDataQualityCockpit(snapshot = {}) {
 }
 
 function progressPercent(snapshot = {}) {
+  // Tiến độ chính thức (sản lượng trọng số WBS) được ưu tiên; overall chỉ là
+  // nguồn dự phòng cho snapshot cũ chưa có trường official.
   return clamp(
-    snapshot.progress?.overall?.actualPercent
+    snapshot.progress?.official?.percent
+      ?? snapshot.progress?.overall?.actualPercent
       ?? snapshot.progress?.executionWbs?.actualPercent
       ?? snapshot.delivery?.completionPercent
       ?? 0,
@@ -139,30 +142,67 @@ function remainingManDays(snapshot = {}) {
   return 0;
 }
 
+const MISSING_CAPACITY_REASON = "Chưa có số liệu năng lực (FTE kế hoạch)";
+
 function buildForecastScenarios(snapshot = {}, requested = []) {
   const asOf = dateOnly(snapshot.asOfDate || snapshot.asOf) || new Date().toISOString().slice(0, 10);
   const remaining = remainingManDays(snapshot);
-  const stageFte = (snapshot.stages || []).reduce((sum, stage) => sum + Math.max(number(stage.requiredFte), 0), 0);
-  const defaultFte = round(stageFte || 1);
+  // "Năng lực hiện tại" phải là FTE kế hoạch của công đoạn. Lấy requiredFte
+  // (nhu cầu) hay số assignee sẽ tự bịa ra năng lực rồi cho ra ngày về đích đẹp.
+  const plannedCapacity = (snapshot.stages || []).reduce(
+    (sum, stage) => sum + Math.max(number(stage.plannedCapacityFte), 0),
+    0,
+  );
+  const defaultFte = plannedCapacity > 0 ? round(plannedCapacity) : 0;
   const scenarios = (Array.isArray(requested) && requested.length ? requested : [
     { key: "current", name: "Năng lực hiện tại", capacityFte: defaultFte, overtimePercent: 0, productivityFactor: 1 },
-    { key: "reinforced", name: "Bổ sung nguồn lực", capacityFte: round(defaultFte + 1), overtimePercent: 0, productivityFactor: 1 },
+    {
+      key: "reinforced",
+      name: "Bổ sung nguồn lực",
+      capacityFte: defaultFte > 0 ? round(defaultFte + 1) : 0,
+      overtimePercent: 0,
+      productivityFactor: 1,
+    },
     { key: "overtime", name: "Tăng ca kiểm soát", capacityFte: defaultFte, overtimePercent: 20, productivityFactor: 1 },
   ]).slice(0, 8);
   const projectEnd = dateOnly(snapshot.project?.endDate);
   const baseForecast = dateOnly(snapshot.forecast?.forecastDate);
   return scenarios.map((scenario, index) => {
-    const capacityFte = clamp(scenario.capacityFte ?? defaultFte, 0.1, 500);
+    const rawCapacityFte = Number(scenario.capacityFte ?? defaultFte);
+    const capped = Number.isFinite(rawCapacityFte) && rawCapacityFte > 500;
+    const capacityFte = clamp(rawCapacityFte, 0.1, 500);
     const overtimePercent = clamp(scenario.overtimePercent, 0, 50);
     const productivityFactor = clamp(scenario.productivityFactor ?? 1, 0.25, 3);
     const dependencyLagDays = clamp(scenario.dependencyLagDays, 0, 365);
     const effectiveFte = round(capacityFte * (1 + overtimePercent / 100) * productivityFactor);
-    const effortDays = remaining > 0 ? Math.ceil(remaining / effectiveFte) : 0;
-    const forecastDate = remaining > 0
-      ? addBusinessDays(asOf, effortDays + dependencyLagDays)
-      : (baseForecast || asOf);
+    // Dưới 0,5 FTE (hoặc NaN) thì không đủ cơ sở dự báo: trả insufficient chứ
+    // không chia ra một ngày về đích trông như thật.
+    const hasCapacity = Number.isFinite(effectiveFte) && effectiveFte >= 0.5;
+    const hasEffort = Number.isFinite(remaining) && remaining >= 0;
+    const effortDays = hasCapacity && hasEffort && remaining > 0
+      ? Math.ceil(remaining / effectiveFte)
+      : 0;
+    const effortValid = hasCapacity && Number.isFinite(effortDays);
+    const forecastDate = !effortValid
+      ? null
+      : remaining > 0
+        ? addBusinessDays(asOf, effortDays + dependencyLagDays)
+        : (baseForecast || asOf);
     const varianceDays = projectEnd && forecastDate ? daysBetween(projectEnd, forecastDate) : null;
-    return {
+    let status = "insufficient";
+    let reason = null;
+    if (!hasCapacity) {
+      reason = defaultFte <= 0 && scenario.capacityFte == null
+        ? MISSING_CAPACITY_REASON
+        : "Năng lực (FTE) không hợp lệ để dự báo";
+    } else if (!effortValid) {
+      reason = "Không tính được khối lượng công việc còn lại";
+    } else if (!remaining && progressPercent(snapshot) < 100) {
+      reason = "Chưa có khối lượng còn lại để dự báo";
+    } else {
+      status = number(varianceDays) > 0 ? "late" : "on_track";
+    }
+    const result = {
       key: String(scenario.key || `scenario-${index + 1}`),
       name: String(scenario.name || `Kịch bản ${index + 1}`),
       capacityFte,
@@ -171,12 +211,17 @@ function buildForecastScenarios(snapshot = {}, requested = []) {
       dependencyLagDays,
       effectiveFte,
       remainingManDays: round(remaining),
-      effortWorkDays: effortDays,
+      effortWorkDays: effortValid ? effortDays : null,
       forecastDate,
       varianceDays,
-      status: !remaining && progressPercent(snapshot) < 100 ? "insufficient" : varianceDays > 0 ? "late" : "on_track",
-      confidence: snapshot.forecast?.confidence || (remaining > 0 ? "medium" : "insufficient"),
+      status,
+      reason: status === "insufficient" ? reason : null,
+      confidence: status === "insufficient"
+        ? "insufficient"
+        : (snapshot.forecast?.confidence || "medium"),
     };
+    if (capped) result.capped = true;
+    return result;
   });
 }
 
