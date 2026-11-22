@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-11-22: Thực hiện Đợt 1–3 theo rà soát tổng thể
+- Người dùng: “Thực hiện ngay các đợt 1-2-3”, sau đó “làm tiếp”. Architect hiểu là phạm vi đã nêu trong báo cáo rà soát; các điểm đổi quy định nghiệp vụ (chỉ tính công đã duyệt, chặn tự duyệt Admin/BLĐ, mật khẩu) chưa làm, chờ chốt.
+- Hồ sơ chi phí đã duyệt cuối: PM không sửa/xóa, Admin dự án/BLĐ vẫn được (có lý do). Ngưỡng chống dò đăng nhập theo IP để cao vì văn phòng dùng chung IP.
+- “Chưa lập kế hoạch” hiện thực QĐ 24/10, dùng lại key `planned` để giữ style/bộ đếm.
+
 ## 2026-11-16: Tạm ngưng dùng NAS cho vận hành
 - **Nội dung:** NAS `192.168.1.21` mất kết nối. Người dùng chốt: tạm thời không dùng NAS; NAS chỉ dùng làm đích backup khi kết nối lại.
   - project-service chỉ đọc file đính kèm trong `FILE_STORAGE_ROOT` (hiện `/home/fsi/QLDA-local-data`), không stat/đọc đường dẫn NAS. File chỉ có trên NAS báo rõ "đang lưu ở NAS cũ", không làm treo server.

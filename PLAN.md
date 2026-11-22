@@ -1,5 +1,9 @@
 # Kế hoạch
 
+## Sửa theo rà soát tổng thể — Đợt 1–3 (22/11/2026)
+- Nhánh `fix/ra-soat-dot-123` từ `442f6c7`; người dùng yêu cầu “Thực hiện ngay các đợt 1-2-3”. Đã tích hợp và nghiệm thu trên stack thử 41280: API 18/18, UI 37/37, chỉ số 13/13. Chưa push (GitHub CLI mất đăng nhập), chưa deploy. Chi tiết `contexte/ra-soat-dot-123.md`.
+- Chờ người dùng chốt: lương/tiến độ chỉ tính công đã duyệt, chặn tự duyệt Admin/BLĐ, chính sách mật khẩu, sao lưu/khôi phục.
+
 ## OT ca tối dự án FTHUDN2026 — 05/11/2026
 - Nhánh `fix/ot-ca-toi-thudn` từ `7bd0861`: `app.js` miễn chốt OT-sau-8h cho mã `FTHUDN2026`, giữ 12h/ngày; cache `app.js?v=20261105-ot-ca-toi-v1`.
 - Kiểm: node --check, diff-check, 11/11 ca trên hàm thật (FTHUDN2026 đạt, FTUDN/dự án khác vẫn chặn, 12h vẫn chặn); stack thử 41180 phục vụ đúng file (hash khớp). Chưa kiểm click trình duyệt có đăng nhập. Chưa push/deploy.
