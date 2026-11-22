@@ -7802,6 +7802,14 @@ function isCompletedProject(projectOrId) {
   return Boolean(source) && getProjectStatus(source) === "completed";
 }
 
+function isUnplannedProject(project = {}) {
+  const start = String(project.startDate || "").slice(0, 10);
+  const end = String(project.endDate || "").slice(0, 10);
+  const placeholderDates = !start || !end || start === end;
+  const hasManager = Boolean(String(project.manager || "").trim() || project.managerUserId);
+  return placeholderDates || !hasManager;
+}
+
 function getProjectSignal(project) {
   const status = getProjectStatus(project);
   const today = todayAtMidnight();
@@ -7811,6 +7819,13 @@ function getProjectSignal(project) {
 
   if (status === "completed") {
     return { key: "completed", label: "Hoàn thành", severity: 5, daysLeft };
+  }
+
+  // Quyết định 24/10/2026: dự án chỉ có ngày giữ chỗ (bắt đầu = kết thúc) hoặc
+  // chưa có PM là "Chưa lập kế hoạch" — không tính quá hạn/cần chú ý. Dùng lại
+  // key "planned" để giữ nguyên style và bộ đếm hiện có.
+  if (isUnplannedProject(project)) {
+    return { key: "planned", label: "Chưa lập kế hoạch", severity: 4, daysLeft, unplanned: true };
   }
 
   if (daysLeft < 0) {
@@ -8035,7 +8050,8 @@ function renderCommandCenter(attentionProjects = []) {
   const metrics = root.querySelector("#commandCenterMetrics");
   const focus = root.querySelector("#commandCenterFocus");
   const totalProjects = projects.length;
-  const activeProjects = projects.filter((project) => getProjectSignal(project).key === "active").length;
+  // "Đang thực hiện" = dự án đang chạy, kể cả đang chậm/sắp hạn (trước đây chỉ đếm đúng hạn).
+  const activeProjects = projects.filter((project) => ["active", "due-soon", "overdue"].includes(getProjectSignal(project).key)).length;
   const dueSoonProjects = projects.filter((project) => getProjectSignal(project).key === "due-soon").length;
   const overdueProjects = projects.filter((project) => getProjectSignal(project).key === "overdue").length;
   const operationTotal = Number(operationsToday?.totals?.all ?? operationsToday?.items?.length ?? 0);
@@ -8046,7 +8062,11 @@ function renderCommandCenter(attentionProjects = []) {
   const overdueOps = Number(operationsToday?.totals?.queues?.overdue || 0);
   const blockedOps = Number(operationsToday?.totals?.queues?.blocked || 0);
   const attentionTotal = attentionProjects.length + overdueOps + blockedOps;
-  const avg = totalProjects ? Math.round(projects.reduce((sum, project) => sum + getProgress(project), 0) / totalProjects) : 0;
+  // Tiến độ TB chỉ tính dự án chưa hoàn thành và đã có số liệu tiến độ; dự án
+  // chưa có dữ liệu không được kéo trung bình về 0.
+  const progressSample = projects.filter((project) => !isCompletedProject(project)
+    && (projectProgressCache.has(project.id) || (project.progress !== undefined && project.progress !== null && project.progress !== "")));
+  const avg = progressSample.length ? Math.round(progressSample.reduce((sum, project) => sum + getProgress(project), 0) / progressSample.length) : 0;
   const focusProjects = attentionProjects.length ? attentionProjects : [...projects].filter((project) => !isCompletedProject(project)).sort((a, b) => getPriorityScore(a) - getPriorityScore(b)).slice(0, 3);
 
   if (title) {
@@ -8064,7 +8084,7 @@ function renderCommandCenter(attentionProjects = []) {
       ["Việc hôm nay", operationTotal, operationTotal ? "Cần phân luồng" : "Ổn định"],
       ["Dự án cần chú ý", attentionProjects.length, attentionProjects.length ? "Theo dõi sát" : "Không có cảnh báo"],
       ["Đang thực hiện", activeProjects, `${totalProjects} tổng dự án`],
-      ["Tiến độ TB", `${avg}%`, avg ? "Theo WBS/sản lượng" : "Chưa có sản lượng"],
+      ["Tiến độ TB", progressSample.length ? `${avg}%` : "—", progressSample.length ? `TB ${progressSample.length} dự án đang chạy có số liệu` : "Chưa có sản lượng"],
     ];
     metrics.innerHTML = metricItems.map(([label, value, hint]) => `
       <article class="command-metric">
