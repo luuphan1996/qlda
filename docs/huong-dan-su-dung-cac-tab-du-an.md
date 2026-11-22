@@ -611,7 +611,22 @@ Tab Chấm công quản lý giờ làm, loại công, OT, khối lượng theo n
 | `CC.OT` | OT theo giờ | Chỉ tính sau khi đủ 8 giờ thường |
 | `NS.OT` | OT theo năng suất | Có WBS năng suất, khối lượng và đủ điều kiện OT |
 
-Hệ thống cảnh báo nếu tổng giờ một người vượt 12 giờ/ngày hoặc OT được nhập trước khi đủ 8 giờ thường.
+Tổng giờ của một người trong một ngày, tính trên mọi dự án, không được vượt 12 giờ.
+Vượt mức này hệ thống chặn và không lưu được, cả trên giao diện lẫn ở máy chủ; mỗi
+dòng chấm công cũng chỉ nhận tối đa 12 giờ. OT ngày thường chỉ được nhập sau khi
+người đó đã đủ 8 giờ công thường trong ngày, trừ Chủ nhật và dự án `FTHUDN2026`
+(ca tối làm OT ngay, không cần đủ 8 giờ thường).
+
+Khi bị chặn, xử lý theo thứ tự:
+
+1. Giảm số giờ của dòng đang nhập cho về đúng thực tế.
+2. Kiểm tra dòng trùng trong bảng hoặc giờ đã nhập ở dự án khác cùng ngày.
+3. Tách phần vượt sang dòng OT riêng nếu người đó thực sự làm thêm giờ.
+
+Trong cửa sổ rà soát, nút `Đồng ý nhập công` bị khóa khi còn dòng lỗi. Ngay trên nút
+có dòng thông báo nêu số dòng cần sửa, họ tên/mã nhân viên của dòng lỗi đầu tiên và
+lỗi đầu tiên của dòng đó; nút `Tới dòng lỗi đầu` cuộn tới dòng lỗi và đặt con trỏ
+vào ô nhập đầu tiên để sửa ngay. Sửa hết lỗi thì thông báo biến mất và nút mở lại.
 
 ### 13.5 Sử dụng QR
 
