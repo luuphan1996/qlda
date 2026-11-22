@@ -2034,7 +2034,12 @@ function openAttendanceExportView() {
   fillAttendanceExportProjects();
   // Trang có thể mở thẳng link khi danh mục dự án chưa nạp: dùng loader sẵn có.
   if (!projects.length && session?.token) {
-    loadProjects({ background: true }).then(fillAttendanceExportProjects).catch(() => {});
+    loadProjects({ background: true })
+      .then(fillAttendanceExportProjects)
+      .catch((error) => {
+        setAttendanceExportError("Không tải được danh sách dự án. Vui lòng tải lại trang rồi thử lại.");
+        Toast.error(`Không tải được danh sách dự án: ${error.message}`);
+      });
   }
   refreshAttendanceSyncStatus();
 }
@@ -7171,14 +7176,22 @@ function openSalaryProfileModal(profileId = "") {
   });
 }
 
-async function deleteSalaryProfile(profileId = "") {
+async function deleteSalaryProfile(profileId = "", button = null) {
   const profile = projectSalaryProfiles.find((item) => item.id === profileId);
   if (!profile || !selectedProjectId) return;
   if (!confirm(`Xóa profile lương "${profile.name}"?`)) return;
-  await requestJson(`${API_BASE_URL}/${selectedProjectId}/salary-profiles/${profileId}`, { method: "DELETE" });
-  projectSalaryProfiles = projectSalaryProfiles.filter((item) => item.id !== profileId);
-  renderSalaryProfiles();
-  Toast.success("Đã xóa profile lương");
+  if (button) button.disabled = true;
+  try {
+    await requestJson(`${API_BASE_URL}/${selectedProjectId}/salary-profiles/${profileId}`, { method: "DELETE" });
+    projectSalaryProfiles = projectSalaryProfiles.filter((item) => item.id !== profileId);
+    renderSalaryProfiles();
+    Toast.success("Đã xóa profile lương");
+  } catch (error) {
+    Toast.error(error.message);
+  } finally {
+    // renderSalaryProfiles() thay lại danh sách nên nút cũ có thể đã bị gỡ khỏi DOM.
+    if (button && button.isConnected) button.disabled = false;
+  }
 }
 
 async function loadAssetRoomData({ force = false, background = false } = {}) {
@@ -17042,7 +17055,7 @@ function applyAuditFilters() {
     return;
   }
   auditLogFilters = next;
-  loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+  loadAuditLogs(selectedProjectId, { offset: 0 }).catch((error) => Toast.error(`Không tải được nhật ký: ${error.message}`));
 }
 
 function resetAuditFilters() {
@@ -17051,7 +17064,7 @@ function resetAuditFilters() {
     field.value = "";
   });
   renderAuditFilters();
-  loadAuditLogs(selectedProjectId, { offset: 0 }).catch(() => {});
+  loadAuditLogs(selectedProjectId, { offset: 0 }).catch((error) => Toast.error(`Không tải được nhật ký: ${error.message}`));
 }
 
 function getCostStoreKey(projectId = selectedProjectId) {
@@ -24796,38 +24809,57 @@ function openTracklistModal() {
       return;
     }
     if (!event.target.closest("[data-view-tracklist]")) return;
-    await renderTracklistResult(overlay);
+    try {
+      await renderTracklistResult(overlay);
+    } catch (err) {
+      showTracklistError(overlay, err);
+    }
   });
   overlay.querySelector("#tracklistPass")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      renderTracklistResult(overlay).catch(() => {});
+      renderTracklistResult(overlay).catch((err) => showTracklistError(overlay, err));
     }
   });
 }
 
+function showTracklistError(overlay, err) {
+  const message = `Không xem được bảng công tháng: ${err?.message || "Lỗi không xác định"}`;
+  const box = overlay?.querySelector?.("#tracklistError");
+  if (box) box.textContent = message;
+  Toast.error(message);
+}
+
 async function renderTracklistResult(overlay) {
   const project = getSelectedProject();
-  const error = overlay.querySelector("#tracklistError");
+  const errorBox = overlay.querySelector("#tracklistError");
   const host = overlay.querySelector("#tracklistResult");
   const monthValue = overlay.querySelector("#tracklistMonth")?.value || formatInputMonth(new Date());
   const employeeText = overlay.querySelector("#tracklistEmployee")?.value.trim() || "";
   const pass = overlay.querySelector("#tracklistPass")?.value.trim() || "";
-  if (error) error.textContent = "";
+  if (errorBox) errorBox.textContent = "";
   const phoneKey = normalizeTracklistPhone(employeeText);
   if (phoneKey.length < 9) {
-    if (error) error.textContent = "Vui lòng nhập số điện thoại (đủ 10 số) của nhân sự.";
+    if (errorBox) errorBox.textContent = "Vui lòng nhập số điện thoại (đủ 10 số) của nhân sự.";
     return;
   }
   if (!getProjectTracklistPass(project).has(normalize(pass))) {
-    if (error) error.textContent = "Pass dự án không đúng.";
+    if (errorBox) errorBox.textContent = "Pass dự án không đúng.";
     return;
   }
   const range = getMonthDateRange(monthValue);
-  const rows = await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance?fromDate=${range.fromDate}&toDate=${range.toDate}`);
+  let rows;
+  try {
+    rows = await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance?fromDate=${range.fromDate}&toDate=${range.toDate}`);
+  } catch (err) {
+    const message = `Không tải được dữ liệu công tháng: ${err?.message || "Lỗi không xác định"}`;
+    if (errorBox) errorBox.textContent = message;
+    Toast.error(message);
+    return;
+  }
   const staff = projectStaff.find((item) => normalizeTracklistPhone(item.phone) === phoneKey);
   if (!staff) {
-    if (error) error.textContent = "Số điện thoại không khớp nhân sự nào của dự án này. Cập nhật SĐT ở tab Nhân sự trước.";
+    if (errorBox) errorBox.textContent = "Số điện thoại không khớp nhân sự nào của dự án này. Cập nhật SĐT ở tab Nhân sự trước.";
     return;
   }
   const filtered = rows
@@ -30080,7 +30112,7 @@ salaryProfileList?.addEventListener("click", (event) => {
   }
   const deleteBtn = event.target.closest("[data-salary-profile-delete]");
   if (deleteBtn) {
-    deleteSalaryProfile(deleteBtn.dataset.salaryProfileDelete || "").catch((error) => Toast.error(error.message));
+    deleteSalaryProfile(deleteBtn.dataset.salaryProfileDelete || "", deleteBtn);
   }
 });
 viewProjectSalaryBtn?.addEventListener("click", () => {
