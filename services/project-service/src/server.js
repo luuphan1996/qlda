@@ -11650,7 +11650,7 @@ function validateAttendance(payload) {
     ["attendanceType", "Vui lòng chọn loại chấm công."],
   ]);
   if (requiredError) return requiredError;
-  if (!isStrictWorkDate(payload.workDate)) return "Ngày chấm công phải là ngày hợp lệ dạng YYYY-MM-DD";
+  if (!isStrictWorkDate(dateText(payload.workDate))) return "Ngày chấm công phải là ngày hợp lệ dạng YYYY-MM-DD";
   const allowedTypes = ["NS", "CC", "NS.OT", "CC.OT"];
   if (!allowedTypes.includes(payload.attendanceType)) return "Loại chấm công không hợp lệ";
   const hours = Number(payload.workHours || 0);
@@ -16438,6 +16438,13 @@ async function createAttendance(projectId, payload, actor = null) {
     }
     return toApiAttendance(duplicate.rows[0]);
   }
+  if (payload.source !== "progress_update") {
+    await assertAttendanceDailyHoursLimit(pool, {
+      employeeCode: payload.employeeCode,
+      workDate: payload.workDate,
+      hours: payload.workHours,
+    });
+  }
   const result = await pool.query(
     `INSERT INTO attendance_entries (
        id, project_id, employee_code, full_name, work_date, task_slot, work_hours, attendance_type,
@@ -16490,6 +16497,20 @@ async function updateAttendance(projectId, attendanceId, payload, actor = null) 
   payload = await applyProjectAttendanceExemption(projectId, payload);
   if (payload.source !== "progress_update") {
     await assertAttendanceMutationAllowed(projectId, payload.workDate, actor);
+  }
+  const existing = await pool.query(
+    "SELECT employee_code, work_date, source FROM attendance_entries WHERE project_id = $1 AND id = $2",
+    [projectId, attendanceId],
+  );
+  const existingRow = existing.rows[0];
+  if (existingRow && existingRow.source !== "progress_update") {
+    // UPDATE không đổi người/ngày, nên cộng theo người/ngày đang lưu, trừ chính dòng này.
+    await assertAttendanceDailyHoursLimit(pool, {
+      employeeCode: existingRow.employee_code,
+      workDate: existingRow.work_date,
+      hours: payload.workHours,
+      excludeId: attendanceId,
+    });
   }
   const result = await pool.query(
     `UPDATE attendance_entries
