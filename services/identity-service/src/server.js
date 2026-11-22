@@ -22,6 +22,12 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const SESSION_TTL_DAYS = Number(process.env.SESSION_TTL_DAYS || 1);
 const LOGIN_RATE_LIMIT_WINDOW_MS = Number(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
 const LOGIN_RATE_LIMIT_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX || 8);
+// Chống dò mật khẩu theo TÀI KHOẢN (không phụ thuộc IP) và theo IP (không phụ
+// thuộc username). Tách khỏi bộ đếm IP:username ở trên để kẻ tấn công đổi IP
+// hoặc đổi username vẫn bị chặn.
+const LOGIN_USER_FAILURE_MAX = Number(process.env.LOGIN_USER_FAILURE_MAX || 10);
+const LOGIN_IP_FAILURE_MAX = Number(process.env.LOGIN_IP_FAILURE_MAX || 30);
+const LOGIN_LOCK_MS = Number(process.env.LOGIN_LOCK_MS || 15 * 60 * 1000);
 const SESSION_CLEANUP_INTERVAL_MS = Number(process.env.SESSION_CLEANUP_INTERVAL_MS || 60 * 60 * 1000);
 const ADMIN_BOOTSTRAP_PASSWORD = String(process.env.ADMIN_PASSWORD || "");
 // Mật khẩu mặc định dùng khi reset toàn bộ user (trừ admin). Sau khi đăng
@@ -202,11 +208,16 @@ function passwordPolicyError(value = "") {
   return "";
 }
 
+// Chỉ chấp nhận mật khẩu đã băm đúng định dạng scrypt$<salt>$<hex>. Giá trị
+// lưu dạng chưa băm (di sản, nhập tay vào DB) KHÔNG được so sánh chuỗi thẳng:
+// so sánh plaintext vừa không an toàn vừa cho phép đăng nhập bằng dữ liệu rò rỉ.
 async function verifyPassword(password, stored) {
   const storedText = String(stored || "");
-  if (!isPasswordHash(storedText)) return storedText === String(password || "");
-  const [, salt, hash] = storedText.split("$");
-  if (!salt || !hash) return false;
+  if (!isPasswordHash(storedText)) return false;
+  const parts = storedText.split("$");
+  if (parts.length !== 3) return false;
+  const [, salt, hash] = parts;
+  if (!salt || !/^[0-9a-f]+$/i.test(hash) || hash.length % 2 !== 0) return false;
   const key = await scrypt(String(password || ""), salt, 64);
   const expected = Buffer.from(hash, "hex");
   return expected.length === key.length && timingSafeEqual(expected, key);
@@ -230,7 +241,7 @@ function pruneLoginRateBuckets(now = Date.now()) {
   for (const [key, bucket] of loginAttempts) {
     if (bucket.resetAt <= now) loginAttempts.delete(key);
   }
-  while (loginAttempts.size >= MAX_LOGIN_RATE_BUCKETS) {
+  while (loginAttempts.size > MAX_LOGIN_RATE_BUCKETS) {
     loginAttempts.delete(loginAttempts.keys().next().value);
   }
 }
@@ -262,6 +273,102 @@ function recordLoginFailure(req, username = "") {
 
 function clearLoginFailures(req, username = "") {
   loginAttempts.delete(loginRateKey(req, username));
+  loginThrottle.clearUser(username);
+}
+
+// Bộ đếm chống dò mật khẩu thuần (không phụ thuộc DB) để dễ kiểm thử: đếm
+// riêng theo username (mọi IP) và theo IP (mọi username). Factory nhận đồng hồ
+// để test tua thời gian; production dùng Date.now().
+function createLoginThrottle(options = {}) {
+  const nowFn = typeof options.now === "function" ? options.now : () => Date.now();
+  const windowMs = Number(options.windowMs || LOGIN_RATE_LIMIT_WINDOW_MS);
+  const lockMs = Number(options.lockMs || LOGIN_LOCK_MS);
+  const userMax = Number(options.userMax || LOGIN_USER_FAILURE_MAX);
+  const ipMax = Number(options.ipMax || LOGIN_IP_FAILURE_MAX);
+  const maxKeys = Number(options.maxKeys || MAX_LOGIN_RATE_BUCKETS);
+  const users = new Map();
+  const ips = new Map();
+
+  function pruneMap(map, now) {
+    for (const [key, bucket] of map) {
+      const expiresAt = Math.max(Number(bucket.resetAt || 0), Number(bucket.lockedUntil || 0));
+      if (expiresAt <= now) map.delete(key);
+    }
+    // Map giữ thứ tự chèn: xoá key cũ nhất khi vượt trần, tránh phình RAM.
+    while (map.size > maxKeys) map.delete(map.keys().next().value);
+  }
+
+  function prune(now = nowFn()) {
+    pruneMap(users, now);
+    pruneMap(ips, now);
+  }
+
+  function bump(map, key, max, now) {
+    const keyText = String(key || "");
+    if (!keyText) return { lockedNow: false, retryAfterMs: 0 };
+    let bucket = map.get(keyText);
+    if (!bucket || (bucket.resetAt <= now && bucket.lockedUntil <= now)) {
+      bucket = { count: 0, resetAt: now + windowMs, lockedUntil: 0 };
+    }
+    bucket.count += 1;
+    let lockedNow = false;
+    // Không gia hạn khoá khi đang bị khoá: kẻ tấn công không thể khoá vĩnh viễn
+    // tài khoản của người khác bằng cách tiếp tục gửi request.
+    if (bucket.count >= max && bucket.lockedUntil <= now) {
+      bucket.lockedUntil = now + lockMs;
+      lockedNow = true;
+    }
+    // Đưa key vừa chạm xuống cuối Map để bước xoá key cũ nhất không bao giờ
+    // xoá chính bộ đếm đang dùng (tránh né hạn mức bằng cách làm ngập key).
+    map.delete(keyText);
+    map.set(keyText, bucket);
+    pruneMap(map, now);
+    return { lockedNow, retryAfterMs: bucket.lockedUntil > now ? bucket.lockedUntil - now : 0 };
+  }
+
+  function check(ip, username, now = nowFn()) {
+    prune(now);
+    const ipBucket = ips.get(String(ip || ""));
+    if (ipBucket && ipBucket.lockedUntil > now) {
+      return { scope: "ip", retryAfterMs: ipBucket.lockedUntil - now };
+    }
+    const userBucket = users.get(String(username || "").trim().toLowerCase());
+    if (userBucket && userBucket.lockedUntil > now) {
+      return { scope: "account", retryAfterMs: userBucket.lockedUntil - now };
+    }
+    return null;
+  }
+
+  function recordFailure(ip, username, now = nowFn()) {
+    const ipResult = bump(ips, ip, ipMax, now);
+    const userResult = bump(users, String(username || "").trim().toLowerCase(), userMax, now);
+    return {
+      ipLocked: ipResult.lockedNow,
+      userLocked: userResult.lockedNow,
+      retryAfterMs: Math.max(ipResult.retryAfterMs, userResult.retryAfterMs),
+    };
+  }
+
+  return {
+    check,
+    recordFailure,
+    clearUser(username) {
+      users.delete(String(username || "").trim().toLowerCase());
+    },
+    prune,
+    userCount: () => users.size,
+    ipCount: () => ips.size,
+  };
+}
+
+const loginThrottle = createLoginThrottle();
+
+function loginLockMessage(status = {}) {
+  const minutes = Math.max(1, Math.ceil(Number(status.retryAfterMs || 0) / 60000));
+  if (status.scope === "account") {
+    return `Tài khoản tạm khóa do nhập sai nhiều lần. Thử lại sau ${minutes} phút hoặc dùng Quên mật khẩu.`;
+  }
+  return `Đăng nhập sai quá nhiều lần từ địa chỉ này. Thử lại sau ${minutes} phút.`;
 }
 
 async function cleanupExpiredSessions() {
@@ -1445,6 +1552,12 @@ async function handleRequest(req, res) {
       }
       const payload = await readJson(req);
       const username = String(payload.username || "").trim();
+      const clientIp = requestIp(req);
+      const throttleStatus = loginThrottle.check(clientIp, username);
+      if (throttleStatus) {
+        sendJson(res, 429, { error: loginLockMessage(throttleStatus) });
+        return;
+      }
       if (isLoginRateLimited(req, username)) {
         sendJson(res, 429, { error: "Đăng nhập sai quá nhiều lần, vui lòng thử lại sau." });
         return;
@@ -1462,16 +1575,23 @@ async function handleRequest(req, res) {
 
       if (!user || user.status === "locked" || !passwordOk) {
         recordLoginFailure(req, username);
+        const lock = loginThrottle.recordFailure(clientIp, username);
+        if (lock.ipLocked) {
+          console.warn(`[identity-service] login lock scope=ip ip="${clientIp}" until=${new Date(Date.now() + LOGIN_LOCK_MS).toISOString()}`);
+        }
+        if (lock.userLocked) {
+          console.warn(`[identity-service] login lock scope=account username="${normalizeUsername(username)}" ip="${clientIp}" until=${new Date(Date.now() + LOGIN_LOCK_MS).toISOString()}`);
+        }
+        if (lock.ipLocked || lock.userLocked) {
+          sendJson(res, 429, {
+            error: loginLockMessage({ scope: lock.ipLocked ? "ip" : "account", retryAfterMs: lock.retryAfterMs }),
+          });
+          return;
+        }
         sendJson(res, 401, { error: "Sai tài khoản, mật khẩu hoặc tài khoản đang bị khóa" });
         return;
       }
       clearLoginFailures(req, username);
-      if (!isPasswordHash(user.password)) {
-        await pool.query("UPDATE identity_users SET password = $2, updated_at = NOW() WHERE id = $1", [
-          user.id,
-          await hashPassword(String(payload.password || "").trim()),
-        ]);
-      }
 
       const token = await createSession(user.id);
       await cleanupExpiredSessions();
@@ -1539,6 +1659,11 @@ initDatabaseWithRetry()
     recovery.start();
     cleanupExpiredSessions();
     setInterval(cleanupExpiredSessions, SESSION_CLEANUP_INTERVAL_MS);
+    // Dọn bộ đếm chống dò mật khẩu định kỳ, kể cả khi không có request nào.
+    setInterval(() => {
+      pruneLoginRateBuckets();
+      loginThrottle.prune();
+    }, 60_000).unref();
     server.listen(port, host, () => {
       console.log(`identity-service listening on ${host}:${port}`);
     });
