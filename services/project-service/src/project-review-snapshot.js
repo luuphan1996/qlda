@@ -325,16 +325,28 @@ function milestoneTaskProgress(tasks, productionByTask, asOf, holidaySet, milest
   return { value: round(value), taskCount: rows.length, taskWeight: round(totalWeight) };
 }
 
-function milestoneFallbackProgress(milestone = {}, asOf, mode) {
-  if (mode === "actual") {
-    return DONE_TASK_STATUSES.has(String(milestone.status || "").toLowerCase()) ? 100 : 0;
-  }
-  const plannedDate = dateOnly(
+function milestonePlannedDate(milestone = {}) {
+  return dateOnly(
     milestone.plannedDate || milestone.planned_date
     || milestone.endDate || milestone.end_date,
   );
+}
+
+function isMilestoneDone(milestone = {}) {
+  return DONE_TASK_STATUSES.has(String(milestone.status || "").toLowerCase());
+}
+
+function milestoneFallbackProgress(milestone = {}, asOf, mode) {
+  if (mode === "actual") {
+    // Chỉ trạng thái đã hoàn thành mới là 100%. Mốc quá ngày mà chưa xong phải
+    // là 0% (overdue), KHÔNG được tự nhảy 100% chỉ vì asOf >= plannedDate.
+    return isMilestoneDone(milestone) ? 100 : 0;
+  }
+  // Nhánh kế hoạch: đường kế hoạch (baseline) đúng là 100% sau hạn, dùng để
+  // tính chênh lệch; tiến độ thực vẫn 0% nếu mốc chưa xong.
+  const plannedDate = milestonePlannedDate(milestone);
   if (!plannedDate) return 0;
-  return asOf >= plannedDate ? 100 : 0;
+  return String(asOf || "") >= plannedDate ? 100 : 0;
 }
 
 function calculateProgress({ tasks = [], milestones = [], productionRows = [], asOf, holidaySet = new Set() }) {
@@ -350,6 +362,11 @@ function calculateProgress({ tasks = [], milestones = [], productionRows = [], a
     taskCount: wbsActual.taskCount,
     weightValid: wbsActual.weightValid,
   };
+  // Có đầu việc WBS là có sản lượng theo trọng số: tiến độ chính thức lấy từ đây.
+  const wbsHasData = Number(executionWbs.taskCount) > 0;
+  const officialFromWbs = wbsHasData
+    ? { percent: executionWbs.actualPercent, source: "wbs" }
+    : { percent: null, source: "none" };
 
   const phases = milestones.filter((milestone) => (
     num(milestone.weight) > 0
@@ -368,6 +385,7 @@ function calculateProgress({ tasks = [], milestones = [], productionRows = [], a
         coveredByTasks: 0,
       },
       executionWbs,
+      official: officialFromWbs,
     };
   }
 
@@ -381,6 +399,13 @@ function calculateProgress({ tasks = [], milestones = [], productionRows = [], a
     const actualPercent = actualTask
       ? actualTask.value
       : milestoneFallbackProgress(milestone, asOf, "actual");
+    const plannedDate = milestonePlannedDate(milestone);
+    // Mốc quá hạn mà chưa hoàn thành: giữ 0% (hoặc tiến độ thực) và gắn cờ để
+    // báo cáo nói rõ là trễ, không được tính như đã xong.
+    const overdue = Boolean(plannedDate)
+      && String(asOf || "") > plannedDate
+      && !isMilestoneDone(milestone)
+      && round(actualPercent) < 100;
     return {
       code,
       name: milestone.name || code,
@@ -389,6 +414,8 @@ function calculateProgress({ tasks = [], milestones = [], productionRows = [], a
       actualPercent: round(actualPercent),
       source: actualTask ? "wbs" : "milestone_status",
       taskCount: actualTask?.taskCount || 0,
+      plannedDate: plannedDate || null,
+      overdue,
     };
   });
   const plannedPercent = breakdown.reduce(
@@ -408,9 +435,15 @@ function calculateProgress({ tasks = [], milestones = [], productionRows = [], a
       totalWeight: round(totalMilestoneWeight),
       milestoneCount: phases.length,
       coveredByTasks: breakdown.filter((row) => row.source === "wbs").length,
+      overdueCount: breakdown.filter((row) => row.overdue).length,
       breakdown,
     },
     executionWbs,
+    // Tiến độ chính thức: sản lượng trọng số WBS khi có đầu việc, ngược lại
+    // dùng mốc (đã gắn overdue, không tự 100% khi quá hạn).
+    official: wbsHasData
+      ? officialFromWbs
+      : { percent: round(actualPercent), source: "milestone" },
   };
 }
 
@@ -1610,10 +1643,15 @@ async function buildSnapshot(client, projectId, {
   const coreProgressUnavailable = tasksSource.status === "error"
     || productionSource.status === "error";
   const progress = coreProgressUnavailable
-    ? { overall: null, executionWbs: null }
+    ? {
+      overall: null,
+      executionWbs: null,
+      official: { percent: null, source: "none" },
+    }
     : {
       overall: milestonesSource.status === "error" ? null : calculatedProgress.overall,
       executionWbs: calculatedProgress.executionWbs,
+      official: calculatedProgress.official || { percent: null, source: "none" },
     };
   if (!coreProgressUnavailable && holidaysSource.status === "error") {
     progress.executionWbs = {
