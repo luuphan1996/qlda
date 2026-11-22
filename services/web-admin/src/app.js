@@ -384,14 +384,16 @@ function showSkeletonCards(container, count = 4) {
 // ===== CONFIRM DIALOG (replaces window.confirm) =====
 function confirmDialog(message, confirmLabel = 'Xác nhận', cancelLabel = 'Hủy') {
   return new Promise((resolve) => {
+    const previousFocus = document.activeElement;
+    const messageId = `confirm-msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const overlay = document.createElement('div');
     overlay.className = 'confirm-overlay';
     overlay.innerHTML = `
-      <div class="confirm-box">
-        <p></p>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-describedby="${messageId}">
+        <p id="${messageId}"></p>
         <div class="confirm-actions">
-          <button class="ghost-button" data-confirm="cancel">${cancelLabel}</button>
-          <button class="primary-button danger-button" data-confirm="ok">${confirmLabel}</button>
+          <button type="button" class="ghost-button" data-confirm="cancel">${escapeHtml(cancelLabel)}</button>
+          <button type="button" class="primary-button danger-button" data-confirm="ok">${escapeHtml(confirmLabel)}</button>
         </div>
       </div>`;
     overlay.querySelector('p').textContent = message;
@@ -400,12 +402,24 @@ function confirmDialog(message, confirmLabel = 'Xác nhận', cancelLabel = 'H�
     function close(result) {
       overlay.remove();
       document.removeEventListener('keydown', onKey);
+      if (previousFocus && typeof previousFocus.focus === 'function' && document.contains(previousFocus)) {
+        previousFocus.focus();
+      }
       resolve(result);
     }
 
     function onKey(e) {
-      if (e.key === 'Escape') close(false);
-      if (e.key === 'Enter') close(true);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close(false);
+        return;
+      }
+      // Enter trên nút đang focus đã tự kích hoạt click của nút đó; chỉ xác nhận
+      // khi focus đang ở đúng nút đồng ý, tránh Enter vô tình phá dữ liệu.
+      if (e.key === 'Enter' && document.activeElement === overlay.querySelector('[data-confirm="ok"]')) {
+        e.preventDefault();
+        close(true);
+      }
     }
 
     document.addEventListener('keydown', onKey);
@@ -415,7 +429,7 @@ function confirmDialog(message, confirmLabel = 'Xác nhận', cancelLabel = 'H�
       close(btn ? btn.dataset.confirm === 'ok' : false);
     });
 
-    overlay.querySelector('[data-confirm="ok"]').focus();
+    overlay.querySelector('[data-confirm="cancel"]').focus();
   });
 }
 
