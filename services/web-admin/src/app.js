@@ -5070,18 +5070,19 @@ const inflightJsonRequests = new Map();
 const inflightMutationRequests = new Map();
 
 // Câu tiếng Việt thay cho "API lỗi <status>: <statusText>" khi máy chủ không trả
-// message/error riêng. Giữ nguyên mã lỗi ở nhánh mặc định để còn tra log.
+// message/error riêng. Luôn kèm mã lỗi để người dùng/CSKH còn đối chiếu log.
 function humanizeHttpError(status) {
   const code = Number(status) || 0;
-  if (code === 400) return "Dữ liệu gửi lên chưa hợp lệ";
-  if (code === 401) return "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại";
-  if (code === 403) return "Bạn không có quyền thực hiện thao tác này";
-  if (code === 404) return "Không tìm thấy dữ liệu yêu cầu";
-  if (code === 409) return "Dữ liệu đã thay đổi hoặc bị khóa, vui lòng tải lại";
-  if (code === 413) return "Tệp hoặc dữ liệu quá lớn";
-  if (code === 429) return "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút";
-  if (code >= 500) return "Máy chủ đang gặp lỗi, vui lòng thử lại sau";
-  return `Không thực hiện được yêu cầu (mã ${status})`;
+  let message = "Không thực hiện được yêu cầu";
+  if (code === 400) message = "Dữ liệu gửi lên chưa hợp lệ";
+  else if (code === 401) message = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại";
+  else if (code === 403) message = "Bạn không có quyền thực hiện thao tác này";
+  else if (code === 404) message = "Không tìm thấy dữ liệu yêu cầu";
+  else if (code === 409) message = "Dữ liệu đã thay đổi hoặc bị khóa, vui lòng tải lại";
+  else if (code === 413) message = "Tệp hoặc dữ liệu quá lớn";
+  else if (code === 429) message = "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút";
+  else if (code >= 500) message = "Máy chủ đang gặp lỗi, vui lòng thử lại sau";
+  return `${message} (mã ${code})`;
 }
 
 // fetch chỉ ném TypeError khi mất mạng/CORS. Đổi thành câu tiếng Việt nhưng giữ
@@ -5178,7 +5179,7 @@ async function requestJson(url, options = {}) {
     : { error: await response.text() };
 
   if (!response.ok) {
-    const fallbackMessage = `API lỗi ${response.status}: ${response.statusText || "Không rõ nguyên nhân"}`;
+    const fallbackMessage = humanizeHttpError(response.status);
     const error = new Error(contentType.includes("application/json") ? data.message || data.error || fallbackMessage : fallbackMessage);
     error.code = data.code || "REQUEST_ERROR";
     error.fieldErrors = data.fieldErrors || {};
