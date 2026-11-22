@@ -5069,6 +5069,33 @@ const jsonRequestCache = new Map();
 const inflightJsonRequests = new Map();
 const inflightMutationRequests = new Map();
 
+// Câu tiếng Việt thay cho "API lỗi <status>: <statusText>" khi máy chủ không trả
+// message/error riêng. Giữ nguyên mã lỗi ở nhánh mặc định để còn tra log.
+function humanizeHttpError(status) {
+  const code = Number(status) || 0;
+  if (code === 400) return "Dữ liệu gửi lên chưa hợp lệ";
+  if (code === 401) return "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại";
+  if (code === 403) return "Bạn không có quyền thực hiện thao tác này";
+  if (code === 404) return "Không tìm thấy dữ liệu yêu cầu";
+  if (code === 409) return "Dữ liệu đã thay đổi hoặc bị khóa, vui lòng tải lại";
+  if (code === 413) return "Tệp hoặc dữ liệu quá lớn";
+  if (code === 429) return "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút";
+  if (code >= 500) return "Máy chủ đang gặp lỗi, vui lòng thử lại sau";
+  return `Không thực hiện được yêu cầu (mã ${status})`;
+}
+
+// fetch chỉ ném TypeError khi mất mạng/CORS. Đổi thành câu tiếng Việt nhưng giữ
+// lỗi gốc ở error.cause để còn debug; AbortError phải giữ nguyên trạng.
+function normalizeNetworkError(error) {
+  if (error?.name === "AbortError") return error;
+  const isNetworkError = error instanceof TypeError || error?.name === "TypeError";
+  if (!isNetworkError) return error;
+  const networkError = new Error("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+  networkError.cause = error;
+  console.warn("[ui-data] network-error", { message: error?.message || String(error) });
+  return networkError;
+}
+
 function waitForRequestRetry(delayMs, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -5093,8 +5120,9 @@ async function fetchWithGetRetry(url, init, method, requestId) {
       if (!retryableStatus || attempt === attempts) return response;
       console.warn("[ui-data] retry-api", { requestId, method, url, status: response.status, attempt });
     } catch (error) {
-      lastError = error;
-      if (error?.name === "AbortError" || attempt === attempts) throw error;
+      lastError = normalizeNetworkError(error);
+      if (error?.name === "AbortError") throw error;
+      if (attempt === attempts) throw lastError;
       console.warn("[ui-data] retry-network", { requestId, method, url, attempt, message: error?.message || String(error) });
     }
     await waitForRequestRetry(180 * attempt, init.signal);
