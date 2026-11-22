@@ -11631,6 +11631,17 @@ function validateStaff(payload) {
   return "";
 }
 
+// Ngày chấm công phải đúng dạng YYYY-MM-DD và là ngày có thật (chặn 2026-02-30).
+function isStrictWorkDate(value) {
+  const text = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month - 1
+    && parsed.getUTCDate() === day;
+}
+
 function validateAttendance(payload) {
   const requiredError = validateRequiredFields(payload, [
     ["employeeCode", "Vui lòng chọn hoặc nhập mã nhân viên."],
@@ -11639,16 +11650,46 @@ function validateAttendance(payload) {
     ["attendanceType", "Vui lòng chọn loại chấm công."],
   ]);
   if (requiredError) return requiredError;
+  if (!isStrictWorkDate(payload.workDate)) return "Ngày chấm công phải là ngày hợp lệ dạng YYYY-MM-DD";
   const allowedTypes = ["NS", "CC", "NS.OT", "CC.OT"];
   if (!allowedTypes.includes(payload.attendanceType)) return "Loại chấm công không hợp lệ";
   const hours = Number(payload.workHours || 0);
   if (!Number.isFinite(hours) || hours <= 0) return "Số giờ chấm công phải lớn hơn 0";
+  if (hours > 12) return "Số giờ một dòng chấm công tối đa 12h";
   const quantity = Number(payload.quantity || 0);
   if (!Number.isFinite(quantity) || quantity < 0) return "Khối lượng hoàn thành không hợp lệ";
   if (payload.attendanceType.startsWith("NS") && quantity <= 0) {
     return "Loại NS/NS.OT cần nhập khối lượng hoàn thành. Nếu chỉ chấm 8 giờ, chọn CC";
   }
   return "";
+}
+
+// Chốt tổng giờ theo NGƯỜI + NGÀY trên mọi dự án: một người không thể có hơn 12h
+// trong cùng ngày dù các dòng nằm ở dự án khác nhau. Bỏ qua dòng tiến độ
+// (progress_update) và chính dòng đang sửa để không tự cộng đúp.
+async function assertAttendanceDailyHoursLimit(db, { employeeCode = "", workDate = "", hours = 0, excludeId = "" } = {}) {
+  const code = String(employeeCode || "").trim();
+  const day = dateText(workDate);
+  const value = Number(hours || 0);
+  if (!code || !day || !Number.isFinite(value) || value <= 0) return;
+  const result = await db.query(
+    `SELECT COALESCE(SUM(work_hours), 0) AS total_hours
+       FROM attendance_entries
+      WHERE upper(trim(employee_code)) = upper($1)
+        AND work_date = $2::date
+        AND COALESCE(source, 'attendance') <> 'progress_update'
+        AND ($3 = '' OR id::text <> $3)`,
+    [code, day, String(excludeId || "")],
+  );
+  const total = Number(result.rows[0]?.total_hours || 0) + value;
+  // Sai số số thực của NUMERIC(8,2) không được biến 12h hợp lệ thành lỗi.
+  if (total > 12.0001) {
+    const [year, month, date] = day.split("-");
+    const shown = Math.round(total * 100) / 100;
+    const error = new Error(`Tổng giờ ngày ${date}/${month}/${year} của ${code} vượt 12h (${shown}h). Giảm giờ hoặc kiểm tra dòng trùng.`);
+    error.statusCode = 400;
+    throw error;
+  }
 }
 
 function attendanceTaskMatchScore(workName, task = {}) {
@@ -13092,6 +13133,79 @@ function getCostRecordAmount(item = {}) {
   return Number(item.amount ?? fallback ?? 0);
 }
 
+// Số tiền dòng chi phí do MÁY CHỦ tính, không tin amount client gửi: dòng có
+// khối lượng và đơn giá hợp lệ thì thành tiền = round(quantity * unitPrice).
+// Khoản trọn gói (không có quantity/unitPrice) giữ nguyên amount như cũ.
+function costLineQuantity(line = {}) {
+  const value = Number(line.quantity ?? line.qty);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function costLineUnitPrice(line = {}) {
+  const value = Number(line.unitPrice ?? line.unit_price);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function computeCostLineAmount(line = {}) {
+  const quantity = costLineQuantity(line);
+  const unitPrice = costLineUnitPrice(line);
+  if (quantity > 0 && unitPrice > 0) return Math.round(quantity * unitPrice);
+  const explicit = Number(line.amount);
+  return Number.isFinite(explicit) ? explicit : 0;
+}
+
+function normalizeCostLineAmount(line = {}) {
+  if (!line || typeof line !== "object") return line;
+  const quantity = costLineQuantity(line);
+  const unitPrice = costLineUnitPrice(line);
+  if (quantity > 0 && unitPrice > 0) return { ...line, amount: Math.round(quantity * unitPrice) };
+  return line;
+}
+
+function normalizeCostRecordAmounts(item = {}) {
+  if (!item || typeof item !== "object") return item;
+  if (Array.isArray(item.lines)) {
+    const lines = item.lines.map((line) => normalizeCostLineAmount(line));
+    return { ...item, lines, amount: lines.reduce((sum, line) => sum + computeCostLineAmount(line), 0) };
+  }
+  return normalizeCostLineAmount(item);
+}
+
+function costLineAmountSnapshot(line = {}) {
+  const numeric = (value) => {
+    if (value === null || value === undefined || value === "") return "";
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : "";
+  };
+  return {
+    quantity: numeric(line.quantity ?? line.qty),
+    unitPrice: numeric(line.unitPrice ?? line.unit_price),
+    amount: computeCostLineAmount(line),
+  };
+}
+
+// Người duyệt được phép điều chỉnh khối lượng/đơn giá/thành tiền (tính năng cũ),
+// nhưng mọi thay đổi phải để lại vết trên chính dòng chi phí để còn đối soát.
+function recordCostLineAdjustment(previousLine, nextLine, stage, actor = {}, now = new Date().toISOString()) {
+  const from = costLineAmountSnapshot(previousLine);
+  const to = costLineAmountSnapshot(nextLine);
+  if (from.quantity === to.quantity && from.unitPrice === to.unitPrice && from.amount === to.amount) return nextLine;
+  const adjustments = Array.isArray(nextLine.adjustments) ? nextLine.adjustments : [];
+  return {
+    ...nextLine,
+    adjustments: [
+      ...adjustments,
+      {
+        byName: actor.full_name || actor.username || "",
+        at: now,
+        stage,
+        from,
+        to,
+      },
+    ],
+  };
+}
+
 function getEstimateRowAmount(row = {}) {
   const quantity = Number(row.quantity || 0);
   const unitPrice = Number(row.unitPrice ?? row.unit_price ?? row.payload?.unitPrice ?? 0);
@@ -13257,6 +13371,20 @@ function mergeCostStateForSave(existingState = {}, incomingState = {}) {
 }
 
 const FINAL_COST_STATUSES = ["approved", "admin_approved", "paid", "done"];
+
+function finalCostRecordLockError() {
+  const error = new Error("Hồ sơ đã duyệt cuối, chỉ Admin dự án/Ban lãnh đạo được sửa hoặc xóa.");
+  error.statusCode = 409;
+  return error;
+}
+
+// Hồ sơ đã duyệt cuối là bất biến với PM/người lập: chỉ Admin dự án/BLĐ được
+// sửa hoặc xóa. Chặn theo trạng thái ĐANG LƯU, không phải trạng thái client gửi.
+function assertFinalCostRecordMutable(row, actor = null) {
+  if (row && FINAL_COST_STATUSES.includes(String(row.status || "")) && !isCostAdmin(actor)) {
+    throw finalCostRecordLockError();
+  }
+}
 
 function costStatusError(message) {
   const error = new Error(message);
@@ -13804,6 +13932,21 @@ async function syncCostStateTables(projectId, state = {}, actor = null, db = poo
         throw error;
       }
     }
+    // Hồ sơ đã duyệt cuối không được biến mất khỏi bảng vì một lượt PUT cost-store
+    // thiếu dòng (PM/BLĐ vẫn xóa được qua đúng đường có kiểm quyền của Admin).
+    if (!isCostAdmin(actor)) {
+      const lockedDeletes = await db.query(
+        `SELECT id FROM project_cost_records
+          WHERE project_id = $1
+            AND cost_type = $2
+            AND status = ANY($3::text[])
+            AND NOT (id = ANY($4::text[]))
+            AND NOT (COALESCE(payload->>'source', 'manual') = ANY($5::text[]))
+          LIMIT 1`,
+        [projectId, costType, FINAL_COST_STATUSES, incomingIds, STORE_IMMUTABLE_COST_SOURCES],
+      );
+      if (lockedDeletes.rowCount) throw finalCostRecordLockError();
+    }
     // Chỉ xoá bản ghi THỰC SỰ vắng mặt trong payload; bản ghi còn trong payload
     // được upsert nên giữ nguyên created_at/created_by. Mảng rỗng = người dùng xoá
     // hết nhóm (ANY('{}') là false nên NOT(...) là true, như hành vi cũ).
@@ -13816,6 +13959,8 @@ async function syncCostStateTables(projectId, state = {}, actor = null, db = poo
       [projectId, costType, STORE_IMMUTABLE_COST_SOURCES, incomingIds],
     );
     for (const { item, id } of incomingRows) {
+      // Máy chủ là nguồn tính thành tiền: chuẩn hoá lại dòng trước khi ghi bảng.
+      const normalizedItem = normalizeCostRecordAmounts(item);
       await db.query(
         `INSERT INTO project_cost_records (
            id, project_id, cost_type, month, title, description, status, amount, payload, created_by, updated_at
@@ -13851,12 +13996,12 @@ async function syncCostStateTables(projectId, state = {}, actor = null, db = poo
           id,
           projectId,
           costType,
-          String(item.month || ""),
-          String(item.title || item.description || ""),
-          String(item.description || item.title || ""),
-          String(item.status || "pending"),
-          getCostRecordAmount(item),
-          JSON.stringify({ ...item, id }),
+          String(normalizedItem.month || ""),
+          String(normalizedItem.title || normalizedItem.description || ""),
+          String(normalizedItem.description || normalizedItem.title || ""),
+          String(normalizedItem.status || "pending"),
+          getCostRecordAmount(normalizedItem),
+          JSON.stringify({ ...normalizedItem, id }),
           actor?.id || "",
           STORE_IMMUTABLE_COST_SOURCES,
         ],
@@ -14067,6 +14212,7 @@ async function listProjectCostRecords(projectId, costType = "") {
 
 async function upsertProjectCostRecord(projectId, costType, payload = {}, actor = null, options = {}) {
   const id = String(payload.id || `${costType}-${randomUUID()}`);
+  payload = normalizeCostRecordAmounts(payload);
   const amount = getCostRecordAmount(payload);
   const status = String(payload.status || "pending");
   const access = await getProjectAccess(projectId, actor || {});
@@ -14074,6 +14220,11 @@ async function upsertProjectCostRecord(projectId, costType, payload = {}, actor 
   if (isProtectedDerivedCostSource(payload.source) && options.allowProtectedSource !== true) {
     throw costStatusError("Nguồn chi phí dẫn xuất chỉ được ghi từ luồng đối soát chấm công hoặc thiết bị thuê/mượn nguồn.");
   }
+  const current = await pool.query(
+    "SELECT id, status FROM project_cost_records WHERE project_id = $1 AND cost_type = $2 AND id = $3",
+    [projectId, costType, id],
+  );
+  assertFinalCostRecordMutable(current.rows[0], actor);
   const result = await pool.query(
     `INSERT INTO project_cost_records (
        id, project_id, cost_type, month, title, description, status, amount, payload, created_by, updated_at
@@ -14142,14 +14293,18 @@ function approveCostRequestLine(existingLines, payload = {}, stage = "pm", actor
     throw error;
   }
   const incomingLine = payload.line && typeof payload.line === "object" ? payload.line : lines[lineIndex];
+  const savedLine = lines[lineIndex];
   const actorName = actor.full_name || actor.username || "";
-  lines[lineIndex] = {
-    ...lines[lineIndex],
+  // Máy chủ tính lại thành tiền từ khối lượng × đơn giá; amount client gửi chỉ
+  // là gợi ý. Chênh lệch so với dòng đã lưu được ghi vào adjustments.
+  const mergedLine = normalizeCostLineAmount({
+    ...savedLine,
     ...incomingLine,
     [`${stage}Approved`]: true,
     [`${stage}ApprovedByName`]: actorName,
     [`${stage}ApprovedAt`]: now,
-  };
+  });
+  lines[lineIndex] = recordCostLineAdjustment(savedLine, mergedLine, stage, actor, now);
   return {
     lines,
     complete: lines.length > 0 && lines.every((line) => line[`${stage}Approved`] === true),
@@ -14351,12 +14506,16 @@ async function transitionCostRequest(projectId, costType, requestId, action, pay
         const lineApproval = isLineApproval ? approveCostRequestLine(data.lines, payload, "pm", actor, now) : null;
         const lines = lineApproval
           ? lineApproval.lines
-          : normalizeCostRequestLines(payload.lines, data.lines).map((line) => ({
-              ...line,
-              pmApproved: true,
-              pmApprovedByName: actor.full_name || actor.username,
-              pmApprovedAt: now,
-            }));
+          : normalizeCostRequestLines(payload.lines, data.lines).map((line, index) => {
+              const previous = Array.isArray(data.lines) ? data.lines[index] : null;
+              const merged = normalizeCostLineAmount({
+                ...line,
+                pmApproved: true,
+                pmApprovedByName: actor.full_name || actor.username,
+                pmApprovedAt: now,
+              });
+              return previous ? recordCostLineAdjustment(previous, merged, "pm", actor, now) : merged;
+            });
         status = !isLineApproval || lineApproval.complete ? "pending_admin" : "pending_pm";
         Object.assign(data, {
           lines,
@@ -14380,12 +14539,16 @@ async function transitionCostRequest(projectId, costType, requestId, action, pay
         const lineApproval = isLineApproval ? approveCostRequestLine(data.lines, payload, "admin", actor, now) : null;
         const lines = lineApproval
           ? lineApproval.lines
-          : normalizeCostRequestLines(payload.lines, data.lines).map((line) => ({
-              ...line,
-              adminApproved: true,
-              adminApprovedByName: actor.full_name || actor.username,
-              adminApprovedAt: now,
-            }));
+          : normalizeCostRequestLines(payload.lines, data.lines).map((line, index) => {
+              const previous = Array.isArray(data.lines) ? data.lines[index] : null;
+              const merged = normalizeCostLineAmount({
+                ...line,
+                adminApproved: true,
+                adminApprovedByName: actor.full_name || actor.username,
+                adminApprovedAt: now,
+              });
+              return previous ? recordCostLineAdjustment(previous, merged, "admin", actor, now) : merged;
+            });
         status = !isLineApproval || lineApproval.complete ? "approved" : "pending_admin";
         Object.assign(data, {
           lines,
@@ -14443,7 +14606,7 @@ async function deleteCostRequest(projectId, costType, requestId, actor = {}) {
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
 }
 
-async function deleteProjectCostRecord(projectId, costType, recordId) {
+async function deleteProjectCostRecord(projectId, costType, recordId, actor = null) {
   const current = await pool.query(
     "SELECT * FROM project_cost_records WHERE project_id = $1 AND cost_type = $2 AND id = $3",
     [projectId, costType, recordId],
@@ -14459,6 +14622,7 @@ async function deleteProjectCostRecord(projectId, costType, recordId) {
     error.statusCode = 409;
     throw error;
   }
+  assertFinalCostRecordMutable(existing, actor);
   const result = await pool.query(
     "DELETE FROM project_cost_records WHERE project_id = $1 AND cost_type = $2 AND id = $3 RETURNING *",
     [projectId, costType, recordId],
@@ -21195,7 +21359,7 @@ async function handleRequest(req, res) {
       if (parts[4] && req.method === "DELETE") {
         const payload = await readJson(req);
         const reason = requireReason(payload, `xóa chi phí ${costType}`);
-        const deleted = await deleteProjectCostRecord(parts[1], costType, parts[4]);
+        const deleted = await deleteProjectCostRecord(parts[1], costType, parts[4], actor);
         if (deleted) {
           await logAudit({
             actor,
