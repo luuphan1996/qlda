@@ -485,8 +485,11 @@ function buildStageSnapshots({
     const endDate = dateOnly(taskField(task, "endDate", "end_date"));
     const requiredFrom = [asOf, startDate].filter(Boolean).sort().pop() || asOf;
     const remainingWorkDays = countBillableDays(requiredFrom, endDate, holidaySet);
+    // Hết ngày làm việc mà còn khối lượng: quá hạn, KHÔNG quy khối lượng còn lại
+    // về 1 ngày (sẽ ra FTE khổng lồ). Trả null + cờ overdue để cảnh báo.
+    const taskOverdue = remainingQuantity > 0 && !(remainingWorkDays > 0);
     const requiredDaily = remainingQuantity > 0
-      ? (remainingWorkDays > 0 ? remainingQuantity / remainingWorkDays : remainingQuantity)
+      ? (taskOverdue ? null : remainingQuantity / remainingWorkDays)
       : 0;
     const lastOutputDate = production.lastEffectiveDate;
     const daysWithoutOutput = lastOutputDate
@@ -542,10 +545,13 @@ function buildStageSnapshots({
       rateSource,
       forecastDailyRate: round(forecastDailyRate),
       remainingWorkDays,
-      requiredDaily: round(requiredDaily),
+      requiredDaily: requiredDaily === null ? null : round(requiredDaily),
+      // FTE thực (2 chữ số), không làm tròn lên tối thiểu 1 cho từng đầu việc:
+      // cộng dồn nhiều đầu việc nhỏ trước đây làm phình nhu cầu nhân lực.
       requiredFte: targetPerManday > 0 && requiredDaily > 0
-        ? Math.max(1, Math.ceil(requiredDaily / targetPerManday))
-        : null,
+        ? round(requiredDaily / targetPerManday)
+        : (requiredDaily === 0 ? 0 : null),
+      overdue: taskOverdue,
       readiness: "ready",
       requiredFrom,
       dependencyReadyDate: "",
@@ -653,14 +659,13 @@ function buildStageSnapshots({
       .pop() || asOf;
     stage.requiredFrom = demandStart;
     stage.remainingWorkDays = countBillableDays(demandStart, stage.endDate, holidaySet);
+    stage.overdue = stage.remainingQuantity > 0 && !(stage.remainingWorkDays > 0);
     stage.requiredDaily = stage.remainingQuantity > 0
-      ? round(stage.remainingWorkDays > 0
-        ? stage.remainingQuantity / stage.remainingWorkDays
-        : stage.remainingQuantity)
+      ? (stage.overdue ? null : round(stage.remainingQuantity / stage.remainingWorkDays))
       : 0;
     stage.requiredFte = stage.targetPerManday > 0 && stage.requiredDaily > 0
-      ? Math.max(1, Math.ceil(stage.requiredDaily / stage.targetPerManday))
-      : null;
+      ? round(stage.requiredDaily / stage.targetPerManday)
+      : (stage.requiredDaily === 0 ? 0 : null);
 
     const taskStatus = String(task.status || "").toLowerCase();
     const missingConfiguration = stage.baselineQuantity <= 0
