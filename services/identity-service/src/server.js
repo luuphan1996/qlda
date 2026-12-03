@@ -534,32 +534,44 @@ async function initDatabaseWithRetry() {
 async function runMigrations() {
   const migrationsDir = path.resolve(__dirname, "../../..", "platforms", "migrations");
   if (!fs.existsSync(migrationsDir)) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version TEXT PRIMARY KEY,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await pool.query("SELECT pg_advisory_lock(76432026)");
+  // Advisory lock và transaction gắn với phiên PostgreSQL, không gắn với pool.
+  const client = await pool.connect();
+  let discardClient = false;
   try {
-    const files = fs.readdirSync(migrationsDir).filter((file) => file.endsWith(".sql")).sort();
-    for (const file of files) {
-      const version = file.replace(/\.sql$/, "");
-      const applied = await pool.query("SELECT 1 FROM schema_migrations WHERE version = $1", [version]);
-      if (applied.rowCount) continue;
-      const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
-      await pool.query("BEGIN");
-      try {
-        await pool.query(sql);
-        await pool.query("INSERT INTO schema_migrations (version) VALUES ($1)", [version]);
-        await pool.query("COMMIT");
-      } catch (error) {
-        await pool.query("ROLLBACK");
-        throw error;
+    await client.query("SELECT pg_advisory_lock(76432026)");
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          version TEXT PRIMARY KEY,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      const files = fs.readdirSync(migrationsDir).filter((file) => file.endsWith(".sql")).sort();
+      for (const file of files) {
+        const version = file.replace(/\.sql$/, "");
+        const applied = await client.query("SELECT 1 FROM schema_migrations WHERE version = $1", [version]);
+        if (applied.rowCount) continue;
+        const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+        await client.query("BEGIN");
+        try {
+          await client.query(sql);
+          await client.query("INSERT INTO schema_migrations (version) VALUES ($1)", [version]);
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        }
       }
+    } finally {
+      const result = await client.query("SELECT pg_advisory_unlock(76432026) AS unlocked");
+      if (result.rows[0]?.unlocked !== true) throw new Error("Không nhả được khóa migration PostgreSQL");
     }
+  } catch (error) {
+    // Nếu trạng thái phiên không chắc chắn, đóng kết nối để PostgreSQL nhả khóa.
+    discardClient = true;
+    throw error;
   } finally {
-    await pool.query("SELECT pg_advisory_unlock(76432026)");
+    client.release(discardClient);
   }
 }
 
