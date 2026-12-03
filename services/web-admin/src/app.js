@@ -24068,8 +24068,8 @@ function renderAttendancePreviewErrorContent(payload = {}, groupId = "") {
 }
 
 // Dự án có ca tối: OT được nhập dù chưa đủ 8h công thường trong ngày (vẫn giữ giới hạn 12h/ngày).
-// So theo mã dự án, không theo tên. Người dùng chốt 05/11/2026.
-const ATTENDANCE_OT_WITHOUT_NORMAL_HOURS_PROJECT_CODES = new Set(["FTHUDN2026"]);
+// So theo mã dự án, không theo tên.
+const ATTENDANCE_OT_WITHOUT_NORMAL_HOURS_PROJECT_CODES = new Set(["FTHUDN2026", "FTUVL"]);
 
 function allowsOtWithoutNormalHours(project = getSelectedProject()) {
   const code = String(project?.projectCode || "").trim().toUpperCase();
