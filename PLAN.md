@@ -269,3 +269,9 @@ Báo cáo: `livrables/bao-cao/ra-soat-tong-the-giao-dien-logic-2026-10-24.md`
 | Ghi nhận đối tượng, đầu ra, cách làm và yêu cầu duyệt trước sửa mã | ✅ 24/10 | CLAUDE.md, rule phe-duyet-va-phoi-hop.md, contexte/quyet-dinh.md |
 | Rà hiện trạng Git/GitHub | 🔄 | Đã cài Git 2.53.0 và gh 2.46.0 cho fsi; khởi tạo main, bật hooks, cấu hình danh tính và quét stage sạch. Đang chờ xác thực GitHub; chưa tạo repo Private hoặc push. |
 | Triển khai production | — | Không thuộc thay đổi tài liệu Harness lần này |
+
+## Chấm công mọi dự án — đã kiểm thử cô lập, chưa nghiệm thu staging
+
+- Worktree `cham-cong-toan-du-an`, base `0f0ad1f`: giữ giải trình khi sửa giờ và tải lại, kiểm tra dữ liệu dán, bảo vệ công đã khóa/công nhập tay khi đồng bộ, thống nhất quy tắc OT và lưu nhiều dòng nguyên tử.
+- Đã kiểm 28/28 ca lưu nhiều dòng trên PostgreSQL 16 tổng hợp (hoàn tác sau DELETE, lưu trùng và trần 12h khi lưu song song), 11/11 ca đồng bộ mô phỏng. Chromium/Playwright với dữ liệu giả 75 dòng: sửa giờ giữ giải trình của cả hai nhân sự, chỉ người thay đổi cần xác nhận lại; tải lại khôi phục 75 dòng, đúng phạm vi tài khoản/dự án. Mẫu Chromium kiểm các hàm giao diện được trích từ `app.js`, không phải toàn bộ ứng dụng đăng nhập. Chưa nghiệm thu toàn luồng với tài khoản người dùng trên staging.
+- Chỉ sửa và kiểm tra trên worktree với dữ liệu giả; chưa triển khai production.

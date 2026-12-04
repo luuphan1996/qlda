@@ -3324,6 +3324,7 @@ async function authorizeRequest(actor, method, parts) {
       // Chỉ mở đúng dòng công (POST /attendance, PUT|DELETE /attendance/:id);
       // các nhánh import/sản lượng/đồng bộ giữ nguyên baseline access.attendance.
       const attendanceEntryWrite = (method === "POST" && !parts[3])
+        || (method === "POST" && parts[3] === "batch" && parts.length === 4)
         || (["PUT", "DELETE"].includes(method) && Boolean(parts[3]) && parts.length === 4);
       if (attendanceEntryWrite) {
         return (access.attendance || canUpdateAttendance(actor, access, parts[1])) ? "" : "Bạn không có quyền thao tác chấm công dự án này.";
@@ -11727,7 +11728,7 @@ function attendanceTaskMatchScore(workName, task = {}) {
   return best;
 }
 
-async function resolveAttendanceTask(projectId, payload = {}) {
+async function resolveAttendanceTask(projectId, payload = {}, db = pool) {
   if (payload.workTaskId || payload.work_task_id || !String(payload.workName || payload.work_name || "").trim()) return payload;
   // Cho phép khớp cả đầu việc NGOÀI.
   //
@@ -11737,7 +11738,7 @@ async function resolveAttendanceTask(projectId, payload = {}) {
   // có trọng số 0 nên gắn vào KHÔNG ảnh hưởng tiến độ.
   // Vẫn loại 'rework' vì việc làm lại do hệ thống tự sinh, không nên hút công
   // theo tên.
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT id, work_type, work_content
        FROM project_tasks
       WHERE project_id = $1
@@ -11996,6 +11997,18 @@ function logCheckinSyncResult(trigger, result = {}) {
   }));
 }
 
+const LEADER_SYNC_NOTE = "Tự lấy từ API chấm công theo vai Leader";
+const LEADER_SYNC_SOURCE = "leader-checkin";
+
+function isLeaderSyncOwnedRow(row = {}, leaderTaskId = "") {
+  return String(row.source || "") === "attendance"
+    && String(row.attendance_type || "") === "CC"
+    && String(row.work_name || "").trim().toLowerCase() === "leader"
+    && (!leaderTaskId || String(row.work_task_id || "") === String(leaderTaskId))
+    && !String(row.api_check_status || "").trim()
+    && String(row.note || "") === LEADER_SYNC_NOTE;
+}
+
 /**
  * Leader thường không được chấm công vào dự án như cộng tác viên: người ta chấm
  * cho anh em làm sản lượng, còn Leader thì "coi như đương nhiên có mặt". Hệ quả
@@ -12016,9 +12029,15 @@ async function syncLeaderAttendanceFromCheckin(projectId, options = {}, actor = 
 
   // Mã nhân viên nằm trong ngoặc của trường leader, ví dụ "Bùi Hải Đăng (NV039)".
   const codeMatch = leaderName.match(/\(([^)]+)\)\s*$/);
-  const leaderCode = String(options.employeeCode || codeMatch?.[1] || "").trim();
+  const codeFromProject = String(codeMatch?.[1] || "").trim();
+  const requestedCode = String(options.employeeCode || "").trim();
+  // Không cho đổi người: mã truyền vào chỉ được trùng mã đã ghi trong tên Leader.
+  if (requestedCode && requestedCode.toUpperCase() !== codeFromProject.toUpperCase()) {
+    return { error: `Mã nhân viên truyền vào (${requestedCode}) không khớp mã trong tên Leader (${codeFromProject}).` };
+  }
+  const leaderCode = codeFromProject;
   const leaderPlainName = leaderName.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  if (!leaderCode) return { error: `Không đọc được mã nhân viên từ "${leaderName}". Ghi dạng "Họ tên (MÃ)" hoặc truyền employeeCode.` };
+  if (!leaderCode) return { error: `Không đọc được mã nhân viên từ "${leaderName}". Hãy kiểm tra mã Leader đã khai trong dự án.` };
 
   const leaderTask = await pool.query(
     `SELECT id FROM project_tasks
@@ -12044,50 +12063,178 @@ async function syncLeaderAttendanceFromCheckin(projectId, options = {}, actor = 
     return { error: error.message, statusCode: error.statusCode || 502 };
   }
 
-  const matches = (apiResult.rows || []).filter((row) => {
-    if (leaderCode && row.employeeCode) return String(row.employeeCode).trim().toUpperCase() === leaderCode.toUpperCase();
-    return normalizeLookup(row.fullName) === normalizeLookup(leaderPlainName);
-  });
+  // Chỉ đối chiếu theo mã nhân viên. Một cái tên có thể trùng người khác nên
+  // tuyệt đối không lấy công theo tên; dòng API thiếu mã thì bỏ qua và ghi lý do.
+  const nameOnlyRows = [];
+  const matches = [];
+  for (const row of apiResult.rows || []) {
+    const code = String(row.employeeCode || "").trim();
+    if (!code) {
+      if (normalizeLookup(row.fullName) === normalizeLookup(leaderPlainName)) nameOnlyRows.push(row);
+      continue;
+    }
+    if (code.toUpperCase() === leaderCode.toUpperCase()) matches.push(row);
+  }
 
-  const holidaySet = await getNonWorkingDaySet();
-  const existing = await pool.query(
-    "SELECT work_date, id, work_hours FROM attendance_entries WHERE project_id = $1 AND employee_code = $2",
-    [projectId, leaderCode],
-  );
-  const existingByDate = new Map(existing.rows.map((row) => [dateText(row.work_date), row]));
+  // Gộp theo ngày: API trả nhiều dòng trong cùng một ngày thì không tự chọn dòng
+  // nào (chọn bừa là ghi sai giờ), để người dùng đối soát tay.
+  const apiRowsByDate = new Map();
+  for (const row of matches) {
+    const workDate = dateText(row.date);
+    if (!workDate || workDate < fromDate || workDate > toDate) continue;
+    if (!apiRowsByDate.has(workDate)) apiRowsByDate.set(workDate, []);
+    apiRowsByDate.get(workDate).push(row);
+  }
+
+  const [holidaySet, savedResult, unlockResult, dayTotalResult, approvedResult] = await Promise.all([
+    getNonWorkingDaySet(),
+    pool.query(
+      `SELECT id, work_date, work_hours, attendance_type, source, work_name, work_task_id,
+              note, api_hours, api_check_status, approval_reason, pm_approval_status,
+              COALESCE(attendance_compare, '{}'::jsonb) AS attendance_compare
+         FROM attendance_entries
+        WHERE project_id = $1
+          AND upper(trim(employee_code)) = upper($2)
+          AND work_date BETWEEN $3::date AND $4::date`,
+      [projectId, leaderCode, fromDate, toDate],
+    ),
+    pool.query(
+      `SELECT DISTINCT work_date FROM attendance_edit_requests
+        WHERE project_id = $1 AND status = 'approved'
+          AND work_date BETWEEN $2::date AND $3::date`,
+      [projectId, fromDate, toDate],
+    ),
+    // Tổng giờ theo người + ngày trên MỌI dự án, đúng chốt 12h của luồng nhập tay.
+    pool.query(
+      `SELECT work_date, COALESCE(SUM(work_hours), 0) AS total_hours
+         FROM attendance_entries
+        WHERE upper(trim(employee_code)) = upper($1)
+          AND work_date BETWEEN $2::date AND $3::date
+          AND COALESCE(source, 'attendance') <> 'progress_update'
+        GROUP BY work_date`,
+      [leaderCode, fromDate, toDate],
+    ),
+    pool.query(
+      `SELECT DISTINCT work_date FROM attendance_entries
+        WHERE project_id = $1 AND work_date BETWEEN $2::date AND $3::date
+          AND pm_approval_status = 'pm_approved'
+          AND COALESCE(source, 'attendance') <> 'progress_update'`,
+      [projectId, fromDate, toDate],
+    ),
+  ]);
+
+  const savedByDate = new Map();
+  for (const row of savedResult.rows) {
+    const key = dateText(row.work_date);
+    if (!savedByDate.has(key)) savedByDate.set(key, []);
+    savedByDate.get(key).push(row);
+  }
+  const unlockedDates = new Set(unlockResult.rows.map((row) => dateText(row.work_date)));
+  const approvedDates = new Set(approvedResult.rows.map((row) => dateText(row.work_date)));
+  const dayTotalByDate = new Map(dayTotalResult.rows.map((row) => [dateText(row.work_date), Number(row.total_hours || 0)]));
+  const roundHours = (value) => Math.round(Number(value || 0) * 100) / 100;
 
   const created = [];
   const updated = [];
   const skipped = [];
-  for (const row of matches) {
-    const workDate = dateText(row.date);
-    if (!workDate) continue;
-    // Bỏ ngày nghỉ và Chủ nhật trừ khi API ghi nhận có giờ làm thật.
-    const hours = Number(row.hoursWorked || 0);
-    const isRestDay = holidaySet.has(workDate) || utcDate(workDate).getUTCDay() === 0;
-    if (hours <= 0) { skipped.push({ workDate, reason: "API chưa có giờ làm (chưa check-out)" }); continue; }
-    if (isRestDay && hours <= 0) { skipped.push({ workDate, reason: "ngày nghỉ" }); continue; }
+  const touchedDates = [];
 
-    const prior = existingByDate.get(workDate);
-    if (prior) {
-      if (Math.abs(Number(prior.work_hours || 0) - hours) < 0.01) { skipped.push({ workDate, reason: "đã có, không đổi" }); continue; }
-      await pool.query(
-        "UPDATE attendance_entries SET work_hours = $2, api_hours = $2, updated_at = NOW() WHERE id = $1",
-        [prior.id, hours],
-      );
-      updated.push({ workDate, hours });
+  for (const workDate of [...apiRowsByDate.keys()].sort()) {
+    const dayRows = apiRowsByDate.get(workDate);
+    if (dayRows.length > 1) {
+      skipped.push({ workDate, reason: `API trả ${dayRows.length} dòng cùng ngày — không tự chọn dòng nào, cần đối soát tay` });
       continue;
     }
+    const hours = Number(dayRows[0].hoursWorked || 0);
+    if (!Number.isFinite(hours) || hours <= 0) { skipped.push({ workDate, reason: "API chưa có giờ làm (chưa check-out)" }); continue; }
+    if (hours > 12) { skipped.push({ workDate, reason: `API trả ${roundHours(hours)}h, vượt mức 12h/ngày — cần kiểm tra tay` }); continue; }
+    // Ngày lễ/Chủ nhật: không suy ra OT, để người dùng tự nhập kèm loại công đúng.
+    if (holidaySet.has(workDate) || utcDate(workDate).getUTCDay() === 0) {
+      skipped.push({ workDate, reason: "ngày nghỉ/lễ — không tự ghi công, cần nhập tay kèm loại OT nếu có làm" });
+      continue;
+    }
+
+    const savedRows = savedByDate.get(workDate) || [];
+    const ownedRows = savedRows.filter((row) => isLeaderSyncOwnedRow(row, leaderTaskId));
+    const foreignRows = savedRows.filter((row) => !isLeaderSyncOwnedRow(row, leaderTaskId));
+    if (foreignRows.length) {
+      skipped.push({ workDate, reason: `đã có ${foreignRows.length} dòng nhập tay/nguồn khác trong ngày — giữ nguyên` });
+      continue;
+    }
+    if (ownedRows.length > 1) {
+      skipped.push({ workDate, reason: `có ${ownedRows.length} dòng do đồng bộ tạo trong ngày — không tự chọn dòng để sửa` });
+      continue;
+    }
+
+    const prior = ownedRows[0] || null;
+    if ((approvedDates.has(workDate) || prior?.pm_approval_status === "pm_approved") && !unlockedDates.has(workDate)) {
+      skipped.push({ workDate, reason: "ngày đã được PM duyệt và chưa mở sửa — giữ nguyên giờ đã chốt" });
+      continue;
+    }
+    const dayTotal = Number(dayTotalByDate.get(workDate) || 0);
+    const otherHours = Math.max(0, dayTotal - (prior ? Number(prior.work_hours || 0) : 0));
+    if (otherHours + hours > 12.0001) {
+      skipped.push({ workDate, reason: `tổng giờ người này trong ngày đã ${roundHours(otherHours)}h ở dòng khác — thêm ${roundHours(hours)}h sẽ vượt 12h` });
+      continue;
+    }
+
+    if (prior) {
+      const prevHours = Number(prior.work_hours || 0);
+      if (Math.abs(prevHours - hours) < 0.01) {
+        // Giờ khớp: chỉ gắn dấu vết để lần sau nhận diện chắc chắn, không đổi giờ.
+        const compare = prior.attendance_compare && typeof prior.attendance_compare === "object" ? prior.attendance_compare : {};
+        if (compare.syncSource !== LEADER_SYNC_SOURCE) {
+          await pool.query(
+            "UPDATE attendance_entries SET attendance_compare = COALESCE(attendance_compare, '{}'::jsonb) || $2::jsonb WHERE id = $1",
+            [prior.id, JSON.stringify({ syncSource: LEADER_SYNC_SOURCE, apiHours: hours })],
+          );
+        }
+        skipped.push({ workDate, reason: "đã có, không đổi" });
+        continue;
+      }
+      const compare = {
+        ...(prior.attendance_compare && typeof prior.attendance_compare === "object" ? prior.attendance_compare : {}),
+        syncSource: LEADER_SYNC_SOURCE,
+        apiHours: hours,
+        previousHours: prevHours,
+        reconfirmRequired: true,
+        reconfirmReason: `API chấm công trả ${roundHours(hours)}h thay cho ${roundHours(prevHours)}h đã lưu — cần đối soát lại`,
+      };
+      // Giữ nguyên approval_reason (lý do miễn/đối soát đã có); chỉ mở lại trạng
+      // thái duyệt như luồng sửa thủ công, không tự duyệt lại.
+      await pool.query(
+        `UPDATE attendance_entries
+            SET work_hours = $2, api_hours = $2, attendance_compare = $3::jsonb,
+                pm_approval_status = 'draft', pm_approved_by = '', pm_approved_by_name = '',
+                pm_approved_at = NULL, pm_approval_reason = '', updated_at = NOW()
+          WHERE id = $1`,
+        [prior.id, hours, JSON.stringify(compare)],
+      );
+      updated.push({ workDate, hours, previousHours: prevHours, reconfirmRequired: true });
+      touchedDates.push(workDate);
+      continue;
+    }
+
     await pool.query(
       `INSERT INTO attendance_entries (
          id, project_id, employee_code, full_name, work_date, task_slot, work_hours, attendance_type,
-         work_task_id, work_name, quantity, check_result, is_valid, source, note, api_hours, api_check_status
-       ) VALUES ($1,$2,$3,$4,$5,1,$6,'CC',$7,'Leader',0,'OK',TRUE,'attendance',$8,$6,'')`,
+         work_task_id, work_name, quantity, check_result, is_valid, source, note, api_hours, api_check_status,
+         attendance_compare
+       ) VALUES ($1,$2,$3,$4,$5,1,$6,'CC',$7,'Leader',0,'OK',TRUE,'attendance',$8,$6,'',$9::jsonb)`,
       [randomUUID(), projectId, leaderCode, leaderPlainName || leaderName, workDate, hours, leaderTaskId,
-       "Tự lấy từ API chấm công theo vai Leader"],
+       LEADER_SYNC_NOTE, JSON.stringify({ syncSource: LEADER_SYNC_SOURCE, apiHours: hours })],
     );
     created.push({ workDate, hours });
+    touchedDates.push(workDate);
   }
+
+  for (const row of nameOnlyRows) {
+    const workDate = dateText(row.date);
+    if (workDate) skipped.push({ workDate, reason: "dòng API thiếu mã nhân viên — không đối chiếu theo tên" });
+  }
+
+  // Giữ lương nháp nhất quán với luồng nhập tay: bỏ bản nháp tháng có dòng vừa đổi.
+  if (touchedDates.length) await invalidateAttendanceDraftPayroll(projectId, touchedDates);
 
   const totalHours = [...created, ...updated].reduce((sum, item) => sum + item.hours, 0);
   await logAudit({
@@ -12099,6 +12246,7 @@ async function syncLeaderAttendanceFromCheckin(projectId, options = {}, actor = 
     details: {
       leader: leaderName, employeeCode: leaderCode, fromDate, toDate,
       created: created.length, updated: updated.length, skipped: skipped.length,
+      needsReconfirm: updated.filter((item) => item.reconfirmRequired).length,
       manDays: Number((totalHours / 8).toFixed(2)),
     },
   });
@@ -15308,10 +15456,10 @@ async function reviewAttendanceEditRequest(projectId, requestId, payload = {}, a
   return request;
 }
 
-async function assertAttendanceMutationAllowed(projectId, workDate, actor = null) {
+async function assertAttendanceMutationAllowed(projectId, workDate, actor = null, db = pool) {
   if (!["project-leader", "project-support"].includes(actor?.role_key || "")) return;
   if (!validIsoCalendarDate(dateText(workDate))) return;
-  const approved = await pool.query(
+  const approved = await db.query(
     `SELECT 1
        FROM attendance_entries
       WHERE project_id = $1
@@ -15322,7 +15470,7 @@ async function assertAttendanceMutationAllowed(projectId, workDate, actor = null
     [projectId, dateText(workDate)],
   );
   if (!approved.rowCount) return;
-  const unlock = await pool.query(
+  const unlock = await db.query(
     `SELECT *
        FROM attendance_edit_requests
       WHERE project_id = $1
@@ -15333,7 +15481,7 @@ async function assertAttendanceMutationAllowed(projectId, workDate, actor = null
     [projectId, dateText(workDate)],
   );
   if (unlock.rowCount) return;
-  const pending = await pool.query(
+  const pending = await db.query(
     `SELECT *
        FROM attendance_edit_requests
       WHERE project_id = $1
@@ -15659,7 +15807,7 @@ async function approveAttendanceDay(projectId, workDate, payload = {}, actor = n
   try {
     await client.query("BEGIN");
     const current = await client.query(
-      `SELECT id, api_check_status, approval_reason
+      `SELECT id, api_check_status, approval_reason, attendance_compare
          FROM attendance_entries
         WHERE project_id = $1
           AND work_date = $2
@@ -15672,12 +15820,14 @@ async function approveAttendanceDay(projectId, workDate, payload = {}, actor = n
       await client.query("ROLLBACK");
       return null;
     }
-    const issueRows = current.rows.filter((row) => (
-      ["missing_api", "missing-api", "api-invalid", "missing-excel", "hour-diff"].includes(String(row.api_check_status || ""))
-    ));
-    const unresolvedIssueCount = issueRows.filter((row) => !String(row.approval_reason || "").trim()).length;
+    const unresolvedIssueCount = current.rows.filter((row) => (
+      row.attendance_compare?.reconfirmRequired === true || (
+        ["missing_api", "missing-api", "api-invalid", "missing-excel", "hour-diff"].includes(String(row.api_check_status || ""))
+        && !String(row.approval_reason || "").trim()
+      )
+    )).length;
     if (requestedStatus === "pm_approved" && unresolvedIssueCount > 0 && payload.confirmUnresolvedIssues !== true) {
-      const error = new Error(`Ngày ${workDate} còn ${unresolvedIssueCount} dòng thiếu/lệch chưa có lý do. Vui lòng bổ sung lý do hoặc xác nhận duyệt ngoại lệ.`);
+      const error = new Error(`Ngày ${workDate} còn ${unresolvedIssueCount} dòng thiếu giải trình hoặc cần xác nhận lại giờ công. Vui lòng đối soát lại hoặc xác nhận duyệt ngoại lệ.`);
       error.statusCode = 409;
       throw error;
     }
@@ -16376,8 +16526,8 @@ async function resolvePublicTracklist(projectId, payload = {}) {
   };
 }
 
-async function applyProjectAttendanceExemption(projectId, payload = {}) {
-  const result = await pool.query(
+async function applyProjectAttendanceExemption(projectId, payload = {}, db = pool) {
+  const result = await db.query(
     `SELECT p.leader, ps.employee_code, ps.full_name
        FROM projects p
        LEFT JOIN project_staff ps
@@ -16396,7 +16546,6 @@ async function applyProjectAttendanceExemption(projectId, payload = {}) {
     ...payload,
     apiCheckStatus: "api-exempt",
     apiHours: null,
-    approvalReason: "",
     attendanceCompare: {
       ...(payload.attendanceCompare || {}),
       label: "Miễn API theo Leader dự án",
@@ -16596,6 +16745,295 @@ async function deleteAttendance(projectId, attendanceId, actor = null) {
     await invalidateAttendanceDraftPayroll(projectId, [result.rows[0].work_date]);
   }
   return result.rowCount > 0;
+}
+
+// Chấm công hàng loạt theo người/ngày: append | replace-day | edit-person.
+// Toàn bộ dòng nằm trong MỘT transaction trên cùng một client; khóa advisory
+// theo dự án + ngày + người để hai tab không ghi chồng lên nhau. Quyền và khóa
+// chấm công (ngày đã duyệt chỉ mở khi PBP đồng ý) dùng đúng helper luồng thường.
+const ATTENDANCE_OT_WITHOUT_NORMAL_HOURS_PROJECT_CODES = new Set(["FTHUDN2026", "FTUVL"]);
+
+function attendanceBatchFailure(message, statusCode = 400, code = "") {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  if (code) error.details = { code };
+  return error;
+}
+
+async function batchAttendance(projectId, payload = {}, actor = null) {
+  const mode = String(payload.mode || "").trim();
+  if (!["append", "replace-day", "edit-person"].includes(mode)) {
+    throw attendanceBatchFailure("mode phải là append, replace-day hoặc edit-person.");
+  }
+  const workDate = dateText(payload.workDate);
+  if (!isStrictWorkDate(workDate)) {
+    throw attendanceBatchFailure("Ngày chấm công phải là ngày hợp lệ dạng YYYY-MM-DD.");
+  }
+  const employeeCode = String(payload.employeeCode || "").trim();
+  if (mode === "edit-person" && !employeeCode) throw attendanceBatchFailure("Vui lòng chọn hoặc nhập mã nhân viên.");
+  if (!Array.isArray(payload.rows) || !payload.rows.length || payload.rows.length > 2000) throw attendanceBatchFailure("Lượt lưu phải có từ 1 đến 2000 dòng chấm công.");
+  if (mode !== "append" && !Array.isArray(payload.expectedRowIds)) {
+    throw attendanceBatchFailure("Thiếu expectedRowIds để kiểm tra dữ liệu cũ.", 400, "attendance_batch_missing_expected_ids");
+  }
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const expectedRowIds = (mode === "append" ? [] : payload.expectedRowIds).map((id) => String(id || "").trim().toLowerCase());
+  if (expectedRowIds.some((id) => !uuidPattern.test(id))) {
+    throw attendanceBatchFailure("expectedRowIds chứa id không hợp lệ.");
+  }
+
+  const progressBefore = await getProjectProgressValue(projectId);
+  const projectResult = await pool.query("SELECT project_code FROM projects WHERE id = $1", [projectId]);
+  if (!projectResult.rowCount) throw attendanceBatchFailure("Không tìm thấy dự án.", 404);
+  const projectCode = String(projectResult.rows[0].project_code || "").trim().toUpperCase();
+  const isSunday = new Date(`${workDate}T00:00:00Z`).getUTCDay() === 0;
+  const allowOtWithoutNormal = ATTENDANCE_OT_WITHOUT_NORMAL_HOURS_PROJECT_CODES.has(projectCode);
+
+  const staff = await listProjectStaff(projectId);
+  const client = await pool.connect();
+  let result;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+      `attendance-batch:${projectId}:${workDate}`,
+    ]);
+    await assertAttendanceMutationAllowed(projectId, workDate, actor, client);
+
+    const scoped = await client.query(
+      `SELECT *
+         FROM attendance_entries
+        WHERE project_id = $1
+          AND work_date = $2
+          AND ($3 = '' OR upper(trim(employee_code)) = upper($3))
+          AND COALESCE(source, 'attendance') <> 'progress_update'
+        FOR UPDATE`,
+      [projectId, workDate, mode === "edit-person" ? employeeCode : ""],
+    );
+    const currentRows = scoped.rows.filter((row) => !isCompanyAttendance(toApiAttendance(row), staff));
+    const currentIds = currentRows.map((row) => row.id).sort();
+    const sortedExpected = [...expectedRowIds].sort();
+    if (mode !== "append" && (currentIds.length !== sortedExpected.length || currentIds.some((id, index) => id !== sortedExpected[index]))) {
+      const stale = attendanceBatchFailure(
+        "Dữ liệu chấm công đã thay đổi ở nơi khác. Tải lại ngày công rồi thử lại.",
+        409,
+        "attendance_batch_stale",
+      );
+      stale.details = { ...stale.details, currentRowIds: currentIds, expectedRowIds: sortedExpected };
+      throw stale;
+    }
+    const currentById = new Map(currentRows.map((row) => [row.id, row]));
+
+    const planned = [];
+    const seenIds = new Set();
+    const dedupeKey = (row) => JSON.stringify([String(row.employeeCode || "").trim().toUpperCase(), row.attendanceType, String(row.workName || "").trim().toLowerCase(), Number(row.workHours || 0), Number(row.quantity || 0)]);
+    const dedupeKeys = new Set(mode === "append" ? currentRows.map((row) => dedupeKey(toApiAttendance(row))) : []);
+    for (const [index, row] of payload.rows.entries()) {
+      if (!row || typeof row !== "object") throw attendanceBatchFailure(`Dòng ${index + 1} không hợp lệ.`);
+      const rowId = row.id ? String(row.id) : "";
+      const existing = rowId ? currentById.get(rowId) : null;
+      if (rowId && !existing) {
+        throw attendanceBatchFailure(`Dòng ${index + 1}: id không thuộc người/ngày đang sửa.`);
+      }
+      if (mode === "append" && existing) {
+        throw attendanceBatchFailure("append chỉ nhận dòng mới, không nhận id dòng đã có.");
+      }
+      if (mode === "replace-day" && rowId) {
+        throw attendanceBatchFailure("replace-day thay cả ngày, không nhận id dòng cũ.");
+      }
+      if (rowId && seenIds.has(rowId)) throw attendanceBatchFailure(`Dòng ${index + 1}: id trùng lặp.`);
+      if (rowId) seenIds.add(rowId);
+      const rowCode = String(row.employeeCode || employeeCode).trim();
+      if (mode === "edit-person" && rowCode.toUpperCase() !== employeeCode.toUpperCase()) throw attendanceBatchFailure(`Dòng ${index + 1}: không thuộc nhân sự đang sửa.`);
+      if (row.workDate && row.workDate !== workDate) throw attendanceBatchFailure(`Dòng ${index + 1}: không thuộc ngày đang lưu.`);
+      const merged = {
+        ...(existing ? toApiAttendance(existing) : {}),
+        ...row,
+        id: rowId || undefined,
+        employeeCode: existing?.employee_code || rowCode,
+        workDate,
+        fullName: String(row.fullName || existing?.full_name || "").trim(),
+      };
+      const error = validateAttendance(merged);
+      if (error) throw attendanceBatchFailure(`Dòng ${index + 1}: ${error}`);
+      if (isCompanyAttendance(merged, staff)) throw attendanceBatchFailure(`Dòng ${index + 1}: nhân sự công ty không thuộc bảng công nhập này.`);
+      if (!existing && dedupeKeys.has(dedupeKey(merged))) continue;
+      if (!existing) dedupeKeys.add(dedupeKey(merged));
+      planned.push({ row: merged, existing });
+    }
+
+    const updatedIds = new Set(planned.filter((item) => item.existing).map((item) => item.existing.id));
+    const deletedIds = mode === "append"
+      ? []
+      : currentRows.filter((row) => !updatedIds.has(row.id)).map((row) => row.id);
+    const codeKey = (code) => String(code || "").trim().toUpperCase();
+    const changedCodes = [...new Set([
+      ...planned.map(({ row }) => codeKey(row.employeeCode)),
+      ...currentRows.filter((row) => deletedIds.includes(row.id)).map((row) => codeKey(row.employee_code)),
+    ].filter(Boolean))].sort();
+    for (const code of changedCodes) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`attendance-person:${workDate}:${code}`]);
+    }
+    const otherTotals = await client.query(
+      `SELECT upper(trim(employee_code)) AS employee_code, COALESCE(SUM(work_hours), 0) AS total_hours,
+              COALESCE(SUM(CASE WHEN upper(attendance_type) NOT LIKE '%OT%' THEN work_hours ELSE 0 END), 0) AS normal_hours,
+              BOOL_OR(project_id = $4 AND upper(attendance_type) LIKE '%OT%') AS project_ot
+         FROM attendance_entries
+        WHERE upper(trim(employee_code)) = ANY($1::text[])
+          AND work_date = $2
+          AND COALESCE(source, 'attendance') <> 'progress_update'
+          AND NOT (id = ANY($3::uuid[]))
+        GROUP BY upper(trim(employee_code))`,
+      [changedCodes, workDate, [...deletedIds, ...updatedIds], projectId],
+    );
+    const totals = new Map(otherTotals.rows.map((row) => [row.employee_code, { total: Number(row.total_hours), normal: Number(row.normal_hours), ot: row.project_ot }]));
+    for (const { row } of planned) {
+      const code = codeKey(row.employeeCode);
+      const entry = totals.get(code) || { total: 0, normal: 0, ot: false };
+      entry.total += Number(row.workHours);
+      if (row.attendanceType.endsWith(".OT")) entry.ot = true;
+      else entry.normal += Number(row.workHours);
+      totals.set(code, entry);
+    }
+    for (const [code, { total, normal, ot }] of totals) {
+      if (total > 12.0001) throw attendanceBatchFailure(`Tổng giờ ngày ${workDate} của ${code} vượt 12h (${Math.round(total * 100) / 100}h).`);
+      if (ot && !isSunday && !allowOtWithoutNormal && normal < 8) {
+        throw attendanceBatchFailure(`OT của ${code} chỉ tính từ giờ thứ 9 sau đủ 8h thường (${Math.round(normal * 100) / 100}h).`);
+      }
+    }
+
+    if (deletedIds.length) {
+      await client.query(
+        "DELETE FROM attendance_entries WHERE project_id = $1 AND id = ANY($2::uuid[])",
+        [projectId, deletedIds],
+      );
+    }
+
+    let inserted = 0;
+    let updated = 0;
+
+    for (const item of planned) {
+      let row = await resolveAttendanceTask(projectId, item.row, client);
+      row = await applyProjectAttendanceExemption(projectId, row, client);
+      if (item.existing) {
+        const previousHours = Number(item.existing.work_hours);
+        const changedHours = previousHours !== Number(row.workHours);
+        const oldCompare = item.existing.attendance_compare || {};
+        const compare = changedHours ? {
+          ...oldCompare,
+          leaderHours: Number(row.workHours),
+          previousHours,
+          ...((item.existing.approval_reason || item.existing.api_hours != null || item.existing.api_check_status) && !oldCompare.exempt ? {
+            reconfirmRequired: true,
+            reconfirmReason: "Giờ công đã thay đổi sau lần đối soát trước.",
+          } : {}),
+        } : oldCompare;
+        await client.query(
+          `UPDATE attendance_entries
+              SET work_hours = $3,
+                  attendance_type = $4,
+                  work_task_id = $5,
+                  work_name = $6,
+                  quantity = $7,
+                  task_slot = $8,
+                  check_result = $9,
+                  is_valid = $10,
+                  leader_hours = CASE WHEN work_hours <> $3 THEN $3 ELSE leader_hours END,
+                  attendance_compare = $11::jsonb,
+                  pm_approval_status = 'draft',
+                  pm_approved_by = '',
+                  pm_approved_by_name = '',
+                  pm_approved_at = NULL,
+                  pm_approval_reason = '',
+                  updated_at = NOW()
+            WHERE project_id = $1 AND id = $2`,
+          [
+            projectId,
+            item.existing.id,
+            Number(row.workHours || 0),
+            row.attendanceType,
+            row.workTaskId || null,
+            row.workName?.trim() || "",
+            Number(row.quantity || 0),
+            Number(row.taskSlot || 1),
+            row.checkResult || "OK",
+            row.isValid !== false,
+            JSON.stringify(compare),
+          ],
+        );
+        updated += 1;
+        continue;
+      }
+
+      await client.query(
+        `INSERT INTO attendance_entries (
+           id, project_id, employee_code, full_name, work_date, task_slot, work_hours, attendance_type,
+           work_task_id, work_name, quantity, check_result, is_valid, source, note,
+           api_hours, leader_hours, approved_hours, api_check_status, approval_reason, attendance_compare
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                 $16, $17, $18, $19, $20, $21)`,
+        [
+          randomUUID(),
+          projectId,
+          row.employeeCode,
+          row.fullName.trim(),
+          workDate,
+          Number(row.taskSlot || 1),
+          Number(row.workHours || 0),
+          row.attendanceType,
+          row.workTaskId || null,
+          row.workName?.trim() || "",
+          Number(row.quantity || 0),
+          row.checkResult || "OK",
+          row.isValid !== false,
+          "attendance",
+          row.note || "",
+          row.apiHours === null || row.apiHours === undefined ? null : Number(row.apiHours || 0),
+          row.leaderHours === null || row.leaderHours === undefined ? null : Number(row.leaderHours || 0),
+          row.approvedHours === null || row.approvedHours === undefined ? null : Number(row.approvedHours || 0),
+          row.apiCheckStatus || "",
+          row.approvalReason || "",
+          JSON.stringify(row.attendanceCompare || {}),
+        ],
+      );
+      inserted += 1;
+    }
+
+    if (inserted || updated || deletedIds.length) await invalidateAttendanceDraftPayroll(projectId, [workDate], client);
+    await client.query("COMMIT");
+    result = { inserted, updated, deleted: deletedIds.length };
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch { /* có thể đã mất kết nối */ }
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  if (result.inserted || result.updated || result.deleted) {
+    try { await syncAttendanceToProgress(projectId, actor, workDate); }
+    catch (syncError) { console.warn(`[attendance-sync] ${syncError.message}`); }
+  }
+  try {
+    const progressAfter = await getProjectProgressValue(projectId);
+    await logAudit({
+      actor,
+      action: "batch_update",
+      entityType: "attendance_entry",
+      entityId: employeeCode,
+      projectId,
+      details: {
+        mode,
+        workDate,
+        employeeCode,
+        ...result,
+        progressBefore,
+        progressAfter,
+        impact: progressAuditImpact(progressBefore, progressAfter),
+      },
+    });
+  } catch (error) {
+    console.warn(`[attendance-audit] ${error.message}`);
+  }
+  return result;
 }
 
 async function calculateProjectEquipmentCost(projectId, fromDate, toDate) {
@@ -16891,12 +17329,12 @@ async function calculatePayroll(projectId, fromDate, toDate, options = {}) {
   }
 }
 
-async function invalidateAttendanceDraftPayroll(projectId, workDates = []) {
+async function invalidateAttendanceDraftPayroll(projectId, workDates = [], db = pool) {
   const months = [...new Set(workDates
     .map((value) => dateText(value).slice(0, 7))
     .filter((value) => /^\d{4}-\d{2}$/.test(value)))];
   if (!months.length) return;
-  await pool.query(
+  await db.query(
     `DELETE FROM project_cost_records
       WHERE project_id = $1
         AND cost_type = 'salary'
@@ -16904,7 +17342,7 @@ async function invalidateAttendanceDraftPayroll(projectId, workDates = []) {
         AND payload->>'source' = 'attendance_draft'`,
     [projectId, months],
   );
-  await pool.query(
+  await db.query(
     `DELETE FROM salary_periods
       WHERE project_id = $1
         AND source = 'attendance_draft'
@@ -21705,6 +22143,12 @@ async function handleRequest(req, res) {
         return;
       }
       sendJson(res, 404, { error: "Không tìm thấy nhân sự dự án" });
+      return;
+    }
+
+    if (parts[0] === "projects" && parts[1] && parts[2] === "attendance" && parts[3] === "batch" && req.method === "POST") {
+      const payload = await readJson(req);
+      sendJson(res, 200, await batchAttendance(parts[1], payload, actor));
       return;
     }
 

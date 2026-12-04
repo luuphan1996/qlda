@@ -3566,8 +3566,10 @@ async function handleMobileAction(action = "") {
   }
 }
 
+// attendanceForm có bản nháp riêng theo người/dự án/ngày (kèm lý do đối soát),
+// không dùng bản nháp biểu mẫu chung để tránh khôi phục nhầm ngày hoặc nhầm người.
 const mobileDraftFormIds = new Set([
-  "workItemForm", "workActionForm", "productionForm", "projectStaffForm", "attendanceForm",
+  "workItemForm", "workActionForm", "productionForm", "projectStaffForm",
   "taskForm", "assetTransferForm", "assetOutboundForm", "externalEquipmentForm",
   "projectForm", "userForm",
 ]);
@@ -4066,6 +4068,11 @@ let projectProgressAttendanceEntries = [];
 let checkinAttendanceRows = [];
 let checkinAttendanceAllRows = [];
 let checkinAttendanceMeta = null;
+// Bản nháp bảng dán Excel là dữ liệu tạm trên trình duyệt, khóa theo
+// người dùng + dự án + ngày công; không gửi lên máy chủ.
+let attendanceDraftText = "";
+let attendancePreviewContext = { projectId: "", workDate: "" };
+const ATTENDANCE_DRAFT_PREFIX = "tkda-attendance-draft:";
 let attendanceQrScanSession = null;
 let projectAuditLogs = [];
 // Trạng thái trang Nhật ký. Máy chủ là nguồn chuẩn (envelope + phân trang); client
@@ -5642,6 +5649,7 @@ function clearSession() {
   session = null;
   handbookDeptUnlocked = false;
   handbookDeptUnlockedAt = 0;
+  clearAllAttendanceDrafts();
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_KEY);
 }
@@ -17829,7 +17837,16 @@ function canManuallyAddProjectStaff(project = getSelectedProject()) {
 }
 
 function canEditAttendanceFromTracklist() {
-  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey) || hasUserBusinessGrant("attendance.update");
+  return ["project-admin", "department-leadership"].includes(session?.user?.roleKey || "") || hasUserBusinessGrant("attendance.update");
+}
+
+// Lý do đối soát là giải trình nội bộ của Leader gửi PM/PBP, không hiện ở
+// bảng công công khai (tracklist bằng SĐT + pass dự án). Chỉ người có quyền
+// duyệt/sửa chấm công của dự án hiện tại mới thấy trong chi tiết ngày.
+function canViewAttendanceApprovalReason(project = getSelectedProject()) {
+  return canApproveDailyAttendance(project)
+    || canEditAttendanceFromTracklist()
+    || isCostAdminOrDepartmentLead();
 }
 
 function canManageSalaryCost(item = {}) {
@@ -23027,9 +23044,288 @@ async function handleProjectStaffSubmit(event) {
   }
 }
 
+// Khóa nháp phải đủ cả người dùng, dự án và ngày công. Thiếu một phần thì
+// không lưu, để không khôi phục nhầm bảng công của người khác/dự án khác.
+function attendanceDraftStorageKey(workDate = "") {
+  const userId = String(session?.user?.id || "");
+  const projectId = String(selectedProjectId || "");
+  const date = normalizeDateInput(workDate || attendanceWorkDate?.value) || "";
+  if (!userId || !projectId || !date) return "";
+  return `${ATTENDANCE_DRAFT_PREFIX}${encodeURIComponent(userId)}|${encodeURIComponent(projectId)}|${encodeURIComponent(date)}`;
+}
+
+function readAttendanceDraft(workDate = "") {
+  const key = attendanceDraftStorageKey(workDate);
+  if (!key) return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const text = String(parsed?.text || "");
+    if (!text.trim()) return null;
+    return { ...parsed, text, key };
+  } catch (_) {
+    try { sessionStorage.removeItem(key); } catch (_) { /* trình duyệt chặn storage */ }
+    return null;
+  }
+}
+
+function hideAttendanceDraftNotice() {
+  document.querySelector("#attendanceDraftNotice")?.classList.add("is-hidden");
+}
+
+function saveAttendanceDraft({ text = "", workDate = "", preview } = {}) {
+  const clean = String(text || "");
+  if (!clean.trim()) return false;
+  const key = attendanceDraftStorageKey(workDate);
+  if (!key) return false;
+  try {
+    let nextPreview = preview;
+    // Khi chỉ lưu lại phần chữ (người dùng sửa ô dán) mà nội dung không đổi,
+    // giữ nguyên bảng rà soát + lý do đã lưu; nếu nội dung dán đổi thì bỏ
+    // preview cũ để không khôi phục lý do của bảng khác.
+    if (nextPreview === undefined) {
+      try {
+        const existing = JSON.parse(sessionStorage.getItem(key) || "null");
+        if (existing?.text === clean && existing?.preview?.rows?.length) nextPreview = existing.preview;
+      } catch (_) { nextPreview = undefined; }
+    }
+    const record = {
+      text: clean,
+      workDate: normalizeDateInput(workDate || attendanceWorkDate?.value) || "",
+      savedAt: new Date().toISOString(),
+    };
+    if (nextPreview?.rows?.length) record.preview = nextPreview;
+    sessionStorage.setItem(key, JSON.stringify(record));
+    attendanceDraftText = clean;
+    hideAttendanceDraftNotice();
+    return true;
+  } catch (_) {
+    // Hết dung lượng hoặc trình duyệt chặn sessionStorage: nói rõ là nháp sẽ
+    // mất khi tải lại, không im lặng để người dùng tưởng đã an toàn.
+    Toast.warn("Không lưu được bản nháp trên trình duyệt; nếu tải lại trang, bảng vừa dán sẽ mất.");
+    return false;
+  }
+}
+
+// Các trường đủ để dựng lại bảng rà soát và tính lại đối soát sau khi tải lại.
+const ATTENDANCE_DRAFT_ROW_FIELDS = [
+  "employeeCode", "fullName", "unmatchedName", "workDate", "taskSlot", "workHours",
+  "attendanceType", "workTaskId", "workName", "quantity",
+];
+
+function pickAttendanceDraftRow(row = {}, { keepId = false } = {}) {
+  const picked = {};
+  if (keepId && row.id) picked.id = String(row.id);
+  ATTENDANCE_DRAFT_ROW_FIELDS.forEach((field) => {
+    if (row[field] !== undefined && row[field] !== null) picked[field] = row[field];
+  });
+  return picked;
+}
+
+// Chụp toàn bộ bảng rà soát đang hiển thị: dòng đã sửa + lý do + căn cứ lý do.
+// Đây là phần còn thiếu trước đây khiến tải lại chỉ khôi phục được chữ dán.
+function captureAttendancePreviewDraft(overlay, meta = {}, basePayloads = []) {
+  const rows = getAttendancePreviewPayloads(overlay, basePayloads)
+    .map((row) => pickAttendanceDraftRow(row));
+  const reasons = {};
+  captureAttendancePreviewReasons(overlay).forEach((state, key) => {
+    if (!key) return;
+    if (!String(state.value || "").trim() && !state.stale) return;
+    reasons[key] = {
+      value: String(state.value || ""),
+      basis: String(state.basis || ""),
+      stale: Boolean(state.stale),
+    };
+  });
+  return {
+    rows,
+    reasons,
+    meta: {
+      workDate: normalizeDateInput(meta.workDate || rows[0]?.workDate || attendancePreviewContext.workDate) || "",
+      overwrite: Boolean(meta.overwrite),
+      totalRows: Number(meta.totalRows || rows.length),
+      duplicateInPaste: Number(meta.duplicateInPaste || 0),
+      issues: Array.isArray(meta.issues) ? meta.issues.slice(0, 50) : [],
+      existingRows: filterDailyAttendanceRows(meta.existingRows || [])
+        .map((row) => pickAttendanceDraftRow(row, { keepId: true })),
+    },
+    savedAt: new Date().toISOString(),
+  };
+}
+
+function persistAttendancePreviewDraft(overlay, meta = {}, basePayloads = []) {
+  if (overlay?._attendanceDraftKey && overlay._attendanceDraftKey !== attendanceDraftStorageKey(meta.workDate)) return false;
+  const text = String(attendanceDraftText || attendancePasteInput?.value || "");
+  if (!overlay || !text.trim()) return false;
+  const preview = captureAttendancePreviewDraft(overlay, meta, basePayloads);
+  if (!preview.meta.workDate || !preview.rows.length) return false;
+  return saveAttendanceDraft({ text, workDate: preview.meta.workDate, preview });
+}
+
+// Lưu sau mỗi lần sửa (input/change), không dựa vào beforeunload — trình duyệt
+// có thể bỏ qua beforeunload khi tải lại nhanh hoặc đóng tab.
+function scheduleAttendancePreviewDraftSave(overlay, meta = {}, basePayloads = []) {
+  if (!overlay) return;
+  if (overlay._attendanceDraftTimer) clearTimeout(overlay._attendanceDraftTimer);
+  overlay._attendanceDraftTimer = setTimeout(() => {
+    overlay._attendanceDraftTimer = 0;
+    persistAttendancePreviewDraft(overlay, meta, basePayloads);
+  }, 200);
+}
+
+function flushAttendancePreviewDraft(overlay, meta = {}, basePayloads = []) {
+  if (!overlay) return false;
+  if (overlay._attendanceDraftTimer) {
+    clearTimeout(overlay._attendanceDraftTimer);
+    overlay._attendanceDraftTimer = 0;
+  }
+  return persistAttendancePreviewDraft(overlay, meta, basePayloads);
+}
+
+function attendanceDraftReasonState(reasons = {}) {
+  const state = new Map();
+  Object.entries(reasons || {}).forEach(([key, value]) => {
+    if (!key || !value) return;
+    state.set(key, {
+      value: String(value.value || ""),
+      basis: String(value.basis || ""),
+      stale: Boolean(value.stale),
+    });
+  });
+  return state;
+}
+
+function attendanceDraftReasonCount(preview = {}) {
+  return Object.values(preview?.reasons || {}).filter((item) => String(item?.value || "").trim()).length;
+}
+
+function clearAttendanceDraft(workDate = "") {
+  const key = attendanceDraftStorageKey(workDate);
+  if (!key) return;
+  try { sessionStorage.removeItem(key); } catch (_) { /* trình duyệt chặn storage */ }
+  attendanceDraftText = "";
+  hideAttendanceDraftNotice();
+}
+
+// Chỉ xóa nháp chấm công, không đụng dữ liệu khác trong sessionStorage.
+function clearAllAttendanceDrafts() {
+  try {
+    const keys = [];
+    for (let index = 0; index < sessionStorage.length; index += 1) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(ATTENDANCE_DRAFT_PREFIX)) keys.push(key);
+    }
+    keys.forEach((key) => sessionStorage.removeItem(key));
+  } catch (_) { /* trình duyệt chặn storage */ }
+  attendanceDraftText = "";
+  hideAttendanceDraftNotice();
+}
+
+function maybeShowAttendanceDraftNotice() {
+  const notice = document.querySelector("#attendanceDraftNotice");
+  const label = notice?.querySelector("[data-attendance-draft-text]");
+  if (!notice || !label) return;
+  const draft = readAttendanceDraft(normalizeDateInput(attendanceWorkDate?.value));
+  if (!draft) {
+    notice.classList.add("is-hidden");
+    return;
+  }
+  const rowCount = splitAttendancePasteRows(draft.text).length;
+  const savedAt = draft.savedAt ? new Date(draft.savedAt).toLocaleString("vi-VN") : "";
+  const workDateLabel = draft.workDate ? formatDate(draft.workDate) : "ngày đang chọn";
+  const current = String(attendancePasteInput?.value || "");
+  const reasonCount = attendanceDraftReasonCount(draft.preview);
+  const previewRows = Array.isArray(draft.preview?.rows) ? draft.preview.rows.length : 0;
+  const extras = [];
+  if (previewRows) extras.push(`bảng rà soát ${previewRows} dòng`);
+  if (reasonCount) extras.push(`${reasonCount} lý do đối soát`);
+  const suffix = extras.length ? ` (kèm ${extras.join(", ")})` : "";
+  const note = current.trim() && current !== draft.text
+    ? `Có bản nháp ${rowCount} dòng cho ${workDateLabel}${suffix} lúc ${savedAt}; khôi phục sẽ thay nội dung đang gõ.`
+    : `Bản nháp ${rowCount} dòng cho ${workDateLabel}${suffix} đã lưu lúc ${savedAt}, chưa nhập công.`;
+  label.textContent = note;
+  notice.classList.remove("is-hidden");
+}
+
+// Chỉ khôi phục khi người dùng bấm nút; không tự mở bảng hay tự ghi đè ô dán.
+async function restoreAttendanceDraft() {
+  const draft = readAttendanceDraft(normalizeDateInput(attendanceWorkDate?.value));
+  if (!draft) {
+    hideAttendanceDraftNotice();
+    return;
+  }
+  if (attendancePasteInput?.value.trim() && attendancePasteInput.value !== draft.text
+    && !window.confirm("Khôi phục bản nháp sẽ thay nội dung đang gõ. Tiếp tục?")) {
+    return;
+  }
+  if (attendanceWorkDate && draft.workDate) attendanceWorkDate.value = formatDateForUserInput(draft.workDate);
+  attendanceDraftText = draft.text;
+  hideAttendanceDraftNotice();
+  const preview = draft.preview || {};
+  const previewRows = Array.isArray(preview.rows) ? preview.rows : [];
+  const workDate = normalizeDateInput(preview.meta?.workDate || draft.workDate);
+  if (!previewRows.length || !workDate) {
+    if (attendancePasteInput) attendancePasteInput.value = draft.text;
+    Toast.info(`Đã khôi phục bản nháp ${splitAttendancePasteRows(draft.text).length} dòng.`);
+    return;
+  }
+  // Bảng rà soát cần dữ liệu API của đúng ngày để đối soát lại; lỗi API thì
+  // vẫn mở như luồng dán mới và ghi rõ là đang thiếu API.
+  try {
+    if (!checkinAttendanceRows.length || checkinAttendanceMeta?.query?.date !== workDate) {
+      await loadCheckinAttendanceForSelectedDate(workDate);
+    }
+  } catch (apiError) {
+    checkinAttendanceRows = [];
+    checkinAttendanceAllRows = [];
+    checkinAttendanceMeta = {
+      query: { date: workDate },
+      apiLoadError: apiError.message || "Không tải được API chấm công",
+      generatedAt: new Date().toISOString(),
+    };
+  }
+  if (draft.key !== attendanceDraftStorageKey(workDate)) return;
+  openAttendancePastePreview(previewRows.map((row) => pickAttendanceDraftRow(row)), {
+    ...(preview.meta || {}),
+    workDate,
+    draftReasons: preview.reasons || {},
+    restoredFromDraft: true,
+  });
+  Toast.info(`Đã mở lại bảng rà soát ${previewRows.length} dòng${attendanceDraftReasonCount(preview) ? ` và ${attendanceDraftReasonCount(preview)} lý do đối soát` : ""}.`);
+}
+
+function discardAttendanceDraft() {
+  const draft = readAttendanceDraft(normalizeDateInput(attendanceWorkDate?.value));
+  if (draft) {
+    const reasonCount = attendanceDraftReasonCount(draft.preview);
+    const confirmed = window.confirm(`Bỏ bản nháp ${splitAttendancePasteRows(draft.text).length} dòng${reasonCount ? ` và ${reasonCount} lý do đối soát` : ""} của ${formatDate(draft.workDate || normalizeDateInput(attendanceWorkDate?.value))}? Không thể hoàn tác.`);
+    if (!confirmed) return;
+  }
+  clearAttendanceDraft(normalizeDateInput(attendanceWorkDate?.value));
+}
+
+// Đóng bảng rà soát: lưu ngay bản nháp rồi hiện lại banner để người dùng mở
+// lại bằng nút Khôi phục. Có lý do đã nhập thì hỏi trước, tránh đóng nhầm.
+function closeAttendancePastePreview(overlay, meta = {}, basePayloads = []) {
+  if (!overlay) return false;
+  const reasonCount = attendanceDraftReasonCount(captureAttendancePreviewDraft(overlay, meta, basePayloads));
+  if (reasonCount && !window.confirm(`Đóng bảng rà soát? ${reasonCount} lý do đối soát đã nhập sẽ được giữ trong bản nháp và có thể mở lại.`)) {
+    return false;
+  }
+  const saved = flushAttendancePreviewDraft(overlay, meta, basePayloads);
+  overlay.remove();
+  attendancePreviewContext = { projectId: "", workDate: "" };
+  maybeShowAttendanceDraftNotice();
+  if (saved && reasonCount) Toast.info("Đã giữ bản nháp kèm lý do đối soát; bấm Khôi phục bản nháp để mở lại.");
+  return true;
+}
+
 function resetAttendanceForm() {
   attendanceForm.reset();
-  if (attendanceWorkDate) attendanceWorkDate.value = new Date().toISOString().slice(0, 10);
+  // Ô ngày công là dd/mm/yyyy (text), không phải input type=date; ghi ISO vào
+  // đây sẽ hiển thị sai định dạng và normalizeDateInputDisplay báo lỗi.
+  if (attendanceWorkDate) attendanceWorkDate.value = formatDateForUserInput(getVietnamTodayDate());
   if (attendancePasteInput) attendancePasteInput.value = "";
   if (attendanceApiStatus) attendanceApiStatus.value = checkinAttendanceRows.length ? `${checkinAttendanceRows.length} dòng API đã tải` : "Chưa tải API chấm công";
   if (attendanceApiFormSummary) attendanceApiFormSummary.textContent = checkinAttendanceRows.length ? summarizeCheckinAttendanceText() : "API là dữ liệu gốc để so sánh giờ vào/ra và số giờ.";
@@ -23044,6 +23340,7 @@ function showAttendanceForm() {
   attendanceForm.classList.remove("is-hidden");
   modalBackdrop.classList.remove("is-hidden");
   Anim.modalIn(attendanceForm);
+  maybeShowAttendanceDraftNotice();
 }
 
 async function handleAttendanceSubmit(event) {
@@ -23056,10 +23353,62 @@ async function handleAttendanceSubmit(event) {
   await importAttendancePaste();
 }
 
+// Ngày công trong bảng dán có thể là dd/mm/yyyy (bảng Excel của Leader) hoặc
+// yyyy-mm-dd (bản xuất/API mới). Ngày không có trên lịch (31/02, tháng 13)
+// phải chặn và báo rõ, không lặng lẽ rơi về ngày hôm nay rồi ghi công sai ngày.
+function buildAttendanceDateValue(year, month, day) {
+  if (year < 2000 || year > 2100 || !isValidDateParts(year, month, day)) return "";
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function detectAttendancePasteDate(text = "") {
+  const source = String(text || "");
+  // Bản xuất/API trả "2026-12-04T00:00:00+07:00": sau ngày là chữ T, không có
+  // word boundary, nên dùng (?!\d) thay \b để vẫn nhận ra ngày.
+  const iso = source.match(/(?<!\d)(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})(?!\d)/);
+  if (iso) {
+    const date = buildAttendanceDateValue(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+    return date
+      ? { date, raw: iso[0], error: "" }
+      : { date: "", raw: iso[0], error: `Ngày "${iso[0]}" không có trên lịch` };
+  }
+  const vn = source.match(/(?<!\d)(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?!\d)/);
+  if (vn) {
+    const date = buildAttendanceDateValue(Number(vn[3]), Number(vn[2]), Number(vn[1]));
+    return date
+      ? { date, raw: vn[0], error: "" }
+      : { date: "", raw: vn[0], error: `Ngày "${vn[0]}" không có trên lịch` };
+  }
+  return { date: "", raw: "", error: "" };
+}
+
+// Ngày hôm nay theo giờ Việt Nam. new Date().toISOString() lấy ngày UTC nên
+// từ 00:00 đến 06:59 giờ VN sẽ bị lùi một ngày và ghi công sai ngày.
+function getVietnamTodayDate() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const pick = (type) => parts.find((part) => part.type === type)?.value || "";
+    const date = buildAttendanceDateValue(Number(pick("year")), Number(pick("month")), Number(pick("day")));
+    if (date) return date;
+  } catch (_) { /* trình duyệt cũ không có Intl timeZone */ }
+  return formatDateInput(new Date());
+}
+
+function getAttendanceFallbackWorkDate() {
+  return normalizeDateInput(attendanceWorkDate?.value) || getVietnamTodayDate();
+}
+
+// Giữ chữ ký cũ (trả chuỗi) cho luồng chỉ cần ngày; luồng nhập công dùng
+// detectAttendancePasteDate để chặn ngày sai trước khi mở bảng rà soát.
 function parseAttendancePasteDate(text = "") {
-  const match = String(text).match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-  if (!match) return normalizeDateInput(attendanceWorkDate?.value) || new Date().toISOString().slice(0, 10);
-  return `${match[3]}-${String(match[2]).padStart(2, "0")}-${String(match[1]).padStart(2, "0")}`;
+  const detected = detectAttendancePasteDate(text);
+  if (detected.error) return "";
+  return detected.date || getAttendanceFallbackWorkDate();
 }
 
 function splitAttendancePasteRows(text = "") {
@@ -23103,30 +23452,69 @@ function findAttendanceTaskByWorkName(workName = "") {
     || null;
 }
 
-function parseAttendancePaste(text = "") {
+// Dòng tiêu đề, dòng mô tả và dòng tổng của bảng mẫu được bỏ qua im lặng; còn
+// dòng trông như dòng công thật mà thiếu cột/giờ sai thì thu vào `issues` để
+// người dán biết mình đang mất dòng nào, không lặng lẽ nhập thiếu người.
+const ATTENDANCE_PASTE_HEADER_WORDS = new Set([
+  "stt", "số tt", "mã nv", "mã nhân viên", "họ và tên", "họ tên", "tên nhân viên",
+  "thời gian", "số giờ", "giờ", "loại", "loại chấm công", "nội dung công việc",
+  "nội dung", "khối lượng", "khối lượng hoàn thành", "ghi chú", "ngày công",
+  "ngày", "dự án", "mã dự án", "bộ phận", "đơn vị", "tổng", "tổng cộng", "cộng",
+]);
+
+function parseAttendancePasteDetailed(text = "") {
   const rows = splitAttendancePasteRows(text);
-  const workDate = parseAttendancePasteDate(text);
-  if (attendanceWorkDate) attendanceWorkDate.value = workDate;
+  const detectedDate = detectAttendancePasteDate(text);
+  const fallbackDate = getAttendanceFallbackWorkDate();
+  // Ngày sai phải fail closed: không gán ngày fallback vào payload, để không
+  // có đường nào ghi công nhầm ngày nếu caller quên kiểm tra dateError.
+  const workDate = detectedDate.error ? "" : (detectedDate.date || fallbackDate);
+  // Ngày dùng để ghi công luôn hiện trong ô #attendanceWorkDate, kể cả khi
+  // bảng dán không có ngày và phải lấy ngày đang chọn/hôm nay.
+  if (!detectedDate.error && attendanceWorkDate && workDate) {
+    attendanceWorkDate.value = formatDateForUserInput(workDate);
+  }
   const payloads = [];
+  const issues = [];
   let currentName = "";
   let currentSlot = 1;
-  rows.forEach((cols) => {
+  rows.forEach((cols, rowIndex) => {
+    const lineNo = rowIndex + 1;
     const stt = String(cols[0] || "").trim();
     const name = String(cols[1] || "").trim();
     const slotText = String(cols[2] || "").trim();
-    const hours = parseMoneyText(cols[3]);
+    const hoursText = String(cols[3] || "").trim();
     const type = String(cols[4] || "").trim().toUpperCase();
     const workNameRaw = String(cols[5] || "").trim();
-    const quantity = parseMoneyText(cols[6]);
+    const quantityText = String(cols[6] || "").trim();
+    const quantity = parseMoneyText(quantityText);
+    const hours = parseMoneyText(hoursText);
+    if (!cols.some((cell) => String(cell || "").trim())) return;
+    const headerHits = cols.filter((cell) => ATTENDANCE_PASTE_HEADER_WORDS.has(normalize(String(cell || "")))).length;
+    if (headerHits >= 2 || headerHits >= 1 && !hoursText) return;
+    const sttKey = normalize(stt).replace(/:$/, "");
+    if (/^(ngày công|mã dự án|dự án|bộ phận|đơn vị|người lập|bộ qr|tháng|từ ngày|đến ngày)\b/.test(sttKey)) return;
+    if (/^(tổng|cộng|tổng cộng)\b/.test(normalize(name) || sttKey)) return;
+    if (/^công việc/i.test(name)) return;
+    if (!name && !workNameRaw && !hoursText && !type && !quantityText && !slotText) return;
     if (/^\d+$/.test(stt)) {
       currentName = name;
       currentSlot = 1;
-    } else if (name && !/^công việc/i.test(name)) {
+    } else if (name) {
       currentName = name;
     }
     const slotMatch = slotText.match(/(\d+)/);
     if (slotMatch) currentSlot = Number(slotMatch[1]);
-    if (!currentName || !workNameRaw || !type || !Number.isFinite(hours) || hours <= 0) return;
+    const missing = [];
+    if (!currentName) missing.push("thiếu họ tên");
+    if (!workNameRaw) missing.push("thiếu nội dung công việc");
+    if (!type) missing.push("thiếu loại chấm công");
+    if (!hoursText) missing.push("thiếu số giờ");
+    else if (!Number.isFinite(hours) || hours <= 0) missing.push(`số giờ "${hoursText}" không hợp lệ`);
+    if (missing.length) {
+      issues.push({ line: lineNo, name: currentName || name, message: missing.join("; ") });
+      return;
+    }
     const staff = findProjectStaffByName(currentName);
     const task = findAttendanceTaskByWorkName(workNameRaw);
     payloads.push({
@@ -23145,7 +23533,25 @@ function parseAttendancePaste(text = "") {
       note: "Nhập từ paste Excel",
     });
   });
-  return payloads;
+  return {
+    payloads,
+    issues,
+    workDate,
+    dateError: detectedDate.error,
+    dateRaw: detectedDate.raw,
+    totalRows: rows.length,
+  };
+}
+
+function parseAttendancePaste(text = "") {
+  return parseAttendancePasteDetailed(text).payloads;
+}
+
+function attendancePasteIssueSummary(issues = [], limit = 3) {
+  const head = issues.slice(0, limit)
+    .map((issue) => `dòng ${issue.line}${issue.name ? ` (${issue.name})` : ""}: ${issue.message}`)
+    .join("; ");
+  return issues.length > limit ? `${head}; … và ${issues.length - limit} dòng nữa` : head;
 }
 
 function stableStringify(value) {
@@ -23267,14 +23673,21 @@ function openAttendanceQrPrintWindow(parts = []) {
 }
 
 function createAttendanceQrFromPaste() {
-  const payloads = parseAttendancePaste(attendancePasteInput?.value || "");
-  if (!payloads.length) {
+  const parsed = parseAttendancePasteDetailed(attendancePasteInput?.value || "");
+  if (parsed.dateError) {
+    attendanceFormError.textContent = `${parsed.dateError}. Vui lòng sửa ngày công trong Excel rồi dán lại.`;
+    return;
+  }
+  if (parsed.issues.length) {
+    attendanceFormError.textContent = `Bỏ qua ${parsed.issues.length} dòng dữ liệu lỗi: ${attendancePasteIssueSummary(parsed.issues)}`;
+  }
+  if (!parsed.payloads.length) {
     attendanceFormError.textContent = "Chưa có dữ liệu Excel/Leader để tạo QR. Vui lòng dán hoặc nhập bảng công trước.";
     return;
   }
-  const parts = buildOfflineAttendanceQrParts(payloads);
+  const parts = buildOfflineAttendanceQrParts(parsed.payloads);
   openAttendanceQrPrintWindow(parts);
-  Toast.success(`Đã tạo ${parts.length} QR giấy cho ${payloads.length} dòng công.`);
+  Toast.success(`Đã tạo ${parts.length} QR giấy cho ${parsed.payloads.length} dòng công.`);
 }
 
 async function pushAttendanceQrText(qrText = "") {
@@ -23473,13 +23886,33 @@ async function openAttendanceQrSessions() {
 
 async function importAttendancePaste() {
   const text = attendancePasteInput?.value || "";
-  const payloads = parseAttendancePaste(text);
-  if (!payloads.length) {
-    attendanceFormError.textContent = "Không đọc được dòng chấm công hợp lệ. Vui lòng paste đủ các cột thời gian, loại chấm công, nội dung công việc, khối lượng.";
+  const parsed = parseAttendancePasteDetailed(text);
+  const payloads = parsed.payloads;
+  if (attendanceFormError) attendanceFormError.textContent = "";
+  if (parsed.dateError) {
+    if (attendanceFormError) attendanceFormError.textContent = `${parsed.dateError}. Vui lòng sửa ô ngày công trong Excel rồi dán lại.`;
+    Toast.error(`${parsed.dateError}. Chưa mở bảng rà soát vì ngày công không hợp lệ.`);
     return;
   }
+  if (!payloads.length) {
+    if (attendanceFormError) {
+      attendanceFormError.textContent = parsed.issues.length
+        ? `Không có dòng hợp lệ. ${attendancePasteIssueSummary(parsed.issues)}`
+        : "Không đọc được dòng chấm công hợp lệ. Vui lòng paste đủ các cột thời gian, loại chấm công, nội dung công việc, khối lượng.";
+    }
+    return;
+  }
+  const workDate = parsed.workDate;
+  // Lưu nháp ngay trước khi mở bảng rà soát: prepareTransientModalOpen xóa ô
+  // dán, còn API lỗi giữa chừng thì nháp phải còn để dán/lưu lại sau.
+  attendanceDraftText = text;
+  saveAttendanceDraft({ text, workDate });
+  if (parsed.issues.length) {
+    const summary = attendancePasteIssueSummary(parsed.issues);
+    if (attendanceFormError) attendanceFormError.textContent = `Bỏ qua ${parsed.issues.length} dòng dữ liệu lỗi: ${summary}`;
+    Toast.warn(`Bỏ qua ${parsed.issues.length} dòng Excel lỗi. ${summary}`);
+  }
   try {
-    const workDate = payloads[0].workDate;
     if (!checkinAttendanceRows.length || checkinAttendanceMeta?.query?.date !== workDate) {
       try {
         await loadCheckinAttendanceForSelectedDate(workDate);
@@ -23507,6 +23940,14 @@ async function importAttendancePaste() {
         attendanceFormError.textContent = `Đã hủy nhập vì ngày ${formatDate(workDate)} đã có dữ liệu chấm công.`;
         return;
       }
+      // Ghi đè = xóa cả ngày rồi nhập lại. Nếu bảng dán còn dòng lỗi bị bỏ
+      // qua, ghi đè sẽ xóa luôn công đang có của những người đó; fail closed.
+      if (parsed.issues.length) {
+        const message = `Không ghi đè vì bảng dán còn ${parsed.issues.length} dòng lỗi (${attendancePasteIssueSummary(parsed.issues)}). Sửa Excel rồi dán lại để tránh xóa nhầm công đang có.`;
+        if (attendanceFormError) attendanceFormError.textContent = message;
+        Toast.error(message);
+        return;
+      }
     }
     const uniqueKeys = new Set();
     const uniquePayloads = [];
@@ -23529,7 +23970,8 @@ async function importAttendancePaste() {
       overwrite,
       existingRows,
       duplicateInPaste,
-      totalRows: payloads.length,
+      totalRows: parsed.totalRows,
+      issues: parsed.issues,
     });
   } catch (error) {
     attendanceFormError.textContent = error.message;
@@ -23543,6 +23985,17 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
   if (skipped) Toast.info(`Đã bỏ qua ${skipped} dòng nhân sự công ty trong Excel.`);
   meta = { ...meta, existingRows: filterDailyAttendanceRows(meta.existingRows || []) };
   if (!payloads.length) { Toast.info("Không còn dòng chấm công cần nhập sau khi bỏ qua nhân sự công ty."); return; }
+  // Ghi đè xóa cả ngày rồi nhập lại; còn dòng Excel lỗi bị bỏ qua thì không
+  // được mở để tránh xóa nhầm công của người có dòng lỗi.
+  if (meta.overwrite && (meta.issues || []).length) {
+    Toast.error(`Không mở bảng ghi đè khi còn ${meta.issues.length} dòng Excel lỗi; sửa Excel rồi dán lại.`);
+    return;
+  }
+  // Khóa lý do đối soát theo dự án + ngày công + mã NV của từng dòng.
+  attendancePreviewContext = {
+    projectId: selectedProjectId || "",
+    workDate: meta.workDate || payloads[0]?.workDate || getAttendanceFallbackWorkDate(),
+  };
   prepareTransientModalOpen();
   const existingRowsForValidation = meta.overwrite ? [] : (meta.existingRows || []);
   const validatedPayloads = validateAttendancePreviewRows(payloads, existingRowsForValidation);
@@ -23550,6 +24003,8 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
   const overlay = document.createElement("div");
   overlay.className = "app-modal-overlay";
   overlay.id = "attendancePastePreviewModal";
+  overlay._attendanceDraftKey = attendanceDraftStorageKey(meta.workDate);
+  overlay._flushAttendanceDraft = () => flushAttendancePreviewDraft(overlay, meta, payloads);
   overlay.innerHTML = `
     <div class="app-modal-card attendance-preview-card" role="dialog" aria-label="Xem trước dữ liệu chấm công">
       <div class="app-modal-head">
@@ -23565,6 +24020,7 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
         <div class="filter-summary" data-attendance-preview-summary>
           Đọc được ${meta.totalRows || payloads.length} dòng, sẽ ${meta.overwrite ? `ghi đè ${meta.existingRows?.length || 0} dòng đang có và nhập` : "nhập"} ${payloads.length} dòng${meta.duplicateInPaste ? `, bỏ qua ${meta.duplicateInPaste} dòng trùng trong dữ liệu dán` : ""}${errorCount ? `, còn ${errorCount} dòng cần sửa` : ""}.
         </div>
+        ${(meta.issues || []).length ? `<p class="form-error" data-attendance-preview-issues>Bỏ qua ${meta.issues.length} dòng Excel lỗi: ${escapeHtml(attendancePasteIssueSummary(meta.issues, 5))}</p>` : ""}
         <div class="table-wrap attendance-preview-table-wrap">
           <table class="attendance-preview-table">
             <thead>
@@ -23599,15 +24055,38 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
   document.body.appendChild(overlay);
   Anim.modalIn(overlay.querySelector(".app-modal-card"));
   refreshAttendancePreviewState(overlay, meta, payloads);
+  // Khôi phục nguyên lý do + cờ "cần xác nhận lại" đã lưu trong nháp.
+  if (meta.draftReasons) {
+    restoreAttendancePreviewReasons(overlay, attendanceDraftReasonState(meta.draftReasons));
+  }
+  const compareFieldSelector = "[data-preview-field], [data-preview-group-code], [data-preview-group-name]";
+  const draftFieldSelector = `[data-compare-reason], ${compareFieldSelector}`;
+  const scheduleDraftSave = () => scheduleAttendancePreviewDraftSave(overlay, meta, payloads);
+  // Lưu ngay bản nháp đầy đủ khi mở để tải lại vẫn còn bảng rà soát + lý do.
+  scheduleDraftSave();
   overlay.addEventListener("change", (event) => {
-    if (event.target.closest("[data-preview-field], [data-preview-group-code], [data-preview-group-name]")) {
-      refreshAttendancePreviewState(overlay, meta, payloads);
-    }
+    if (!event.target.closest(draftFieldSelector)) return;
+    if (event.target.closest(compareFieldSelector)) refreshAttendancePreviewState(overlay, meta, payloads);
+    scheduleDraftSave();
+  });
+  // Lý do đối soát được giữ theo mã NV qua mỗi lần render lại; khi người dùng
+  // sửa lại lý do thì đánh dấu "đã xác nhận lại căn cứ mới". Mọi thay đổi
+  // (lý do, giờ, loại công, tên việc, khối lượng) đều chụp lại toàn bảng.
+  overlay.addEventListener("input", (event) => {
+    const reasonInput = event.target.closest("[data-compare-reason]");
+    if (reasonInput) clearAttendanceReasonStale(reasonInput);
+    if (event.target.closest(draftFieldSelector)) scheduleDraftSave();
   });
   trackBackdropMousedown(overlay);
   overlay.addEventListener("click", async (event) => {
     if (isGenuineBackdropClick(event, overlay) || event.target.closest("[data-close-attendance-preview]")) {
-      overlay.remove();
+      closeAttendancePastePreview(overlay, meta, payloads);
+      return;
+    }
+    if (event.target.closest("[data-reason-stale-confirm]")) {
+      const actionCell = event.target.closest(".attendance-preview-action-cell");
+      clearAttendanceReasonStale(actionCell?.querySelector("[data-compare-reason]"));
+      scheduleDraftSave();
       return;
     }
     const addStaffButton = event.target.closest("[data-preview-add-staff]");
@@ -23619,10 +24098,12 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
     if (pullApiButton) {
       applyApiHoursToGroup(overlay, pullApiButton.dataset.pullApiHours, Number(pullApiButton.dataset.apiHours || 0));
       refreshAttendancePreviewState(overlay, meta, payloads);
+      scheduleDraftSave();
       return;
     }
     if (event.target.closest("[data-pull-all-api-hours]")) {
       applyAllApiHours(overlay, meta, payloads);
+      scheduleDraftSave();
       return;
     }
     if (event.target.closest("[data-preview-jump-error]")) {
@@ -23633,6 +24114,11 @@ function openAttendancePastePreview(payloads = [], meta = {}) {
     await confirmAttendancePasteImport(overlay, payloads, meta);
   });
 }
+
+window.addEventListener("pagehide", () => {
+  const preview = document.querySelector("#attendancePastePreviewModal");
+  if (preview?._attendanceDraftTimer) preview._flushAttendanceDraft();
+});
 
 function getAttendancePreviewPayloads(overlay, basePayloads = []) {
   return [...overlay.querySelectorAll("[data-attendance-preview-row]")].map((row) => {
@@ -23699,7 +24185,7 @@ function renderAttendanceCompareCells(compareRow = {}, rowspan = 1, groupId = ""
     <td rowspan="${rowspan}" class="attendance-preview-action-cell">
       <span>${escapeHtml(issue[1])}</span>
       ${pullButton}
-      ${needsAttendanceCompareReason(status) ? `<input class="table-inline-input" data-compare-reason="${escapeHtml(compareRow.key || "")}" placeholder="${status === "missing-excel" ? "Bổ sung Excel hoặc ghi lý do" : "Nhập lý do/xác nhận"}">` : ""}
+      ${needsAttendanceCompareReason(status) ? `<input class="table-inline-input" data-compare-reason="${escapeHtml(compareRow.key || "")}" data-reason-basis="${escapeHtml(attendanceReasonBasis(compareRow))}" placeholder="${status === "missing-excel" ? "Bổ sung Excel hoặc ghi lý do" : "Nhập lý do/xác nhận"}">` : ""}
     </td>
   `;
 }
@@ -24041,7 +24527,7 @@ function renderAttendanceCheckinComparison(payloads = []) {
             </div>
             <div class="attendance-compare-status">
               <span>${escapeHtml(attendanceCompareIssueMeta[row.status]?.[1] || "Kiểm tra")}</span>
-              ${needsAttendanceCompareReason(row.status) ? `<input class="table-inline-input" data-compare-reason="${escapeHtml(row.key)}" placeholder="${row.status === "missing-excel" ? "Bổ sung Excel hoặc ghi lý do" : "Nhập lý do/xác nhận"}">` : ""}
+              ${needsAttendanceCompareReason(row.status) ? `<input class="table-inline-input" data-compare-reason="${escapeHtml(row.key)}" data-reason-basis="${escapeHtml(attendanceReasonBasis(row))}" placeholder="${row.status === "missing-excel" ? "Bổ sung Excel hoặc ghi lý do" : "Nhập lý do/xác nhận"}">` : ""}
             </div>
           </article>
         `).join("")}
@@ -24201,13 +24687,79 @@ function jumpToFirstAttendancePreviewError(overlay) {
   input?.focus?.();
 }
 
+// Căn cứ của lý do đối soát: cùng một người nhưng giờ API/Excel/lệch đổi thì
+// lý do cũ không còn đúng căn cứ, phải giữ chữ và mời xác nhận lại.
+function attendanceReasonBasis(compareRow = {}) {
+  return [
+    compareRow.status || "",
+    Number(compareRow.apiHours || 0).toFixed(2),
+    Number(compareRow.excelHours || 0).toFixed(2),
+    Number(compareRow.diff || 0).toFixed(2),
+  ].join("|");
+}
+
+function captureAttendancePreviewReasons(overlay) {
+  const state = new Map(overlay?._attendanceReasonState || []);
+  if (!overlay) return state;
+  overlay.querySelectorAll("[data-compare-reason]").forEach((input) => {
+    const key = input.dataset.compareReason || "";
+    if (!key) return;
+    state.set(key, {
+      value: input.value,
+      basis: input.dataset.reasonBasis || "",
+      stale: input.dataset.reasonStale === "1",
+    });
+  });
+  overlay._attendanceReasonState = state;
+  return state;
+}
+
+function clearAttendanceReasonStale(input) {
+  if (!input) return;
+  delete input.dataset.reasonStale;
+  input.classList.remove("attendance-reason-stale");
+  input.removeAttribute("title");
+  input.parentElement?.querySelector("[data-reason-stale-confirm]")?.remove();
+}
+
+function markAttendanceReasonStale(input) {
+  if (!input) return;
+  input.dataset.reasonStale = "1";
+  input.classList.add("attendance-reason-stale");
+  input.title = "Căn cứ giờ/API vừa thay đổi; lý do được giữ nguyên và cần xác nhận lại.";
+  if (input.parentElement?.querySelector("[data-reason-stale-confirm]")) return;
+  const confirmButton = document.createElement("button");
+  confirmButton.type = "button";
+  confirmButton.className = "ghost-button compact-button attendance-reason-stale-confirm";
+  confirmButton.dataset.reasonStaleConfirm = "";
+  confirmButton.textContent = "Xác nhận lại lý do";
+  input.insertAdjacentElement("afterend", confirmButton);
+}
+
+function restoreAttendancePreviewReasons(overlay, reasonState) {
+  if (!overlay || !reasonState?.size) return;
+  overlay._attendanceReasonState = new Map(reasonState);
+  overlay.querySelectorAll("[data-compare-reason]").forEach((input) => {
+    const key = input.dataset.compareReason || "";
+    const saved = reasonState.get(key);
+    if (!saved) return;
+    input.value = saved.value;
+    const basisChanged = Boolean(saved.basis) && saved.basis !== (input.dataset.reasonBasis || "");
+    if (basisChanged || saved.stale) markAttendanceReasonStale(input);
+  });
+}
+
 function refreshAttendancePreviewState(overlay, meta = {}, basePayloads = []) {
+  const reasonState = captureAttendancePreviewReasons(overlay);
   const payloads = filterDailyAttendanceRows(getAttendancePreviewPayloads(overlay, basePayloads));
   const existingRowsForValidation = meta.overwrite ? [] : (meta.existingRows || []);
   const validated = validateAttendancePreviewRows(payloads, existingRowsForValidation);
   const comparison = compareAttendanceWithCheckin(validated);
   const tbody = overlay.querySelector("[data-attendance-preview-tbody]");
-  if (tbody) tbody.innerHTML = renderAttendancePreviewGroupedRows(validated, comparison.rows);
+  if (tbody) {
+    tbody.innerHTML = renderAttendancePreviewGroupedRows(validated, comparison.rows);
+    restoreAttendancePreviewReasons(overlay, reasonState);
+  }
   const invalidCount = validated.filter((item) => item.previewErrors?.length).length;
   const summary = overlay.querySelector("[data-attendance-preview-summary]");
   if (summary) {
@@ -24263,6 +24815,7 @@ function applyAllApiHours(overlay, meta = {}, basePayloads = []) {
   }));
   jobs.forEach((job) => applyApiHoursToGroup(overlay, job.groupId, job.apiHours));
   refreshAttendancePreviewState(overlay, meta, basePayloads);
+  scheduleAttendancePreviewDraftSave(overlay, meta, basePayloads);
   Toast.success(`Đã lấy giờ API cho ${jobs.length} nhân sự.`);
 }
 
@@ -24302,6 +24855,7 @@ async function quickAddAttendancePreviewStaff(overlay, groupId = "", meta = {}, 
     Toast.success(`Đã thêm nhân sự ${fullName}`);
     await loadProjectStaff(selectedProjectId);
     refreshAttendancePreviewState(overlay, meta, basePayloads);
+    scheduleAttendancePreviewDraftSave(overlay, meta, basePayloads);
   } catch (err) {
     if (error) error.textContent = err.message;
     if (button) button.disabled = false;
@@ -24311,6 +24865,11 @@ async function quickAddAttendancePreviewStaff(overlay, groupId = "", meta = {}, 
 async function confirmAttendancePasteImport(overlay, payloads = [], meta = {}) {
   const error = overlay.querySelector("[data-attendance-preview-error]");
   const button = overlay.querySelector("[data-confirm-attendance-preview]");
+  if (button?.disabled) return;
+  if (overlay._attendanceDraftKey && overlay._attendanceDraftKey !== attendanceDraftStorageKey(meta.workDate)) {
+    if (error) error.textContent = "Dự án hoặc phiên đăng nhập đã thay đổi. Hãy mở lại bảng rà soát đúng dự án.";
+    return;
+  }
   if (error) error.textContent = "";
   const editedPayloads = filterDailyAttendanceRows(getAttendancePreviewPayloads(overlay, payloads));
   if (!editedPayloads.length) { if (error) error.textContent = "Không có dòng hợp lệ sau khi bỏ qua nhân sự công ty."; return; }
@@ -24332,17 +24891,16 @@ async function confirmAttendancePasteImport(overlay, payloads = [], meta = {}) {
     if (error) error.textContent = `Còn ${missingReasons.length} dòng đối soát cần nhập lý do/xác nhận trước khi nhập công.`;
     return;
   }
+  // Giờ/API đổi sau khi đã nhập lý do: giữ nguyên chữ nhưng chỉ chặn đúng
+  // người bị ảnh hưởng, không bắt người khác nhập lại lý do.
+  const staleReasonInputs = [...overlay.querySelectorAll("[data-compare-reason][data-reason-stale='1']")];
+  if (staleReasonInputs.length) {
+    if (error) error.textContent = `Còn ${staleReasonInputs.length} dòng đã có lý do nhưng căn cứ giờ/API vừa thay đổi; cần xác nhận lại đúng người đó trước khi nhập công.`;
+    return;
+  }
   if (button) button.disabled = true;
   try {
-    let deletedCount = 0;
-    if (meta.overwrite && meta.existingRows?.length) {
-      for (const row of filterDailyAttendanceRows(meta.existingRows)) {
-        if (!row.id) continue;
-        await deleteAttendanceEntry(row.id, `Ghi đè chấm công ngày ${formatDate(meta.workDate)} từ bảng rà soát`);
-        deletedCount += 1;
-      }
-    }
-    for (const payload of validatedPayloads) {
+    const rows = validatedPayloads.map((payload) => {
       const cleanPayload = { ...payload };
       const compareRow = comparisonRowForPayload(comparison.rows, cleanPayload) || {};
       const reason = reasonInputs.get(compareRow.key) || "";
@@ -24365,13 +24923,25 @@ async function confirmAttendancePasteImport(overlay, payloads = [], meta = {}) {
         apiProjectCode: compareRow.apiProjectCode || "",
         exempt: Boolean(compareRow.exempt),
       };
-      await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance`, {
-        method: "POST",
-        body: JSON.stringify(cleanPayload),
-      });
+      return cleanPayload;
+    });
+    const result = await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance/batch`, {
+      method: "POST",
+      body: JSON.stringify({
+        mode: meta.overwrite ? "replace-day" : "append", workDate: meta.workDate,
+        expectedRowIds: meta.overwrite ? filterDailyAttendanceRows(meta.existingRows || []).map((row) => row.id).filter(Boolean) : undefined,
+        rows,
+      }),
+    });
+    Toast.success(`${meta.overwrite ? `Đã ghi đè ${result.deleted} dòng cũ và nhập` : "Đã nhập"} ${result.inserted} dòng chấm công ngày ${formatDate(meta.workDate)}${meta.duplicateInPaste ? `, bỏ qua ${meta.duplicateInPaste} dòng trùng trong dữ liệu dán` : ""}`);
+    if (overlay._attendanceDraftTimer) {
+      clearTimeout(overlay._attendanceDraftTimer);
+      overlay._attendanceDraftTimer = 0;
     }
-    Toast.success(`${meta.overwrite ? `Đã ghi đè ${deletedCount} dòng cũ và nhập` : "Đã nhập"} ${validatedPayloads.length} dòng chấm công ngày ${formatDate(meta.workDate)}${meta.duplicateInPaste ? `, bỏ qua ${meta.duplicateInPaste} dòng trùng trong dữ liệu dán` : ""}`);
     overlay.remove();
+    // Nhập thành công thì bản nháp đã hoàn thành nhiệm vụ; xóa đúng khóa của
+    // người/dự án/ngày này để lần mở sau không mời khôi phục lại dữ liệu cũ.
+    clearAttendanceDraft(meta.workDate);
     resetAttendanceForm();
     setAttendanceSingleDate(meta.workDate);
     await loadAttendance();
@@ -24581,21 +25151,21 @@ function openAttendanceStaffEditor(staffKey = "", dateValue = "") {
       return;
     }
     if (action !== "save") return;
-    const originalIds = new Set(lines.map((line) => line.id));
-    const keptIds = new Set();
+    const saveButton = event.target.closest("button");
+    if (saveButton?.disabled) return;
     const rows = [...overlay.querySelectorAll("[data-attendance-edit-row]")];
     if (!rows.length) {
       alert("Cần ít nhất một dòng công việc.");
       return;
     }
+    if (saveButton) saveButton.disabled = true;
     try {
-      for (let index = 0; index < rows.length; index += 1) {
-        const row = rows[index];
+      const batchRows = rows.map((row, index) => {
         const id = row.dataset.id || "";
-        if (id) keptIds.add(id);
         const workName = row.querySelector("[data-edit-field='workName']")?.value || "";
         const task = findAttendanceTaskByWorkName(workName);
         const payload = {
+          ...(id ? { id } : {}),
           employeeCode: staff.employeeCode,
           fullName: staff.fullName,
           workDate: dateValue,
@@ -24610,14 +25180,15 @@ function openAttendanceStaffEditor(staffKey = "", dateValue = "") {
           note: "Sửa từ chi tiết chấm công ngày",
         };
         if (!payload.workName || payload.workHours <= 0) throw new Error(`Dòng ${index + 1} thiếu công việc hoặc giờ làm.`);
-        await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance${id ? `/${id}` : ""}`, {
-          method: id ? "PUT" : "POST",
-          body: JSON.stringify(payload),
-        });
-      }
-      for (const id of originalIds) {
-        if (!keptIds.has(id)) await deleteAttendanceEntry(id, "Cập nhật lại chi tiết chấm công nhân sự");
-      }
+        return payload;
+      });
+      await requestJson(`${API_BASE_URL}/${selectedProjectId}/attendance/batch`, {
+        method: "POST",
+        body: JSON.stringify({
+          mode: "edit-person", workDate: dateValue, employeeCode: staff.employeeCode,
+          expectedRowIds: lines.map((line) => line.id).filter(Boolean), rows: batchRows,
+        }),
+      });
       Toast.success("Đã cập nhật chấm công nhân sự");
       overlay.remove();
       await loadAttendance();
@@ -24628,6 +25199,8 @@ function openAttendanceStaffEditor(staffKey = "", dateValue = "") {
       }
     } catch (error) {
       alert(error.message);
+    } finally {
+      if (saveButton) saveButton.disabled = false;
     }
   });
 }
@@ -24671,6 +25244,7 @@ function openAttendanceDayDetail(dateValue = "") {
     group.lines.push(entry);
   });
   const dayLocked = isAttendanceDayLockedForCurrentUser(dateValue);
+  const showApprovalReason = canViewAttendanceApprovalReason();
   const editRequest = getActiveAttendanceEditRequest(dateValue);
   const lockNotice = dayLocked
     ? `<div class="filter-summary attendance-lock-notice"><strong>Đã khóa sau duyệt.</strong> Dữ liệu đã chuyển HCNS; Leader không thể sửa hoặc xóa.${editRequest?.status === "pending" ? " Yêu cầu đang chờ PBP duyệt." : ""}${canRequestAttendanceEdit() && !editRequest ? ` <button class="ghost-button compact-button" type="button" data-request-attendance-edit="${escapeHtml(dateValue)}">Yêu cầu PBP mở sửa</button>` : ""}</div>`
@@ -24717,7 +25291,7 @@ function openAttendanceDayDetail(dateValue = "") {
                     ${lineIndex === 0 ? `<td rowspan="${group.lines.length}" style="vertical-align: middle;"><strong>${escapeHtml(group.staff.fullName || "-")}</strong><span class="asset-subline">${escapeHtml(group.staff.employeeCode || "")}</span></td>` : ""}
                     <td class="attendance-hours-cell">${formatNumber(entry.workHours || 0)}</td>
                     <td>${renderAttendanceTypePill(entry.attendanceType)}</td>
-                    <td>${escapeHtml(getAttendanceWorkTitle(entry.workName))}</td>
+                    <td>${escapeHtml(getAttendanceWorkTitle(entry.workName))}${showApprovalReason && entry.approvalReason ? `<span class="asset-subline attendance-approval-reason">Giải trình: ${escapeHtml(entry.approvalReason)}</span>` : ""}${showApprovalReason && entry.attendanceCompare?.reconfirmRequired ? `<span class="asset-subline">Cần xác nhận lại giờ công</span>` : ""}</td>
                     <td class="attendance-quantity-cell"><strong>${formatNumber(entry.quantity || 0)}</strong></td>
                     <td>${entry.pmApprovalStatus === "pm_approved" ? `<span class="status-badge status-completed">Đã duyệt</span>` : entry.pmApprovalStatus === "rejected" ? `<span class="status-badge status-overdue">Từ chối</span>` : `<span class="status-badge status-pending">Chờ duyệt</span>`}</td>
                     <td>
@@ -29969,6 +30543,16 @@ resetAttendanceFormBtn?.addEventListener("click", () => {
   showAttendanceForm();
 });
 cancelAttendanceBtn?.addEventListener("click", resetAttendanceForm);
+// Nháp bảng dán Excel: tự lưu theo người/dự án/ngày vào sessionStorage (không
+// gọi máy chủ) để tải lại trang vẫn khôi phục được; nút Bỏ nháp phải xác nhận.
+attendanceWorkDate?.addEventListener("change", maybeShowAttendanceDraftNotice);
+attendancePasteInput?.addEventListener("input", debounce(() => {
+  const text = String(attendancePasteInput.value || "");
+  if (!text.trim()) return;
+  saveAttendanceDraft({ text, workDate: normalizeDateInput(attendanceWorkDate?.value) });
+}, 450));
+document.querySelector("[data-attendance-draft-restore]")?.addEventListener("click", restoreAttendanceDraft);
+document.querySelector("[data-attendance-draft-discard]")?.addEventListener("click", discardAttendanceDraft);
 document.querySelector("#closeProjectFormBtn")?.addEventListener("click", resetForm);
 document.querySelector("#closeExternalEquipmentFormBtn")?.addEventListener("click", resetExternalEquipmentForm);
 document.querySelector("#closeTaskFormBtn")?.addEventListener("click", resetTaskForm);
