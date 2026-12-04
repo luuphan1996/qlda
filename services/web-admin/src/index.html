@@ -1549,6 +1549,11 @@
               <button class="ghost-button" id="scanAttendanceQrBtn" type="button">Quét QR bằng điện thoại</button>
               <button class="ghost-button" id="openAttendanceQrSessionsBtn" type="button">Phiên QR đã quét</button>
             </div>
+                <div class="filter-summary is-hidden" id="attendanceDraftNotice" role="status">
+                  <span data-attendance-draft-text></span>
+                  <button class="ghost-button compact-button" type="button" data-attendance-draft-restore>Khôi phục bản nháp</button>
+                  <button class="ghost-button compact-button danger" type="button" data-attendance-draft-discard>Bỏ bản nháp</button>
+                </div>
                 <label>Dữ liệu Excel<textarea id="attendancePasteInput" rows="14" placeholder="Dán bảng chấm công từ Excel vào đây" required></textarea></label>
             <p class="form-error" id="attendanceFormError" role="alert"></p>
             <div class="form-actions">
@@ -2151,7 +2156,7 @@
   <script src="project-route.js?v=20261031-code-url"></script>
   <script src="conversation-ui.js?v=20261102-compact-config-v1"></script>
   <script src="today-model.js?v=today-progress-v6"></script>
-  <script src="app.js?v=20261203-ot-ca-toi-ftuvl-v1"></script>
+  <script src="app.js?v=20261204-cham-cong-giai-trinh-nhap-lieu-v1"></script>
   <script src="business-user-access.js?v=20261102-stable-v2"></script>
   <script src="system-admin-audit.js?v=20261101-admin-split-v1"></script>
   <script src="nav-groups.js?v=20261104-xuat-cham-cong-v1"></script>
