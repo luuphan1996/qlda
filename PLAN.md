@@ -1,5 +1,9 @@
 # Kế hoạch
 
+## Sửa chọn bước duyệt công tác phí — 09/12/2026
+- Phiếu Chờ PM mở hộp duyệt theo bước PM, kể cả với Admin dự án/BLĐ; phiếu Chờ Admin vẫn phải gán dự toán khi duyệt cuối. Không đổi quyền, backend, dữ liệu hoặc luồng đề nghị thanh toán.
+- Nhánh `fix/duyet-cong-tac-phi-dung-buoc`, base `22a38ee`: gateway thử 41980 phục vụ đúng phiên bản JS; 13 ca kiểm handler thực với API mô phỏng đạt. Chờ merge và chạy triển khai theo quy trình.
+
 ## Sửa theo rà soát tổng thể — Đợt 1–3 (22/11/2026)
 - Nhánh `fix/ra-soat-dot-123` từ `442f6c7`; người dùng yêu cầu “Thực hiện ngay các đợt 1-2-3”. Đã tích hợp và nghiệm thu trên stack thử 41280: API 18/18, UI 37/37, chỉ số 13/13. Chưa push (GitHub CLI mất đăng nhập), chưa deploy. Chi tiết `contexte/ra-soat-dot-123.md`.
 - Chờ người dùng chốt: lương/tiến độ chỉ tính công đã duyệt, chặn tự duyệt Admin/BLĐ, chính sách mật khẩu, sao lưu/khôi phục.

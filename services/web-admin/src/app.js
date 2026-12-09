@@ -17610,7 +17610,9 @@ function hasCustomCostReview(kind, stage, item = {}) {
 }
 
 function isFinalCostStage(kind, item = {}) {
-  return isPaymentAdmin() || (["payment", "leader"].includes(kind)
+  // BLĐ/Admin có thể duyệt cả hai bước công tác phí; vai trò không quyết định bước hiện tại.
+  if (kind === "leader") return canAdminApproveLeaderCost(item);
+  return isPaymentAdmin() || (kind === "payment"
     && item.status === "pending_admin" && hasCustomCostReview(kind, "final", item));
 }
 
