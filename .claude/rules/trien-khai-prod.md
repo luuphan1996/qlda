@@ -32,7 +32,7 @@ Muốn sửa thẳng prod (hotfix) thì người dùng phải đồng ý rõ rà
 
 ## Lưu ý kỹ thuật
 
-- **Codex cũng sửa trên cây này.** Luôn so prod với `*.base` trước khi ghi đè; nếu khác thì gộp bằng `diff3` rồi đóng gói lại, không ghi đè thay đổi của Codex.
+- **Codex làm trong worktree theo phiếu giao việc** (từ 2026-12-11, xem `phe-duyet-va-phoi-hop.md` mục "Phân vai Claude – Codex" và `AGENTS.md`). Nếu vẫn thấy prod bị sửa thẳng (hotfix, phiên Codex cũ): không ghi đè; so prod với `*.base`, gộp bằng `diff3` rồi đóng gói lại, hoặc để người dùng chạy `scripts/prod-sang-branch.sh`.
 - Sửa `app.js` hoặc file JS/CSS của web-admin thì tăng `?v=` tương ứng trong `src/index.html` (assets có max-age=300).
 - `server.js` khoảng 1 MB: tìm theo đường dẫn route (`url.pathname === "/api/…"`), đừng đọc cả file.
 - Kiểm tra cú pháp: `node --check <file>`. Repo **không có bộ test**; kiểm chứng bằng stack thử.

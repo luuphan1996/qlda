@@ -1,5 +1,9 @@
 # Bản đồ dự án QLDA
 
+## Quy trình Claude – Codex — 11/12/2026
+- `AGENTS.md` (gốc): luật cho Codex. `contexte/giao-viec/MAU.md`: mẫu phiếu giao việc; phiếu thật `contexte/giao-viec/<tên>.md` nằm trong worktree của Codex.
+- `.claude/agents/kiem-duyet-codex.md`: kiểm duyệt diff của Codex theo phiếu. Quy trình 6 bước: `.claude/rules/phe-duyet-va-phoi-hop.md`, mục "Phân vai Claude – Codex".
+
 ## Chi phí chỉ đọc khi mở — 04/11/2026
 - `app.js` `loadCostStore`: đọc server, không hợp nhất/tự ghi cache; lưu thủ công không đổi.
 - `server.js` `readProjectSalarySettings/updateProjectSalarySettings`, `syncCostStateTables`, `invalidateAllAttendanceDraftPayroll`: no-op cấu hình, giữ metadata/upsert và rollback nguyên tử.
@@ -80,6 +84,7 @@ Kho tệp mới: `/home/fsi/QLDA-local-data`; DB vẫn `.native/pgdata`. Unit ov
 ```
 QLDA/
 ├── CLAUDE.md              Hướng dẫn cốt lõi (đọc đầu tiên)
+├── AGENTS.md              Luật cho Codex: chỉ làm theo phiếu giao việc, trong worktree, đúng phạm vi
 ├── MAP.md                 Bản đồ này
 ├── SPEC.md                Yêu cầu hệ thống: vai trò, phân hệ, tích hợp, phi chức năng
 ├── PLAN.md                Kế hoạch và trạng thái việc (A bảo mật · B kế hoạch/WBS · C Workspace · D harness)
@@ -92,13 +97,14 @@ QLDA/
 │   ├── skills/
 │   │   ├── stack-thu/              Dựng stack thử tách biệt prod
 │   │   └── dong-goi-trien-khai/    Quy trình đóng gói + mau-deploy.sh
-│   └── agents/ra-soat-trien-khai.md  Rà soát gói triển khai (chỉ đọc)
+│   └── agents/            ra-soat-trien-khai.md (rà gói triển khai) · kiem-duyet-codex.md (kiểm duyệt việc Codex theo phiếu); đều chỉ đọc
 ├── .githooks/             pre-commit (quét secret, chặn commit main ở prod) · pre-push (quét secret, chặn push main)
 ├── .github/               workflows/kiem-tra.yml (CI cho PR) · pull_request_template.md
 ├── .env.server            Secret (KHÔNG đọc hay in). Mẫu đủ tên biến: .env.server.example
 ├── .gitignore             Loại trừ secret, .native/, run/, logs/, storage/, file mở khoá
 ├── contexte/              Kiến thức và quyết định
-│   └── quyet-dinh.md      Nhật ký quyết định (mới nhất ở trên)
+│   ├── quyet-dinh.md      Nhật ký quyết định (mới nhất ở trên)
+│   └── giao-viec/         Phiếu giao việc cho Codex (MAU.md là mẫu)
 ├── livrables/             Sản phẩm đầu ra (BRD, hướng dẫn, gói triển khai, báo cáo)
 │   ├── brd-phuong-an/brd-bang-dieu-hanh-canh-bao-som-2026-10-24.md   Gói 1: bảng điều hành, 4 đèn, cảnh báo, Telegram
 │   ├── huong-dan/git-github-worktree-2026-10-24.md   Cài git, GitHub Private, phiên song song, PR, deploy
@@ -151,6 +157,7 @@ QLDA/
 | Đưa thay đổi lên prod | PR → người dùng merge → `bash scripts/deploy-git.sh` (khi chưa có git: gói `livrables/trien-khai/`) |
 | Tìm route API | `services/project-service/src/server.js` (tìm theo `url.pathname`) |
 | Thêm bảng hoặc cột | `platforms/migrations/025_*.sql` (chỉ thêm, không sửa migration cũ) |
+| Giao việc cho Codex | `phien.sh moi` → phiếu `contexte/giao-viec/<tên>.md` trong worktree → Codex làm → agent `kiem-duyet-codex` → PR |
 | Đóng gói deploy | skill `dong-goi-trien-khai` → `livrables/trien-khai/<tên>-<yyyymmdd>/` → agent `ra-soat-trien-khai` |
 | Hệ thống phải làm gì | `SPEC.md`, rồi đến BRD trong `docs/` |
 | Việc tiếp theo | `PLAN.md` |

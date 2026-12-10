@@ -1,5 +1,11 @@
 # Nhật ký quyết định
 
+## 2026-12-11: Phân vai Claude phân tích – Codex thực hiện – Claude kiểm duyệt
+- **Người quyết:** người dùng: "Trước mắt setup tại đây claude phân tích ra quyết định codex thực hiện claude kiểm duyệt", rồi "Duyệt, làm đi" sau khi xem phương án.
+- **Nội dung:** mặc định mọi thay đổi mã: Claude phân tích và trình phương án → người dùng duyệt → Claude tạo worktree + phiếu `contexte/giao-viec/<tên>.md` → Codex thực hiện đúng phiếu, commit vào branch → Claude kiểm duyệt (agent `kiem-duyet-codex` + stack thử) → người dùng cho phép push/PR, merge, deploy. Codex không tự quyết phạm vi/nghiệp vụ, không sửa cây prod, không push/merge/deploy. Việc nhỏ hoặc khi người dùng bảo, Claude vẫn được tự làm.
+- **Lý do:** tách người quyết, người làm và người kiểm; Codex trước đây sửa thẳng cây prod (xem `trien-khai-prod.md`). Thay cho ghi chú "Codex cũng sửa trên cây này".
+- **Giới hạn:** máy chưa có lệnh `codex`, nên người dùng chuyển phiếu cho Codex bằng tay. Hook `bao-ve.py` không chặn Codex; ràng buộc với Codex chỉ dựa trên `AGENTS.md` và bước kiểm duyệt.
+
 ## 2026-11-22: Thực hiện Đợt 1–3 theo rà soát tổng thể
 - Người dùng: “Thực hiện ngay các đợt 1-2-3”, sau đó “làm tiếp”. Architect hiểu là phạm vi đã nêu trong báo cáo rà soát; các điểm đổi quy định nghiệp vụ (chỉ tính công đã duyệt, chặn tự duyệt Admin/BLĐ, mật khẩu) chưa làm, chờ chốt.
 - Hồ sơ chi phí đã duyệt cuối: PM không sửa/xóa, Admin dự án/BLĐ vẫn được (có lý do). Ngưỡng chống dò đăng nhập theo IP để cao vì văn phòng dùng chung IP.

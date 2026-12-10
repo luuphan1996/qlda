@@ -15,6 +15,28 @@
 4. Duyệt sửa mã không đồng nghĩa duyệt triển khai production, xóa dữ liệu hay đẩy mã lên GitHub. Các bước này phải được người dùng cho phép riêng, trừ khi đã cho phép rõ trong cùng nhiệm vụ.
 5. Cập nhật tài liệu Harness theo yêu cầu được phép trong phạm vi yêu cầu đó. Không sửa mã nguồn để hoàn thiện Harness khi chưa được duyệt.
 
+## Phân vai Claude – Codex (chốt 2026-12-11)
+
+Mặc định cho mọi thay đổi mã nguồn: **Claude phân tích và kiểm duyệt, Codex thực hiện, người dùng quyết định.** Luật cho Codex nằm ở `AGENTS.md` (gốc repo).
+
+| Bước | Ai | Việc | Đầu ra |
+|---|---|---|---|
+| 1. Phân tích | Claude | Đọc mã, SELECT trên prod nếu cần, chẩn đoán, trình phương án (mục tiêu, file, cách kiểm, ảnh hưởng) | Phương án |
+| 2. Quyết định | Người dùng | Duyệt phạm vi | Ghi đầu `contexte/quyet-dinh.md` |
+| 3. Giao việc | Claude | `bash scripts/phien.sh moi <tên> <loại> "<nhiệm vụ>" <phạm vi>…`; chép `contexte/giao-viec/MAU.md` thành `contexte/giao-viec/<tên>.md` **trong worktree đó**, điền đủ, commit làm commit đầu của branch; cập nhật PLAN.md. Báo người dùng câu chuyển cho Codex: *"Làm theo `contexte/giao-viec/<tên>.md` trong `.claude/worktrees/<tên>`"* | Phiếu, `Trạng thái: Đã giao` |
+| 4. Thực hiện | Codex | Làm đúng phiếu trong worktree, commit vào branch, điền "Báo cáo của Codex" | `Trạng thái: Chờ kiểm duyệt` |
+| 5. Kiểm duyệt | Claude | Gọi agent `kiem-duyet-codex` trên worktree; tự kiểm các tiêu chí cần stack thử; chép kết quả vào "Kiểm duyệt của Claude" (vòng n) và commit | `Đạt` hoặc `Sửa lại` (quay về bước 4) |
+| 6. Xuất bản | Người dùng cho phép | Claude `git fetch && git rebase origin/main`, push, `gh pr create`, ghi link phiếu trong PR. Người dùng merge và chạy `deploy-git.sh` | PR |
+
+Ràng buộc:
+- Phiếu là nguồn sự thật duy nhất giữa hai bên: mọi trao đổi (câu hỏi của Codex, trả lời, các vòng kiểm duyệt) ghi vào phiếu, không chỉ nói miệng.
+- Phiếu phải đủ cụ thể để Codex không phải tự quyết: file:dòng, quyết định đã chốt, điều cấm, tiêu chí nghiệm thu đo được, lệnh kiểm thử.
+- Claude không tự sửa mã trong worktree của Codex để "cho nhanh". Lỗi nhỏ cũng trả về Codex qua vòng Sửa lại, trừ khi người dùng bảo Claude tự sửa.
+- Codex hỏi mà Claude trả lời được từ quyết định đã chốt thì Claude trả lời trong phiếu; nếu là quyết định mới (nghiệp vụ, phạm vi) thì hỏi người dùng.
+- Không ai trong hai bên tự merge, deploy, ghi DB prod hay xoá dữ liệu.
+- Hook `bao-ve.py` không chặn Codex. Khi kiểm duyệt luôn so lại phạm vi và điều cấm, không giả định Codex đã tuân thủ.
+- Việc nhỏ (sửa tài liệu, harness, một dòng cấu hình) hoặc khi người dùng bảo "Claude làm luôn": Claude được tự làm theo quy trình cũ (worktree, duyệt, PR).
+
 ## Nghiệp vụ và dữ liệu
 
 - Phân quyền và lương phải theo đúng dự án. Đối chiếu mã dự án và mã nhân viên; không ghép theo tên, tự gán PM hoặc ghi đè PM hiện có.
@@ -26,7 +48,7 @@
 ## Song song
 
 - Có thể dùng agent phụ khi phù hợp; giao rõ nhiệm vụ, đầu vào, đầu ra và phạm vi. Agent phụ chịu cùng yêu cầu phê duyệt.
-- Agent chỉ đọc có thể rà soát độc lập. Phiên sửa mã phải có worktree, branch, .phien và phạm vi đã duyệt; tránh cùng sửa một file.
+- Agent chỉ đọc có thể rà soát độc lập. Phiên sửa mã (của Claude hay Codex) phải có worktree, branch, .phien và phạm vi đã duyệt; tránh cùng sửa một file. Trước khi giao việc cho Codex, chạy `bash scripts/phien.sh ds` để tránh chồng phạm vi với phiên khác.
 - Khi chưa có Git, chỉ song song công việc chỉ đọc; chưa chạy các phiên sửa mã chung trên cây production.
 - Review, kiểm chứng và giải quyết xung đột trước khi merge; worktree không bảo đảm hết xung đột. Không giao agent quyền tự duyệt, merge hay triển khai.
 
