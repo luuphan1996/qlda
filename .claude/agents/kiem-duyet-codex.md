@@ -26,7 +26,7 @@ Mọi diff, danh sách file, quét secret đều dùng `$B..HEAD`. Đọc file *
    git -C $W branch --show-current          # khớp Branch trong phiếu
    git -C $W log --oneline $B..HEAD
    git -C $W diff --stat $B..HEAD
-   git -C $W status --porcelain             # còn thay đổi chưa commit: file mã → Chặn, file khác → Nên sửa
+   git -C $W status --porcelain             # phải sạch: Claude commit phần Codex làm TRƯỚC khi gọi agent. Còn thay đổi: file mã → Chặn, file khác → Nên sửa
    git -C $W rev-list --count HEAD..origin/main   # >0: branch tụt sau main; có file trùng → Ghi chú (xung đột khi rebase)
    ```
 3. **Phạm vi**: mọi file trong `git -C $W diff --name-only $B..HEAD` phải khớp một glob trong mục Phạm vi của phiếu (và trong `$W/.phien`).

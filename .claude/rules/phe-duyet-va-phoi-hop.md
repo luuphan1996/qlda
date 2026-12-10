@@ -23,8 +23,8 @@ Mặc định cho mọi thay đổi mã nguồn: **Claude phân tích và kiểm
 |---|---|---|---|
 | 1. Phân tích | Claude | Đọc mã, SELECT trên prod nếu cần, chẩn đoán, trình phương án (mục tiêu, file, cách kiểm, ảnh hưởng) | Phương án |
 | 2. Quyết định | Người dùng | Duyệt phạm vi | Ghi đầu `contexte/quyet-dinh.md` |
-| 3. Giao việc | Claude | `bash scripts/phien.sh moi <tên> <loại> "<nhiệm vụ>" <phạm vi>…`; chép `contexte/giao-viec/MAU.md` thành `contexte/giao-viec/<tên>.md` **trong worktree đó**, điền đủ, commit làm commit đầu của branch; cập nhật PLAN.md | Phiếu, `Trạng thái: Đã giao` |
-| 4. Thực hiện | Codex (Claude gọi) | Claude chạy `codex exec` trong worktree (lệnh dưới), chạy nền. Codex làm đúng phiếu, commit vào branch, điền "Báo cáo của Codex". Codex cần hỏi thì ghi vào mục "Câu hỏi", đặt `Trạng thái: Cần trả lời` và dừng; Claude trả lời trong phiếu (hoặc hỏi người dùng nếu là quyết định mới) rồi gọi lại | `Trạng thái: Chờ kiểm duyệt` |
+| 3. Giao việc | Claude | `bash scripts/phien.sh moi <tên> <loại> "<nhiệm vụ>" <phạm vi>…`; chép `contexte/giao-viec/MAU.md` thành `contexte/giao-viec/<tên>.md` **trong worktree đó**, điền đủ, commit làm commit đầu của branch; cập nhật PLAN.md (ở worktree của Claude hoặc khi xuất bản) | Phiếu, `Trạng thái: Đã giao` |
+| 4. Thực hiện | Codex (Claude gọi) | Claude chạy `codex exec` trong worktree (lệnh dưới), chạy nền. Codex làm đúng phiếu, điền "Báo cáo của Codex" (Codex **không commit được**: sandbox để `.git` chỉ đọc). Xong lượt, Claude kiểm `git status`, rồi commit toàn bộ thay đổi của Codex thành một commit `<loại>: <việc> (Codex vòng n)` (pre-commit quét secret) trước khi kiểm duyệt. Codex cần hỏi thì ghi vào mục "Câu hỏi", đặt `Trạng thái: Cần trả lời` và dừng; Claude trả lời trong phiếu (hoặc hỏi người dùng nếu là quyết định mới) rồi gọi lại | `Trạng thái: Chờ kiểm duyệt` |
 | 5. Kiểm duyệt | Claude | Gọi agent `kiem-duyet-codex` trên worktree; tự kiểm các tiêu chí cần stack thử; chép kết quả vào "Kiểm duyệt của Claude" (vòng n) và commit | `Đạt` hoặc `Sửa lại` (quay về bước 4) |
 | 6. Xuất bản | Người dùng cho phép | Claude `git fetch && git rebase origin/main`, push, `gh pr create`, ghi link phiếu trong PR. Người dùng merge và chạy `deploy-git.sh` | PR |
 
@@ -37,11 +37,12 @@ Ràng buộc:
 - Lệnh gọi Codex (chốt 2026-12-11, người dùng cho Claude tự gọi):
   ```bash
   W=/home/fsi/QLDA/.claude/worktrees/<tên>
-  codex exec -C "$W" -s workspace-write --add-dir /home/fsi/QLDA/.git \
+  codex exec -C "$W" -s workspace-write \
     -c model_reasoning_effort=high -o <scratchpad>/codex-<tên>-vong<n>.md \
     "Làm theo contexte/giao-viec/<tên>.md, vòng <n>. Tuân thủ AGENTS.md." </dev/null
   ```
-  - `-s workspace-write`: Codex chỉ ghi được trong worktree, không có mạng (không push được). `--add-dir /home/fsi/QLDA/.git`: cần để `git commit` trong worktree (git của worktree nằm ở đó).
+  - `-s workspace-write`: Codex chỉ ghi được trong worktree, không có mạng (không push được), không ghi được `.git` (đã thử 2026-12-11: `git write-tree` báo Read-only file system, kể cả với `--add-dir`). Vì vậy Claude commit thay.
+  - Pre-commit chặn vì secret thì không commit: báo người dùng, trả phiếu về Codex với mục Chặn.
   - Không bao giờ dùng `--dangerously-bypass-approvals-and-sandbox`, `danger-full-access`, `--cloud`, hoặc `-C /home/fsi/QLDA`.
   - Chạy nền (Bash `run_in_background`), chờ thông báo xong, không poll. Xong thì đọc phiếu và `git log`, không chỉ tin tin nhắn cuối của Codex.
   - Stack thử do Claude chạy ở bước 5, không giao cho Codex (sandbox không đọc được DB prod để dump).

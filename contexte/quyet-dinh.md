@@ -2,7 +2,7 @@
 
 ## 2026-12-11: Claude tự gọi Codex bằng `codex exec`
 - **Người quyết:** người dùng: "Cho tự gọi", sau khi Codex CLI 0.175.0 được cài vào `~/.local/bin` (đã đăng nhập ChatGPT).
-- **Nội dung:** ở bước 4, Claude chạy `codex exec -C <worktree> -s workspace-write --add-dir /home/fsi/QLDA/.git` với phiếu giao việc, thay cho việc người dùng chuyển phiếu bằng tay. Codex không có mạng, chỉ ghi trong worktree; không dùng chế độ bỏ sandbox. Codex cần hỏi thì ghi vào phiếu và dừng. Stack thử do Claude chạy ở bước kiểm duyệt.
+- **Nội dung:** ở bước 4, Claude chạy `codex exec -C <worktree> -s workspace-write` với phiếu giao việc, thay cho việc người dùng chuyển phiếu bằng tay. Codex không có mạng, chỉ ghi trong worktree; không dùng chế độ bỏ sandbox. Sandbox để `.git` chỉ đọc nên Codex không commit; Claude commit thay (có quét secret) rồi mới kiểm duyệt. Codex cần hỏi thì ghi vào phiếu và dừng. Đã thử thật: Codex đọc đúng AGENTS.md, bị chặn mạng, không ghi được git. Stack thử do Claude chạy ở bước kiểm duyệt.
 - **Giữ nguyên:** người dùng duyệt phương án (bước 2) và cho phép push/PR, merge, deploy (bước 6). Thay cho phần "người dùng chuyển phiếu bằng tay" trong quyết định cùng ngày bên dưới.
 
 ## 2026-12-11: Phân vai Claude phân tích – Codex thực hiện – Claude kiểm duyệt

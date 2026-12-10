@@ -13,7 +13,7 @@ Quy trình đã chốt ngày 2026-12-11:
 | 1. Phân tích | Claude | Đọc mã, chẩn đoán, trình phương án |
 | 2. Quyết định | Người dùng | Duyệt phạm vi; ghi vào `contexte/quyet-dinh.md` |
 | 3. Giao việc | Claude | Tạo worktree và branch, viết phiếu `contexte/giao-viec/<tên>.md` |
-| 4. **Thực hiện** | **Codex (bạn)** | Làm đúng phiếu, commit vào branch, ghi báo cáo vào phiếu |
+| 4. **Thực hiện** | **Codex (bạn)** | Làm đúng phiếu, ghi báo cáo vào phiếu (Claude commit thay) |
 | 5. Kiểm duyệt | Claude | Đối chiếu diff với phiếu; kết luận ĐẠT hoặc SỬA LẠI |
 | 6. Xuất bản | Người dùng | Cho phép push và PR, merge, chạy deploy |
 
@@ -65,20 +65,20 @@ Lưu ý: hook `.claude/hooks/bao-ve.py` chỉ bảo vệ phiên Claude, **không
 
 ## Commit
 
-- Commit nhỏ trên branch của phiếu, thông điệp tiếng Việt: `<loại>: <việc gì>` (loại: feat, fix, docs, chore). Ví dụ `fix: tab Chi phí tràn cột trên điện thoại`.
-- Pre-commit chạy `scripts/kiem-tra-secret.py`; nếu nó chặn thì sửa nguyên nhân, không bỏ qua bằng `--no-verify`.
-- Không để thay đổi chưa commit khi báo xong (trừ khi phiếu nói khác).
+- Khi chạy bằng `codex exec` (sandbox `workspace-write`), bạn **không commit được**: `.git` chỉ đọc. Đừng tìm cách vượt qua. Để nguyên thay đổi trong worktree; Claude kiểm `git status` và commit thay, kèm quét secret.
+- Vì vậy không tạo file thừa trong worktree: mọi file mới, sửa hay xoá đều sẽ vào commit. File tạm đặt ở `/tmp`.
+- Nếu người dùng mở bạn trực tiếp (không sandbox) và có quyền commit: commit nhỏ trên branch của phiếu, thông điệp tiếng Việt `<loại>: <việc gì>`; pre-commit chạy `scripts/kiem-tra-secret.py`, bị chặn thì sửa nguyên nhân, không dùng `--no-verify`.
 
 ## Khi phải hỏi
 
-Bạn chạy không tương tác (`codex exec`), không ai trả lời giữa chừng. Gặp điều chưa rõ: ghi câu hỏi vào mục "Câu hỏi" của phiếu (đánh số, nói rõ các phương án bạn thấy), đổi `Trạng thái:` thành `Cần trả lời`, commit phần đã làm (nếu an toàn) cùng phiếu, rồi dừng. Không đoán.
+Bạn chạy không tương tác (`codex exec`), không ai trả lời giữa chừng. Gặp điều chưa rõ: ghi câu hỏi vào mục "Câu hỏi" của phiếu (đánh số, nói rõ các phương án bạn thấy), đổi `Trạng thái:` thành `Cần trả lời`, rồi dừng (Claude sẽ commit phần đã làm). Không đoán.
 
 ## Báo xong
 
-Điền mục **"Báo cáo của Codex"** ở cuối phiếu, commit kèm, rồi đổi `Trạng thái:` của phiếu thành `Chờ kiểm duyệt`:
+Điền mục **"Báo cáo của Codex"** ở cuối phiếu, rồi đổi `Trạng thái:` của phiếu thành `Chờ kiểm duyệt`:
 
 - Đã làm gì, theo từng bước của phiếu.
-- File đã sửa và commit (hash).
+- File đã sửa, tạo, xoá (Claude đối chiếu với `git status`).
 - Từng tiêu chí nghiệm thu: đạt / chưa đạt / chưa kiểm được, kèm bằng chứng kiểm lại được (lệnh đã chạy và kết quả rút gọn, hoặc đường dẫn log). "Đạt" không kèm bằng chứng sẽ bị Claude ghi là "chưa kiểm chứng".
 - Chỗ làm khác phiếu (nếu có) và lý do.
 - Câu hỏi còn mở; phát hiện thêm ngoài phạm vi.

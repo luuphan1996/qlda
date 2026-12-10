@@ -67,7 +67,8 @@ Quy trình đầy đủ: .claude/rules/phe-duyet-va-phoi-hop.md, mục "Phân va
 ### Vòng 1
 
 - **Đã làm:**
-- **Commit:**
+- **File đã sửa, tạo, xoá:**
+- **Commit (Claude điền):**
 - **Tiêu chí nghiệm thu:** T1 … / T2 … / T3 … (đạt / chưa đạt / chưa kiểm được, kèm bằng chứng)
 - **Khác phiếu:**
 - **Phát hiện thêm (ngoài phạm vi):**
