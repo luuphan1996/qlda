@@ -173,7 +173,7 @@ Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định ·
 | D3 | Git + gh đã cài cho fsi, Git cục bộ đã khởi tạo; tiếp tục đăng nhập GitHub → tạo repo **Private** và push sau xác nhận → bật branch protection | 🔄 |
 | D5 | Đã chuẩn bị (chưa chạy được vì chưa có git): hook git và worktree, `.githooks`, CI, mẫu PR, `phien.sh`, `deploy-git.sh` | ✅ 24/10 |
 | D6 | Khi luồng PR chạy ổn: bỏ dần quy trình gói `livrables/trien-khai/` | ⬜ |
-| D7 | Cho Codex làm việc trong worktree riêng, không sửa thẳng prod | ⏸ |
+| D7 | Cho Codex làm việc trong worktree riêng, không sửa thẳng prod | 🔄 11/12: dựng quy trình Claude phân tích → Codex thực hiện → Claude kiểm duyệt (`AGENTS.md`, phiếu `contexte/giao-viec/`, agent `kiem-duyet-codex`), branch `chore/quy-trinh-codex`; chờ PR/merge rồi chạy thử với phiếu đầu tiên |
 | D4 | Chuyển 6 tài liệu trong `docs/` sang `livrables/` | ⏸ |
 
 ## F. Chức năng mới: gói 1, Bảng điều hành và cảnh báo sớm

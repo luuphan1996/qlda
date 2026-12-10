@@ -26,12 +26,14 @@ Hai hướng chạy song song:
 
 Đọc và tuân thủ [.claude/rules/phe-duyet-va-phoi-hop.md](.claude/rules/phe-duyet-va-phoi-hop.md) trong mọi phiên. **Phải được người dùng duyệt kế hoạch/phạm vi trước mọi thay đổi mã nguồn, kể cả trong stack thử hoặc worktree.** Tự kiểm tra và lập kế hoạch ngắn trước; sau khi được duyệt thì thực hiện và kiểm chứng trong phạm vi đó. Duyệt sửa mã không thay thế duyệt triển khai production, xóa dữ liệu hoặc push GitHub.
 
+**Phân vai mặc định (2026-12-11): Claude phân tích → người dùng quyết định → Claude giao phiếu → Codex thực hiện → Claude kiểm duyệt.** Phiếu giao việc: `contexte/giao-viec/<tên>.md` (mẫu `MAU.md`), nằm trong worktree của Codex. Luật cho Codex: [AGENTS.md](AGENTS.md). Chi tiết 6 bước ở rule phê duyệt, mục "Phân vai Claude – Codex".
+
 ## Quy tắc (chi tiết trong `.claude/rules/`)
 
 | Rule | Nạp khi | Nội dung |
 |---|---|---|
 | `bao-mat.md` | luôn luôn | Vị trí secret, cách đọc env có che giá trị, chốt an toàn NAS |
-| `trien-khai-prod.md` | sửa `services/`, `platforms/`, `scripts/`, `access/` | Staging → duyệt → deploy, Codex sửa song song, `?v=` |
+| `trien-khai-prod.md` | sửa `services/`, `platforms/`, `scripts/`, `access/` | Staging → duyệt → deploy, Codex làm theo phiếu trong worktree, `?v=` |
 | `co-so-du-lieu.md` | sửa `platforms/` hoặc backend | Prod chỉ SELECT, migration chỉ thêm, số tiếp theo là 025 |
 | `tai-lieu.md` | sửa `*.md`, `livrables/`, `contexte/`, `docs/` | Tiếng Việt có dấu, viết theo đối tượng, đặt tên file |
 | `git-worktree.md` | luôn luôn | Prod chỉ deploy từ main qua PR; mỗi phiên một worktree, branch, phạm vi (`.phien`) |
@@ -54,6 +56,7 @@ Tóm tắt các điều bắt buộc:
 - **Skill `stack-thu`** (`scripts/stack-thu.sh`): dựng stack thử từ bản sao code và bản dump DB prod, chạy ở cổng 3xxxx.
 - **Skill `dong-goi-trien-khai`**: đóng gói vào `livrables/trien-khai/<tên>-<yyyymmdd>/`, gồm `deploy.sh` (có kiểm tra lệch prod, sao lưu, tự hoàn tác) và `GHI-CHU.md`.
 - **Agent `ra-soat-trien-khai`**: rà soát độc lập, chỉ đọc, mỗi gói trước khi báo người dùng duyệt.
+- **Agent `kiem-duyet-codex`**: kiểm duyệt độc lập, chỉ đọc, phần việc Codex làm theo phiếu giao việc (phạm vi, điều cấm, tiêu chí nghiệm thu, logic, secret, migration); trả ĐẠT / SỬA LẠI.
 - **Hook `.claude/hooks/bao-ve.py`**: chặn các thao tác sau:
   - đọc secret;
   - xoá chốt NAS hoặc dữ liệu Postgres;
