@@ -21,7 +21,7 @@ Bạn là **người thực hiện**. Bạn không quyết định phạm vi, ng
 
 ## Trước khi sửa bất cứ gì
 
-1. Chỉ làm khi có phiếu giao việc. Người dùng sẽ nói kiểu: *"Làm theo `contexte/giao-viec/<tên>.md`"*. Nếu được yêu cầu sửa mã mà không có phiếu, trả lời rằng cần Claude lập phiếu trước, trừ khi người dùng nói rõ là bỏ qua quy trình cho việc này.
+1. Chỉ làm khi có phiếu giao việc. Thường Claude gọi bạn bằng `codex exec` với lời nhắn *"Làm theo `contexte/giao-viec/<tên>.md`, vòng n"*; người dùng cũng có thể nói câu đó trực tiếp. Nếu được yêu cầu sửa mã mà không có phiếu, trả lời rằng cần Claude lập phiếu trước, trừ khi người dùng nói rõ là bỏ qua quy trình cho việc này.
 2. Kiểm tra mình đang đứng đúng chỗ:
    ```bash
    pwd                        # phải là .../QLDA/.claude/worktrees/<tên> (ghi trong phiếu), KHÔNG phải /home/fsi/QLDA
@@ -40,7 +40,7 @@ Bạn là **người thực hiện**. Bạn không quyết định phạm vi, ng
 - Mã web-admin: sửa JS/CSS trong `services/web-admin/src` thì đổi `?v=` của file đó sang giá trị mới (dạng `yyyymmdd-<tên-việc>-v1`) ở **mọi** file HTML tham chiếu nó (`grep -rn "<tên file>?v=" services/web-admin/src/*.html`).
 - `services/project-service/src/server.js` khoảng 1 MB: tìm theo route (`url.pathname`) hoặc tên hàm, đừng đọc cả file.
 - Kiểm cú pháp mọi file JS đã sửa: `node --check <file>`.
-- Chạy đủ các bước trong mục "Cách kiểm thử" của phiếu. Stack thử (nếu phiếu yêu cầu): `QLDA_SRC=$PWD STACK_OFFSET=<số trong phiếu> bash scripts/stack-thu.sh up /tmp/qlda-stack-<tên>`.
+- Chạy đủ các bước kiểm tĩnh trong mục "Cách kiểm thử" của phiếu (`node --check`, grep, script không cần mạng/DB). **Không dựng stack thử**: Claude làm việc đó khi kiểm duyệt. Bước nào không chạy được trong sandbox thì ghi "chưa kiểm được" kèm lý do.
 
 ## Tuyệt đối không
 
@@ -68,6 +68,10 @@ Lưu ý: hook `.claude/hooks/bao-ve.py` chỉ bảo vệ phiên Claude, **không
 - Commit nhỏ trên branch của phiếu, thông điệp tiếng Việt: `<loại>: <việc gì>` (loại: feat, fix, docs, chore). Ví dụ `fix: tab Chi phí tràn cột trên điện thoại`.
 - Pre-commit chạy `scripts/kiem-tra-secret.py`; nếu nó chặn thì sửa nguyên nhân, không bỏ qua bằng `--no-verify`.
 - Không để thay đổi chưa commit khi báo xong (trừ khi phiếu nói khác).
+
+## Khi phải hỏi
+
+Bạn chạy không tương tác (`codex exec`), không ai trả lời giữa chừng. Gặp điều chưa rõ: ghi câu hỏi vào mục "Câu hỏi" của phiếu (đánh số, nói rõ các phương án bạn thấy), đổi `Trạng thái:` thành `Cần trả lời`, commit phần đã làm (nếu an toàn) cùng phiếu, rồi dừng. Không đoán.
 
 ## Báo xong
 

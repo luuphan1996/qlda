@@ -1,10 +1,15 @@
 # Nhật ký quyết định
 
+## 2026-12-11: Claude tự gọi Codex bằng `codex exec`
+- **Người quyết:** người dùng: "Cho tự gọi", sau khi Codex CLI 0.175.0 được cài vào `~/.local/bin` (đã đăng nhập ChatGPT).
+- **Nội dung:** ở bước 4, Claude chạy `codex exec -C <worktree> -s workspace-write --add-dir /home/fsi/QLDA/.git` với phiếu giao việc, thay cho việc người dùng chuyển phiếu bằng tay. Codex không có mạng, chỉ ghi trong worktree; không dùng chế độ bỏ sandbox. Codex cần hỏi thì ghi vào phiếu và dừng. Stack thử do Claude chạy ở bước kiểm duyệt.
+- **Giữ nguyên:** người dùng duyệt phương án (bước 2) và cho phép push/PR, merge, deploy (bước 6). Thay cho phần "người dùng chuyển phiếu bằng tay" trong quyết định cùng ngày bên dưới.
+
 ## 2026-12-11: Phân vai Claude phân tích – Codex thực hiện – Claude kiểm duyệt
 - **Người quyết:** người dùng: "Trước mắt setup tại đây claude phân tích ra quyết định codex thực hiện claude kiểm duyệt", rồi "Duyệt, làm đi" sau khi xem phương án.
 - **Nội dung:** mặc định mọi thay đổi mã: Claude phân tích và trình phương án → người dùng duyệt → Claude tạo worktree + phiếu `contexte/giao-viec/<tên>.md` → Codex thực hiện đúng phiếu, commit vào branch → Claude kiểm duyệt (agent `kiem-duyet-codex` + stack thử) → người dùng cho phép push/PR, merge, deploy. Codex không tự quyết phạm vi/nghiệp vụ, không sửa cây prod, không push/merge/deploy. Việc nhỏ hoặc khi người dùng bảo, Claude vẫn được tự làm.
 - **Lý do:** tách người quyết, người làm và người kiểm; Codex trước đây sửa thẳng cây prod (xem `trien-khai-prod.md`). Thay cho ghi chú "Codex cũng sửa trên cây này".
-- **Giới hạn:** máy chưa có lệnh `codex`, nên người dùng chuyển phiếu cho Codex bằng tay. Hook `bao-ve.py` không chặn Codex; ràng buộc với Codex chỉ dựa trên `AGENTS.md` và bước kiểm duyệt.
+- **Giới hạn:** máy chưa có lệnh `codex`, nên người dùng chuyển phiếu cho Codex bằng tay (thay bởi quyết định "Claude tự gọi Codex bằng `codex exec`" cùng ngày). Hook `bao-ve.py` không chặn Codex; ràng buộc với Codex chỉ dựa trên `AGENTS.md` và bước kiểm duyệt.
 
 ## 2026-11-22: Thực hiện Đợt 1–3 theo rà soát tổng thể
 - Người dùng: “Thực hiện ngay các đợt 1-2-3”, sau đó “làm tiếp”. Architect hiểu là phạm vi đã nêu trong báo cáo rà soát; các điểm đổi quy định nghiệp vụ (chỉ tính công đã duyệt, chặn tự duyệt Admin/BLĐ, mật khẩu) chưa làm, chờ chốt.

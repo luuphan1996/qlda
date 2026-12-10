@@ -23,8 +23,8 @@ Mặc định cho mọi thay đổi mã nguồn: **Claude phân tích và kiểm
 |---|---|---|---|
 | 1. Phân tích | Claude | Đọc mã, SELECT trên prod nếu cần, chẩn đoán, trình phương án (mục tiêu, file, cách kiểm, ảnh hưởng) | Phương án |
 | 2. Quyết định | Người dùng | Duyệt phạm vi | Ghi đầu `contexte/quyet-dinh.md` |
-| 3. Giao việc | Claude | `bash scripts/phien.sh moi <tên> <loại> "<nhiệm vụ>" <phạm vi>…`; chép `contexte/giao-viec/MAU.md` thành `contexte/giao-viec/<tên>.md` **trong worktree đó**, điền đủ, commit làm commit đầu của branch; cập nhật PLAN.md. Báo người dùng câu chuyển cho Codex: *"Làm theo `contexte/giao-viec/<tên>.md` trong `.claude/worktrees/<tên>`"* | Phiếu, `Trạng thái: Đã giao` |
-| 4. Thực hiện | Codex | Làm đúng phiếu trong worktree, commit vào branch, điền "Báo cáo của Codex" | `Trạng thái: Chờ kiểm duyệt` |
+| 3. Giao việc | Claude | `bash scripts/phien.sh moi <tên> <loại> "<nhiệm vụ>" <phạm vi>…`; chép `contexte/giao-viec/MAU.md` thành `contexte/giao-viec/<tên>.md` **trong worktree đó**, điền đủ, commit làm commit đầu của branch; cập nhật PLAN.md | Phiếu, `Trạng thái: Đã giao` |
+| 4. Thực hiện | Codex (Claude gọi) | Claude chạy `codex exec` trong worktree (lệnh dưới), chạy nền. Codex làm đúng phiếu, commit vào branch, điền "Báo cáo của Codex". Codex cần hỏi thì ghi vào mục "Câu hỏi", đặt `Trạng thái: Cần trả lời` và dừng; Claude trả lời trong phiếu (hoặc hỏi người dùng nếu là quyết định mới) rồi gọi lại | `Trạng thái: Chờ kiểm duyệt` |
 | 5. Kiểm duyệt | Claude | Gọi agent `kiem-duyet-codex` trên worktree; tự kiểm các tiêu chí cần stack thử; chép kết quả vào "Kiểm duyệt của Claude" (vòng n) và commit | `Đạt` hoặc `Sửa lại` (quay về bước 4) |
 | 6. Xuất bản | Người dùng cho phép | Claude `git fetch && git rebase origin/main`, push, `gh pr create`, ghi link phiếu trong PR. Người dùng merge và chạy `deploy-git.sh` | PR |
 
@@ -34,6 +34,18 @@ Ràng buộc:
 - Claude không tự sửa mã trong worktree của Codex để "cho nhanh". Lỗi nhỏ cũng trả về Codex qua vòng Sửa lại, trừ khi người dùng bảo Claude tự sửa.
 - Codex hỏi mà Claude trả lời được từ quyết định đã chốt thì Claude trả lời trong phiếu; nếu là quyết định mới (nghiệp vụ, phạm vi) thì hỏi người dùng.
 - Không ai trong hai bên tự merge, deploy, ghi DB prod hay xoá dữ liệu.
+- Lệnh gọi Codex (chốt 2026-12-11, người dùng cho Claude tự gọi):
+  ```bash
+  W=/home/fsi/QLDA/.claude/worktrees/<tên>
+  codex exec -C "$W" -s workspace-write --add-dir /home/fsi/QLDA/.git \
+    -c model_reasoning_effort=high -o <scratchpad>/codex-<tên>-vong<n>.md \
+    "Làm theo contexte/giao-viec/<tên>.md, vòng <n>. Tuân thủ AGENTS.md." </dev/null
+  ```
+  - `-s workspace-write`: Codex chỉ ghi được trong worktree, không có mạng (không push được). `--add-dir /home/fsi/QLDA/.git`: cần để `git commit` trong worktree (git của worktree nằm ở đó).
+  - Không bao giờ dùng `--dangerously-bypass-approvals-and-sandbox`, `danger-full-access`, `--cloud`, hoặc `-C /home/fsi/QLDA`.
+  - Chạy nền (Bash `run_in_background`), chờ thông báo xong, không poll. Xong thì đọc phiếu và `git log`, không chỉ tin tin nhắn cuối của Codex.
+  - Stack thử do Claude chạy ở bước 5, không giao cho Codex (sandbox không đọc được DB prod để dump).
+  - Người dùng vẫn có thể tự mở Codex và nói "Làm theo `contexte/giao-viec/<tên>.md`"; quy trình giữ nguyên.
 - Hook `bao-ve.py` không chặn Codex. Khi kiểm duyệt luôn so lại phạm vi và điều cấm, không giả định Codex đã tuân thủ.
 - Việc nhỏ (sửa tài liệu, harness, một dòng cấu hình) hoặc khi người dùng bảo "Claude làm luôn": Claude được tự làm theo quy trình cũ (worktree, duyệt, PR).
 

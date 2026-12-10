@@ -26,7 +26,7 @@ Hai hướng chạy song song:
 
 Đọc và tuân thủ [.claude/rules/phe-duyet-va-phoi-hop.md](.claude/rules/phe-duyet-va-phoi-hop.md) trong mọi phiên. **Phải được người dùng duyệt kế hoạch/phạm vi trước mọi thay đổi mã nguồn, kể cả trong stack thử hoặc worktree.** Tự kiểm tra và lập kế hoạch ngắn trước; sau khi được duyệt thì thực hiện và kiểm chứng trong phạm vi đó. Duyệt sửa mã không thay thế duyệt triển khai production, xóa dữ liệu hoặc push GitHub.
 
-**Phân vai mặc định (2026-12-11): Claude phân tích → người dùng quyết định → Claude giao phiếu → Codex thực hiện → Claude kiểm duyệt.** Phiếu giao việc: `contexte/giao-viec/<tên>.md` (mẫu `MAU.md`), nằm trong worktree của Codex. Luật cho Codex: [AGENTS.md](AGENTS.md). Chi tiết 6 bước ở rule phê duyệt, mục "Phân vai Claude – Codex".
+**Phân vai mặc định (2026-12-11): Claude phân tích → người dùng quyết định → Claude giao phiếu → Codex thực hiện (Claude gọi `codex exec`) → Claude kiểm duyệt.** Phiếu giao việc: `contexte/giao-viec/<tên>.md` (mẫu `MAU.md`), nằm trong worktree của Codex. Luật cho Codex: [AGENTS.md](AGENTS.md). Chi tiết 6 bước ở rule phê duyệt, mục "Phân vai Claude – Codex".
 
 ## Quy tắc (chi tiết trong `.claude/rules/`)
 

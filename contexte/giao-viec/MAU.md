@@ -10,11 +10,11 @@ Quy trình đầy đủ: .claude/rules/phe-duyet-va-phoi-hop.md, mục "Phân va
 
 | Trường | Giá trị |
 |---|---|
-| Trạng thái | Đã giao <!-- Đã giao → Đang làm → Chờ kiểm duyệt → Sửa lại → … → Đạt --> |
+| Trạng thái | Đã giao <!-- Đã giao → Đang làm → (Cần trả lời →) Chờ kiểm duyệt → Sửa lại → … → Đạt --> |
 | Ngày giao | yyyy-mm-dd |
 | Worktree | `/home/fsi/QLDA/.claude/worktrees/<tên>` |
 | Branch | `<loại>/<tên>` |
-| Stack thử | `STACK_OFFSET=<n>` (cổng 3xxxx + n), hoặc "không cần" |
+| Stack thử | Claude chạy khi kiểm duyệt: `STACK_OFFSET=<n>`, hoặc "không cần" |
 | Căn cứ | Quyết định ngày … trong `contexte/quyet-dinh.md`; BRD / báo cáo liên quan |
 
 ## Mục tiêu
