@@ -174,6 +174,7 @@ Trạng thái: ⬜ chưa làm · 🔄 đang làm · ⏸ chờ quyết định ·
 | D5 | Đã chuẩn bị (chưa chạy được vì chưa có git): hook git và worktree, `.githooks`, CI, mẫu PR, `phien.sh`, `deploy-git.sh` | ✅ 24/10 |
 | D6 | Khi luồng PR chạy ổn: bỏ dần quy trình gói `livrables/trien-khai/` | ⬜ |
 | D7 | Cho Codex làm việc trong worktree riêng, không sửa thẳng prod | 🔄 11/12: dựng quy trình Claude phân tích → Codex thực hiện → Claude kiểm duyệt (`AGENTS.md`, phiếu `contexte/giao-viec/`, agent `kiem-duyet-codex`), branch `chore/quy-trinh-codex`; chờ PR/merge rồi chạy thử với phiếu đầu tiên |
+| D8 | 11/12: xóa toàn bộ hướng dẫn Claude/Codex (CLAUDE.md, AGENTS.md, rules, agents, skills, hook bảo vệ, settings, `.githooks`, CI/mẫu PR, mẫu phiếu giao việc) để người dùng set lại từ đầu. Branch `chore/xoa-huong-dan-ai`. Các mục D1, D2, D5, D7 ở trên không còn hiệu lực | 🔄 |
 | D4 | Chuyển 6 tài liệu trong `docs/` sang `livrables/` | ⏸ |
 
 ## F. Chức năng mới: gói 1, Bảng điều hành và cảnh báo sớm
