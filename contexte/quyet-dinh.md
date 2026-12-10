@@ -1,5 +1,10 @@
 # Nhật ký quyết định
 
+## 2026-12-11: Xóa toàn bộ hướng dẫn Claude/Codex để set lại từ đầu
+- **Người quyết:** người dùng: "rà soát xóa các nội dung hướng dẫn claude và codex trong QLDA tôi sẽ set lại từ đầu", rồi chọn "Xóa cả nhóm B" (gồm chốt an toàn).
+- **Nội dung:** xóa `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, `.claude/skills/`, `.claude/hooks/bao-ve.py`, `.claude/settings.json`, `.githooks/`, `.github/` (CI `kiem-tra`, mẫu PR), `contexte/giao-viec/`; xóa bộ nhớ Codex `~/.codex/memories` (có bản sao lưu). Giữ tài liệu dự án (MAP, PLAN, SPEC, contexte, docs, livrables) và script vận hành.
+- **Hệ quả:** sau khi deploy, không còn hook chặn secret/ghi prod, không còn quét secret khi commit/push, không còn CI. Thay cho các quyết định về harness và "Phân vai Claude – Codex" cùng ngày bên dưới cho tới khi người dùng set lại.
+
 ## 2026-12-11: Phân vai Claude phân tích – Codex thực hiện – Claude kiểm duyệt
 - **Người quyết:** người dùng: "Trước mắt setup tại đây claude phân tích ra quyết định codex thực hiện claude kiểm duyệt", rồi "Duyệt, làm đi" sau khi xem phương án.
 - **Nội dung:** mặc định mọi thay đổi mã: Claude phân tích và trình phương án → người dùng duyệt → Claude tạo worktree + phiếu `contexte/giao-viec/<tên>.md` → Codex thực hiện đúng phiếu, commit vào branch → Claude kiểm duyệt (agent `kiem-duyet-codex` + stack thử) → người dùng cho phép push/PR, merge, deploy. Codex không tự quyết phạm vi/nghiệp vụ, không sửa cây prod, không push/merge/deploy. Việc nhỏ hoặc khi người dùng bảo, Claude vẫn được tự làm.
