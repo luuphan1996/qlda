@@ -79,6 +79,7 @@ Kho tệp mới: `/home/fsi/QLDA-local-data`; DB vẫn `.native/pgdata`. Unit ov
 
 ```
 QLDA/
+├── CLAUDE.md              Phân vai: Claude phân tích, quyết định, kiểm duyệt; Codex (codex exec) thực thi
 ├── MAP.md                 Bản đồ này
 ├── SPEC.md                Yêu cầu hệ thống: vai trò, phân hệ, tích hợp, phi chức năng
 ├── PLAN.md                Kế hoạch và trạng thái việc (A bảo mật · B kế hoạch/WBS · C Workspace · D harness)
